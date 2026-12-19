@@ -41,6 +41,7 @@ INSTALLED_APPS = [
     "apps.billing",
     "apps.vault",
     "apps.crm",
+    "apps.reminders",
 ]
 
 MIDDLEWARE = [
