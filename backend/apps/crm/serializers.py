@@ -318,3 +318,26 @@ class TrialRequestCreateSerializer(serializers.Serializer):
 
 class TrialDeclineSerializer(serializers.Serializer):
     reason = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
+
+
+class TrialConfirmSerializer(serializers.Serializer):
+    instructor_id = serializers.UUIDField()
+    vehicle_id = serializers.UUIDField()
+
+
+class BookTrialSerializer(serializers.Serializer):
+    window_id = serializers.UUIDField()
+    date = serializers.DateField()
+    instructor_id = serializers.UUIDField()
+    vehicle_id = serializers.UUIDField()
+
+
+class TrialVerdictSerializer(serializers.Serializer):
+    verdict = serializers.ChoiceField(
+        choices=[
+            ("READY_TO_ENROL", "Ready to enrol"),
+            ("NEEDS_MORE_TIME", "Needs more time"),
+            ("NOT_INTERESTED", "Not interested"),
+        ]
+    )
+    note = serializers.CharField(max_length=1000, required=False, allow_blank=True, default="")

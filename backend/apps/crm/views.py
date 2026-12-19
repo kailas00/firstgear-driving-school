@@ -7,7 +7,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
-from apps.core.permissions import IsOwner, IsStaffOrOwner, ReadRolesWriteRoles
+from apps.core.permissions import HasRole, IsOwner, IsStaffOrOwner, ReadRolesWriteRoles
+from apps.fleet.models import Vehicle
+from apps.lessons.models import Lesson
 
 from .assignment import assign, is_on_duty, set_duty
 from .intake import intake
@@ -15,6 +17,7 @@ from .models import Activity, Contact, Enquiry, FollowUp, StaffDuty, TrialReques
 from .pipeline import TransitionError, change_status, log_activity
 from .serializers import (
     ActivitySerializer,
+    BookTrialSerializer,
     ContactDetailSerializer,
     ContactSerializer,
     EnquiryCreateSerializer,
@@ -24,12 +27,23 @@ from .serializers import (
     LogActivitySerializer,
     ReassignSerializer,
     StatusChangeSerializer,
+    TrialConfirmSerializer,
     TrialDeclineSerializer,
     TrialRequestCreateSerializer,
     TrialRequestSerializer,
+    TrialVerdictSerializer,
     TrialWindowSerializer,
 )
-from .trials import OutsideHorizon, TrialFull, decline, request_trial
+from .trials import (
+    InvalidAssignment,
+    OutsideHorizon,
+    TrialFull,
+    book_by_staff,
+    confirm,
+    decline,
+    mark_done,
+    request_trial,
+)
 from .workhours import is_overdue
 
 
@@ -179,6 +193,32 @@ class EnquiryViewSet(viewsets.ModelViewSet):
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
         return Response(TrialRequestSerializer(req).data, status=status.HTTP_201_CREATED)
 
+    @action(detail=True, methods=["post"], url_path="book-trial")
+    def book_trial(self, request, pk=None):
+        enquiry = self.get_object()
+        serializer = BookTrialSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        window = get_object_or_404(TrialWindow, pk=serializer.validated_data["window_id"])
+        instructor = get_object_or_404(User, pk=serializer.validated_data["instructor_id"])
+        vehicle = get_object_or_404(Vehicle, pk=serializer.validated_data["vehicle_id"])
+        try:
+            lesson = book_by_staff(
+                enquiry,
+                window,
+                serializer.validated_data["date"],
+                instructor=instructor,
+                vehicle=vehicle,
+                actor=request.user,
+            )
+        except (OutsideHorizon, InvalidAssignment) as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except TrialFull as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+        return Response(
+            {"lesson_id": str(lesson.id), "start": lesson.start.isoformat(), "end": lesson.end.isoformat()},
+            status=status.HTTP_201_CREATED,
+        )
+
     @action(detail=True, methods=["post"], url_path="status")
     def set_status(self, request, pk=None):
         enquiry = self.get_object()
@@ -216,6 +256,32 @@ class EnquiryViewSet(viewsets.ModelViewSet):
         except TrialFull as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
         return Response(TrialRequestSerializer(req).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"], url_path="book-trial")
+    def book_trial(self, request, pk=None):
+        enquiry = self.get_object()
+        serializer = BookTrialSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        window = get_object_or_404(TrialWindow, pk=serializer.validated_data["window_id"])
+        instructor = get_object_or_404(User, pk=serializer.validated_data["instructor_id"])
+        vehicle = get_object_or_404(Vehicle, pk=serializer.validated_data["vehicle_id"])
+        try:
+            lesson = book_by_staff(
+                enquiry,
+                window,
+                serializer.validated_data["date"],
+                instructor=instructor,
+                vehicle=vehicle,
+                actor=request.user,
+            )
+        except (OutsideHorizon, InvalidAssignment) as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except TrialFull as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+        return Response(
+            {"lesson_id": str(lesson.id), "start": lesson.start.isoformat(), "end": lesson.end.isoformat()},
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class ContactViewSet(viewsets.ReadOnlyModelViewSet):
@@ -368,3 +434,97 @@ class TrialRequestViewSet(
             reason=serializer.validated_data["reason"],
         )
         return Response(TrialRequestSerializer(trial_req).data)
+
+    @action(detail=True, methods=["post"], url_path="confirm")
+    def confirm_request(self, request, pk=None):
+        trial_req = self.get_object()
+        serializer = TrialConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        instructor = get_object_or_404(User, pk=serializer.validated_data["instructor_id"])
+        vehicle = get_object_or_404(Vehicle, pk=serializer.validated_data["vehicle_id"])
+        try:
+            lesson = confirm(
+                trial_req,
+                instructor=instructor,
+                vehicle=vehicle,
+                actor=request.user,
+            )
+        except InvalidAssignment as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(
+            {
+                "trial_request": TrialRequestSerializer(trial_req).data,
+                "lesson_id": str(lesson.id),
+            }
+        )
+
+
+def _serialize_my_trial(lesson: Lesson, today) -> dict:
+    lesson_date = timezone.localtime(lesson.start).date()
+    show_phone = lesson_date == today
+    if lesson.enquiry is not None:
+        learner_name = lesson.enquiry.learner_name or lesson.enquiry.contact.name
+        phone = lesson.enquiry.contact.phone if show_phone else None
+        notes = lesson.enquiry.notes
+        tags = list(lesson.enquiry.tags or [])
+    else:
+        learner_name = lesson.learner.user.get_full_name() or lesson.learner.user.username
+        phone = lesson.learner.user.phone if show_phone else None
+        notes = ""
+        tags = ["FEMALE_INSTRUCTOR"] if lesson.learner.prefers_female_instructor else []
+    return {
+        "lesson_id": str(lesson.id),
+        "start": lesson.start.isoformat(),
+        "end": lesson.end.isoformat(),
+        "status": lesson.status,
+        "learner_name": learner_name,
+        "pickup_address": lesson.pickup_address,
+        "notes": notes,
+        "tags": tags,
+        "phone": phone,
+    }
+
+
+class MyTrialsView(APIView):
+    permission_classes = [HasRole(User.Role.INSTRUCTOR, User.Role.STAFF, User.Role.OWNER)]
+
+    def get(self, request):
+        today = timezone.localdate()
+        qs = Lesson.objects.filter(kind=Lesson.Kind.TRIAL).select_related(
+            "enquiry__contact",
+            "learner__user",
+        ).order_by("start")
+        if request.user.role == User.Role.INSTRUCTOR:
+            qs = qs.filter(instructor=request.user)
+        return Response([_serialize_my_trial(lesson, today) for lesson in qs])
+
+
+class MyTrialDoneView(APIView):
+    permission_classes = [HasRole(User.Role.INSTRUCTOR, User.Role.STAFF, User.Role.OWNER)]
+
+    def post(self, request, lesson_id):
+        lesson = get_object_or_404(
+            Lesson.objects.select_related("enquiry__contact"),
+            pk=lesson_id,
+            kind=Lesson.Kind.TRIAL,
+        )
+        if (
+            request.user.role == User.Role.INSTRUCTOR
+            and lesson.instructor_id != request.user.id
+        ):
+            return Response(
+                {"detail": "You can only mark your own trial lessons done."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        serializer = TrialVerdictSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            mark_done(
+                lesson,
+                verdict=serializer.validated_data["verdict"],
+                note=serializer.validated_data["note"],
+                actor=request.user,
+            )
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(_serialize_my_trial(lesson, timezone.localdate()))

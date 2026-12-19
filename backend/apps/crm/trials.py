@@ -1,11 +1,17 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
+from apps.accounts.models import User
+from apps.lessons.models import Lesson
+from apps.notifications.senders import get_sender
+
 from .models import Activity, Enquiry, TrialRequest, TrialWindow
 from .pipeline import TransitionError, change_status
+
+VERDICTS = ("READY_TO_ENROL", "NEEDS_MORE_TIME", "NOT_INTERESTED")
 
 HORIZON_DAYS = 7
 HELD_STATUSES = (
@@ -164,3 +170,147 @@ def cancel(trial_request: TrialRequest, *, actor=None) -> None:
             summary=f"Trial request cancelled for {trial_request.date.isoformat()}",
             actor=actor,
         )
+
+
+def confirm(
+    trial_request: TrialRequest,
+    *,
+    instructor,
+    vehicle,
+    actor=None,
+) -> Lesson:
+    if instructor.role != User.Role.INSTRUCTOR:
+        raise InvalidAssignment("Selected user is not an instructor.")
+    if vehicle.vehicle_type != trial_request.window.vehicle_type:
+        raise InvalidAssignment(
+            f"Vehicle must be a {trial_request.window.vehicle_type.lower()}."
+        )
+    if trial_request.status != TrialRequest.Status.REQUESTED:
+        raise InvalidAssignment("Only requested trials can be confirmed.")
+
+    with transaction.atomic():
+        enquiry = trial_request.enquiry
+        tz = timezone.get_current_timezone()
+        start = timezone.make_aware(
+            datetime.combine(trial_request.date, trial_request.window.start_time),
+            tz,
+        )
+        minutes = (
+            enquiry.course_interest.lesson_minutes
+            if enquiry.course_interest_id is not None
+            else 45
+        )
+        end = start + timedelta(minutes=minutes)
+
+        lesson = Lesson.objects.create(
+            enquiry=enquiry,
+            instructor=instructor,
+            vehicle=vehicle,
+            start=start,
+            end=end,
+            kind=Lesson.Kind.TRIAL,
+            status=Lesson.Status.SCHEDULED,
+            pickup_required=bool(enquiry.pickup_address),
+            pickup_address=enquiry.pickup_address,
+        )
+
+        trial_request.status = TrialRequest.Status.CONFIRMED
+        trial_request.confirmed_lesson = lesson
+        trial_request.confirmed_by = actor
+        trial_request.save(
+            update_fields=["status", "confirmed_lesson", "confirmed_by", "updated_at"]
+        )
+
+        if enquiry.status in (
+            Enquiry.Status.NEW,
+            Enquiry.Status.CONTACTED,
+            Enquiry.Status.TRIAL_REQUESTED,
+        ):
+            try:
+                change_status(enquiry, Enquiry.Status.TRIAL_BOOKED, actor=actor)
+            except TransitionError:
+                pass
+
+        instructor_name = instructor.get_full_name() or instructor.username
+        Activity.objects.create(
+            enquiry=enquiry,
+            kind=Activity.Kind.TRIAL_EVENT,
+            summary=(
+                f"Trial confirmed for {trial_request.date.isoformat()} "
+                f"{trial_request.window.start_time:%H:%M} with {instructor_name} ({vehicle.name})"
+            ),
+            actor=actor,
+        )
+
+        msg = (
+            f"Hi {enquiry.contact.name}, your FirstGear trial lesson is confirmed "
+            f"for {trial_request.date.isoformat()} at {trial_request.window.start_time:%H:%M}. "
+            f"Instructor: {instructor_name}."
+        )
+        transaction.on_commit(lambda: get_sender().send(enquiry.contact.phone, msg))
+        return lesson
+
+
+def book_by_staff(
+    enquiry: Enquiry,
+    window: TrialWindow,
+    on_date: date,
+    *,
+    instructor,
+    vehicle,
+    actor=None,
+    today: date | None = None,
+) -> Lesson:
+    with transaction.atomic():
+        trial_req = request_trial(
+            enquiry,
+            window,
+            on_date,
+            actor=actor,
+            today=today,
+        )
+        return confirm(
+            trial_req,
+            instructor=instructor,
+            vehicle=vehicle,
+            actor=actor,
+        )
+
+
+def mark_done(
+    lesson: Lesson,
+    *,
+    verdict: str,
+    note: str = "",
+    actor=None,
+) -> None:
+    if verdict not in VERDICTS:
+        raise ValueError(f"Invalid verdict: {verdict}")
+    if lesson.kind != Lesson.Kind.TRIAL:
+        raise ValueError("Only trial lessons can be marked done here.")
+
+    with transaction.atomic():
+        lesson.status = Lesson.Status.COMPLETED
+        lesson.save(update_fields=["status", "updated_at"])
+
+        enquiry = lesson.enquiry
+        if enquiry is not None:
+            if enquiry.status in (
+                Enquiry.Status.NEW,
+                Enquiry.Status.CONTACTED,
+                Enquiry.Status.TRIAL_REQUESTED,
+                Enquiry.Status.TRIAL_BOOKED,
+            ):
+                try:
+                    change_status(enquiry, Enquiry.Status.TRIAL_DONE, actor=actor)
+                except TransitionError:
+                    pass
+            summary = f"Trial completed — verdict: {verdict}"
+            if note:
+                summary = f"{summary}. {note}"
+            Activity.objects.create(
+                enquiry=enquiry,
+                kind=Activity.Kind.TRIAL_EVENT,
+                summary=summary,
+                actor=actor,
+            )

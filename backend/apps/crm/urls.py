@@ -6,6 +6,8 @@ from .views import (
     DutyView,
     EnquiryViewSet,
     FollowUpViewSet,
+    MyTrialDoneView,
+    MyTrialsView,
     TrialRequestViewSet,
     TrialWindowViewSet,
 )
@@ -19,5 +21,11 @@ router.register("crm/trial-requests", TrialRequestViewSet, basename="crm-trial-r
 
 urlpatterns = [
     path("crm/duty", DutyView.as_view(), name="crm-duty"),
+    path("crm/my-trials", MyTrialsView.as_view(), name="crm-my-trials"),
+    path(
+        "crm/my-trials/<uuid:lesson_id>/done",
+        MyTrialDoneView.as_view(),
+        name="crm-my-trial-done",
+    ),
     *router.urls,
 ]
