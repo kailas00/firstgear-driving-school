@@ -66,18 +66,27 @@ const DICT: Record<string, { hi: string; ml: string }> = {
   // Login and sign up
   "Log in": { hi: "लॉग इन", ml: "ലോഗിൻ" },
   "Logging in...": { hi: "लॉग इन हो रहा है...", ml: "ലോഗിൻ ചെയ്യുന്നു..." },
-  "Enter your username and password. No WhatsApp code is needed.": {
-    hi: "अपना यूज़रनेम और पासवर्ड डालें। WhatsApp कोड की ज़रूरत नहीं।",
-    ml: "നിങ്ങളുടെ യൂസർനെയിമും പാസ്‌വേഡും നൽകൂ. WhatsApp കോഡ് വേണ്ട.",
+  "Log in with your username and password, or continue with Google.": {
+    hi: "अपने यूज़रनेम और पासवर्ड से लॉग इन करें, या Google से जारी रखें।",
+    ml: "നിങ്ങളുടെ യൂസർനെയിമും പാസ്‌വേഡും ഉപയോഗിച്ച് ലോഗിൻ ചെയ്യൂ, അല്ലെങ്കിൽ Google വഴി തുടരൂ.",
   },
+  "New to FirstGear?": { hi: "FirstGear पर नए हैं?", ml: "FirstGear-ൽ പുതിയതാണോ?" },
+  "Pick a username and password to start learning.": {
+    hi: "सीखना शुरू करने के लिए यूज़रनेम और पासवर्ड चुनें।",
+    ml: "പഠനം തുടങ്ങാൻ ഒരു യൂസർനെയിമും പാസ്‌വേഡും തിരഞ്ഞെടുക്കൂ.",
+  },
+  "Password (8+ characters)": { hi: "पासवर्ड (8+ अक्षर)", ml: "പാസ്‌വേഡ് (8+ അക്ഷരങ്ങൾ)" },
+  "Creating...": { hi: "बन रहा है...", ml: "തയ്യാറാക്കുന്നു..." },
   Username: { hi: "यूज़रनेम", ml: "യൂസർനെയിം" },
   Password: { hi: "पासवर्ड", ml: "പാസ്‌വേഡ്" },
   "Forgot password?": { hi: "पासवर्ड भूल गए?", ml: "പാസ്‌വേഡ് മറന്നോ?" },
   or: { hi: "या", ml: "അല്ലെങ്കിൽ" },
   "Continue with Google": { hi: "Google से जारी रखें", ml: "Google ഉപയോഗിച്ച് തുടരൂ" },
-  "Use WhatsApp code instead": {
-    hi: "इसके बजाय WhatsApp कोड इस्तेमाल करें",
-    ml: "പകരം WhatsApp കോഡ് ഉപയോഗിക്കൂ",
+  "Book a trial / Ask a question": { hi: "ट्रायल बुक करें / सवाल पूछें", ml: "ട്രയൽ ബുക്ക് ചെയ്യൂ / ചോദ്യം ചോദിക്കൂ" },
+  "Book a trial or enquire": { hi: "ट्रायल बुक करें या पूछताछ करें", ml: "ട്രയൽ ബുക്ക് ചെയ്യൂ അല്ലെങ്കിൽ അന്വേഷിക്കൂ" },
+  "Start with one free trial lesson or send us a question, no payment required.": {
+    hi: "एक मुफ़्त ट्रायल क्लास से शुरू करें या सवाल पूछें — कोई भुगतान नहीं।",
+    ml: "സൗജന്യ ട്രയൽ ക്ലാസിൽ തുടങ്ങൂ അല്ലെങ്കിൽ ചോദ്യം ചോദിക്കൂ — പണം നൽകേണ്ടതില്ല.",
   },
   "Create account": { hi: "खाता बनाएँ", ml: "അക്കൗണ്ട് ഉണ്ടാക്കൂ" },
   "Try it as…": { hi: "इस रूप में आज़माएँ…", ml: "ഇങ്ങനെ പരീക്ഷിക്കൂ…" },

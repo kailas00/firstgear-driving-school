@@ -45,7 +45,7 @@ export default function GuardiansPage() {
         body: JSON.stringify({ name, relationship, phone, email }),
       }),
     onSuccess: () => {
-      toast.success("Guardian invited via WhatsApp.");
+      toast.success("Guardian added.");
       setName("");
       setPhone("");
       setEmail("");
@@ -100,7 +100,7 @@ export default function GuardiansPage() {
             <UserPlus className="size-4" />
             Invite a guardian
           </CardTitle>
-          <CardDescription>They receive a WhatsApp message and sign in with OTP.</CardDescription>
+          <CardDescription>They receive a view-only parent account and can log in with their username and password.</CardDescription>
         </CardHeader>
         <CardContent>
           <form

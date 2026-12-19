@@ -155,7 +155,7 @@ export default function LoginPage() {
           <div className="space-y-1.5">
             <h1 className="text-3xl font-semibold tracking-tight">{t("Log in")}</h1>
             <p className="text-sm text-muted-foreground">
-              {t("Sign in with your username and password, or continue with Google.")}
+              {t("Log in with your username and password, or continue with Google.")}
             </p>
           </div>
 

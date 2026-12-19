@@ -15,7 +15,7 @@ export default function ForgotPasswordPage() {
         <div className="space-y-4 rounded-3xl border bg-card p-6 sm:p-8">
           <h1 className="text-3xl font-semibold tracking-tight">Reset password</h1>
           <p className="text-sm text-muted-foreground">
-            Ask FirstGear staff or your administrator to reset your password, or sign in with Google if your email is linked.
+            Ask FirstGear staff or your administrator to reset your password, or log in with Google if your email is linked.
           </p>
           <Link
             href="/login"

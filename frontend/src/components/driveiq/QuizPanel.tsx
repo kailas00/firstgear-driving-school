@@ -18,7 +18,7 @@ export default function QuizPanel({ scenario, phase, selectedAnswer, finished, o
       <aside className="quiz watching" role="status">
         <small>{scenario.title}</small>
         <h2>{scenario.instruction}</h2>
-        <p>The scene will pause when it�s time to decide.</p>
+        <p>The scene will pause when it&apos;s time to decide.</p>
       </aside>
     );
   }
@@ -36,8 +36,8 @@ export default function QuizPanel({ scenario, phase, selectedAnswer, finished, o
                 onChange={() => onSelect(index)} />
               <b>{"ABCD"[index]}</b>
               {option}
-              {state === "right" && <strong>?</strong>}
-              {state === "wrong" && <strong>?</strong>}
+              {state === "right" && <strong>✓</strong>}
+              {state === "wrong" && <strong>✕</strong>}
             </label>
           );
         })}
@@ -47,7 +47,7 @@ export default function QuizPanel({ scenario, phase, selectedAnswer, finished, o
       ) : (
         <div role="status">
           <div className={correct ? "feedback right" : "feedback wrong"}>
-            <b>{correct ? "Correct � +100 points" : `Incorrect � ${"ABCD"[scenario.correctIndex]} is the safe choice`}</b>
+            <b>{correct ? "Correct · +100 points" : `Incorrect · ${"ABCD"[scenario.correctIndex]} is the safe choice`}</b>
             <p>{scenario.explanation}</p>
             <span className="text-xs">{scenario.ruleReference}</span>
           </div>
