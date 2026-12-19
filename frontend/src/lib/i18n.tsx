@@ -266,6 +266,49 @@ const DICT: Record<string, { hi: string; ml: string }> = {
   "Payments made": { hi: "किए गए भुगतान", ml: "അടച്ച തുകകൾ" },
   "No payments yet.": { hi: "अभी कोई भुगतान नहीं।", ml: "ഇതുവരെ പണമടച്ചിട്ടില്ല." },
   Language: { hi: "भाषा", ml: "ഭാഷ" },
+  "Your documents": { hi: "आपके दस्तावेज़", ml: "നിങ്ങളുടെ രേഖകൾ" },
+  "Send your ID and licence here. The school checks them and you'll see the result below.":
+    {
+      hi: "अपना ID और लाइसेंस यहाँ भेजें। स्कूल उन्हें जाँचेगा और नतीजा नीचे दिखेगा।",
+      ml: "നിങ്ങളുടെ ID-യും ലൈസൻസും ഇവിടെ അയയ്ക്കൂ. സ്കൂൾ അവ പരിശോധിക്കും, ഫലം താഴെ കാണാം.",
+    },
+  "Files are stored locked (encrypted). Only you and the school office can open them.":
+    {
+      hi: "फ़ाइलें लॉक (एन्क्रिप्ट) करके रखी जाती हैं। सिर्फ़ आप और स्कूल ऑफ़िस उन्हें खोल सकते हैं।",
+      ml: "ഫയലുകൾ ലോക്ക് (എൻക്രിപ്റ്റ്) ചെയ്താണ് സൂക്ഷിക്കുന്നത്. നിങ്ങൾക്കും സ്കൂൾ ഓഫീസിനും മാത്രമേ തുറക്കാനാകൂ.",
+    },
+  Checked: { hi: "जाँचा गया", ml: "പരിശോധിച്ചു" },
+  "Waiting to be checked": { hi: "जाँच बाकी", ml: "പരിശോധന കാത്തിരിക്കുന്നു" },
+  "New copy needed": { hi: "नई कॉपी चाहिए", ml: "പുതിയ കോപ്പി വേണം" },
+  Erased: { hi: "मिटा दिया गया", ml: "മായ്ച്ചു" },
+  "You haven't sent any documents yet.": {
+    hi: "आपने अभी कोई दस्तावेज़ नहीं भेजा है।",
+    ml: "നിങ്ങൾ ഇതുവരെ രേഖകളൊന്നും അയച്ചിട്ടില്ല.",
+  },
+  sent: { hi: "भेजा", ml: "അയച്ചത്" },
+  Reason: { hi: "कारण", ml: "കാരണം" },
+  "Aadhaar card": { hi: "आधार कार्ड", ml: "ആധാർ കാർഡ്" },
+  "Address proof": { hi: "पते का प्रमाण", ml: "വിലാസ രേഖ" },
+  Photo: { hi: "फ़ोटो", ml: "ഫോട്ടോ" },
+  "Learner's licence": { hi: "लर्नर लाइसेंस", ml: "ലേണേഴ്സ് ലൈസൻസ്" },
+  "Other document": { hi: "अन्य दस्तावेज़", ml: "മറ്റ് രേഖ" },
+  "Send a document": { hi: "दस्तावेज़ भेजें", ml: "രേഖ അയയ്ക്കുക" },
+  "Stored locked": { hi: "लॉक करके रखा जाता है", ml: "ലോക്ക് ചെയ്ത് സൂക്ഷിക്കുന്നു" },
+  "Drop a photo or PDF here (up to 5 MB)": {
+    hi: "फ़ोटो या PDF यहाँ डालें (5 MB तक)",
+    ml: "ഫോട്ടോ അല്ലെങ്കിൽ PDF ഇവിടെ ഇടുക (5 MB വരെ)",
+  },
+  "Which document is it?": { hi: "यह कौन सा दस्तावेज़ है?", ml: "ഇത് ഏത് രേഖയാണ്?" },
+  "Aadhaar number (we only keep the last 4 digits)": {
+    hi: "आधार नंबर (हम सिर्फ़ आख़िरी 4 अंक रखते हैं)",
+    ml: "ആധാർ നമ്പർ (അവസാന 4 അക്കങ്ങൾ മാത്രം സൂക്ഷിക്കും)",
+  },
+  "Sending...": { hi: "भेज रहे हैं...", ml: "അയയ്ക്കുന്നു..." },
+  "Send to the school": { hi: "स्कूल को भेजें", ml: "സ്കൂളിലേക്ക് അയയ്ക്കുക" },
+  "Sent. The school will check it.": {
+    hi: "भेज दिया। स्कूल इसे जाँचेगा।",
+    ml: "അയച്ചു. സ്കൂൾ ഇത് പരിശോധിക്കും.",
+  },
   "Book a session": { hi: "सेशन बुक करें", ml: "സെഷൻ ബുക്ക് ചെയ്യുക" },
   "Book a session from one hour to another. Each hour uses one of your course hours.":
     {

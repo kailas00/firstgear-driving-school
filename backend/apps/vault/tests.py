@@ -206,3 +206,51 @@ class VaultApiTests(TestCase):
             ).status_code,
             status.HTTP_400_BAD_REQUEST,
         )
+
+    def _learner_upload(self):
+        self.client.force_authenticate(user=self.learner_user)
+        res = self.client.post(
+            "/api/vault/documents",
+            {"file": SimpleUploadedFile("ll.pdf", b"%PDF-1.4 licence", content_type="application/pdf"), "doc_type": "LEARNER_LICENCE"},
+            format="multipart",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(res.json()["status"], "SUBMITTED")
+        return res.json()["id"]
+
+    def test_staff_and_owner_cannot_upload_for_a_learner(self):
+        for user in (self.owner,):
+            self.client.force_authenticate(user=user)
+            res = self.client.post(
+                "/api/vault/documents",
+                {
+                    "file": SimpleUploadedFile("x.pdf", b"%PDF-1.4 x", content_type="application/pdf"),
+                    "doc_type": "OTHER",
+                    "learner_id": str(self.learner.id),
+                },
+                format="multipart",
+            )
+            self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_must_open_before_marking_checked(self):
+        doc_id = self._learner_upload()
+        self.client.force_authenticate(user=self.owner)
+        url = f"/api/vault/documents/{doc_id}/status"
+        res = self.client.post(url, {"status": "VERIFIED"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("Open the document", res.json()["detail"])
+
+        opened = self.client.get(f"/api/vault/documents/{doc_id}/download?inline=1")
+        self.assertEqual(opened.status_code, status.HTTP_200_OK)
+        self.assertTrue(opened["Content-Disposition"].startswith("inline"))
+        res = self.client.post(url, {"status": "VERIFIED"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(Document.objects.get(pk=doc_id).status, "VERIFIED")
+
+    def test_erased_document_cannot_be_checked(self):
+        doc_id = self._learner_upload()
+        self.client.force_authenticate(user=self.owner)
+        self.client.get(f"/api/vault/documents/{doc_id}/download")
+        self.client.delete(f"/api/vault/documents/{doc_id}")
+        res = self.client.post(f"/api/vault/documents/{doc_id}/status", {"status": "VERIFIED"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)

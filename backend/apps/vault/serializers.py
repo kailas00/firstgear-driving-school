@@ -7,6 +7,7 @@ class DocumentMetadataSerializer(serializers.ModelSerializer):
     learner_name = serializers.SerializerMethodField()
     masked_aadhaar = serializers.CharField(read_only=True)
     is_erased = serializers.SerializerMethodField()
+    opened_by_me = serializers.SerializerMethodField()
 
     class Meta:
         model = Document
@@ -24,6 +25,9 @@ class DocumentMetadataSerializer(serializers.ModelSerializer):
             "masked_aadhaar",
             "erased_at",
             "is_erased",
+            "status",
+            "review_note",
+            "opened_by_me",
             "uploaded_by",
             "created_at",
         ]
@@ -34,3 +38,7 @@ class DocumentMetadataSerializer(serializers.ModelSerializer):
 
     def get_is_erased(self, obj):
         return obj.erased_at is not None
+
+    def get_opened_by_me(self, obj):
+        """True once the current user has opened this file (needed before marking it checked)."""
+        return str(obj.id) in self.context.get("opened_ids", set())

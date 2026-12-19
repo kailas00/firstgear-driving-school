@@ -40,7 +40,9 @@ from .models import Document, VaultKey
 from .serializers import DocumentMetadataSerializer
 
 ALLOWED_ROLES = (User.Role.OWNER, User.Role.STAFF, User.Role.LEARNER, User.Role.PARENT)
-UPLOAD_ROLES = (User.Role.OWNER, User.Role.STAFF, User.Role.LEARNER)
+# Only learners send their own documents. Staff and the owner open and check them;
+# they never upload on a learner's behalf, so "checked by" always means someone else looked.
+UPLOAD_ROLES = (User.Role.LEARNER,)
 
 
 def _vault_dir() -> Path:
@@ -153,7 +155,14 @@ class DocumentViewSet(GenericViewSet):
 
     def list(self, request):
         docs = self.get_queryset()
-        return Response(DocumentMetadataSerializer(docs, many=True).data)
+        opened_ids = set(
+            AuditLog.objects.filter(
+                actor=request.user, action="VAULT_DOWNLOAD", target_type="Document"
+            ).values_list("target_id", flat=True)
+        )
+        return Response(
+            DocumentMetadataSerializer(docs, many=True, context={"opened_ids": opened_ids}).data
+        )
 
     def retrieve(self, request, pk=None):
         doc = get_object_or_404(
@@ -203,22 +212,13 @@ class DocumentViewSet(GenericViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if request.user.role == User.Role.LEARNER:
-            learner = get_object_or_404(Learner, user=request.user)
-            requested_learner_id = request.data.get("learner_id")
-            if requested_learner_id and str(requested_learner_id) != str(learner.id):
-                return Response(
-                    {"detail": "You can only upload documents for yourself."},
-                    status=status.HTTP_403_FORBIDDEN,
-                )
-        else:
-            learner_id = request.data.get("learner_id")
-            if not learner_id:
-                return Response(
-                    {"detail": "learner_id is required."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            learner = get_object_or_404(Learner, pk=learner_id)
+        learner = get_object_or_404(Learner, user=request.user)
+        requested_learner_id = request.data.get("learner_id")
+        if requested_learner_id and str(requested_learner_id) != str(learner.id):
+            return Response(
+                {"detail": "You can only upload documents for yourself."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
         aadhaar_last4 = ""
         raw_aadhaar = str(request.data.get("aadhaar_number") or "").replace(" ", "").strip()
@@ -353,8 +353,11 @@ class DocumentViewSet(GenericViewSet):
 
         _audit(request, "VAULT_DOWNLOAD", "Document", str(doc.id))
         safe_name = os.path.basename(doc.original_filename).replace('"', "")
+        # ?inline=1 opens it in the browser to look at; the type comes from the file's
+        # own bytes (PDF/JPEG/PNG only) and nosniff stops the browser guessing.
+        disposition = "inline" if request.query_params.get("inline") == "1" else "attachment"
         response = HttpResponse(plaintext, content_type=doc.content_type)
-        response["Content-Disposition"] = f'attachment; filename="{safe_name}"'
+        response["Content-Disposition"] = f'{disposition}; filename="{safe_name}"'
         response["X-Content-Type-Options"] = "nosniff"
         response["Cache-Control"] = "no-store"
         return response

@@ -5,6 +5,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import User
 from apps.core.audit import log_audit
+from apps.core.models import AuditLog
 from apps.core.permissions import HasRole, IsOwner
 from apps.courses.models import Course
 from apps.learners.access import parent_can
@@ -123,6 +124,18 @@ class DocumentStatusUpdateView(APIView):
 
         if new_status not in Document.Status.values:
             return Response({"detail": "Invalid status."}, status=status.HTTP_400_BAD_REQUEST)
+        if doc.erased_at is not None:
+            return Response(
+                {"detail": "This document was erased, so it can't be checked."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if new_status == Document.Status.VERIFIED and not AuditLog.objects.filter(
+            actor=request.user, action="VAULT_DOWNLOAD", target_type="Document", target_id=str(doc.id)
+        ).exists():
+            return Response(
+                {"detail": "Open the document and look at it before marking it as checked."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         if not can_transition(doc.status, new_status, request.user.role):
             return Response(
                 {"detail": f"Cannot transition from {doc.status} to {new_status}."},

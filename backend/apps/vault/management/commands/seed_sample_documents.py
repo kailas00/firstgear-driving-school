@@ -12,7 +12,6 @@ from django.core.management.base import BaseCommand
 from PIL import Image, ImageDraw, ImageFont
 from rest_framework.test import APIClient
 
-from apps.accounts.models import User
 from apps.accounts.serializers import member_id
 from apps.learners.models import Learner
 from apps.vault.models import Document
@@ -65,16 +64,13 @@ class Command(BaseCommand):
     help = "Add SAMPLE identity and learner licence images to each demo learner's documents."
 
     def handle(self, *args, **options):
-        staff = User.objects.filter(role__in=[User.Role.OWNER, User.Role.STAFF]).order_by("role").first()
-        if staff is None:
-            self.stdout.write("No owner or staff user found; run the demo seed first.")
-            return
+        # Learners upload their own documents (staff only open and check them).
         client = APIClient(SERVER_NAME="localhost")
-        client.force_authenticate(user=staff)
 
         added = 0
         for learner in Learner.objects.select_related("user").filter(user__username__startswith="learner"):
             user = learner.user
+            client.force_authenticate(user=user)
             name = user.get_full_name() or user.username
             fg_id = member_id(user)
             samples = [
@@ -109,14 +105,16 @@ class Command(BaseCommand):
                     continue
                 res = client.post(
                     "/api/vault/documents",
-                    {"file": SimpleUploadedFile(filename, png, content_type="image/png"), "doc_type": doc_type, "learner_id": str(learner.id)},
+                    {"file": SimpleUploadedFile(filename, png, content_type="image/png"), "doc_type": doc_type},
                     format="multipart",
                 )
                 if res.status_code >= 300:
                     self.stdout.write(f"{user.username} {doc_type}: {res.status_code} {getattr(res, 'data', '')}")
                     continue
-                Document.objects.filter(pk=res.data["id"]).update(
-                    status=Document.Status.VERIFIED, review_note="Sample document for the demo."
-                )
+                # Identity cards start checked; licences wait in the staff "To check" list.
+                if doc_type == Document.DocType.AADHAAR:
+                    Document.objects.filter(pk=res.data["id"]).update(
+                        status=Document.Status.VERIFIED, review_note="Sample document for the demo."
+                    )
                 added += 1
         self.stdout.write(self.style.SUCCESS(f"Added {added} sample documents."))
