@@ -43,7 +43,6 @@ export default function DriveIQClient() {
   }, [bridge]);
 
   useEffect(() => {
-    if (phase !== "question" || selectedAnswer === null) window.scrollTo(0, 0);
     if (phase === "results") {
       try {
         localStorage.setItem(resultKey, JSON.stringify(summarize(answers, batch)));
@@ -52,7 +51,7 @@ export default function DriveIQClient() {
       }
       advanceBatchIndex(batchIndex);
     }
-  }, [phase, answers, selectedAnswer, batch, batchIndex]);
+  }, [phase, answers, batch, batchIndex]);
 
   const start = () => dispatch({ type: "start", batchIndex: readBatchIndex() });
   const reset = () => dispatch({ type: "reset", batchIndex: readBatchIndex() });
@@ -84,15 +83,17 @@ export default function DriveIQClient() {
               <div style={{ width: progress + "%" }} />
             </div>
           </header>
-          <PhaserCanvas key={scenario.id} scenario={scenario} bridge={bridge} />
-          {phase === "question" && (
-            <button
-              className="block mx-auto font-bold"
-              onClick={() => bridge.emit("scenarioRestarted", { id: scenario.id })}
-            >
-              Replay scene
-            </button>
-          )}
+          <div className="scene-col">
+            <PhaserCanvas key={scenario.id} scenario={scenario} bridge={bridge} />
+            {phase === "question" && (
+              <button
+                className="replay-btn"
+                onClick={() => bridge.emit("scenarioRestarted", { id: scenario.id })}
+              >
+                Replay scene
+              </button>
+            )}
+          </div>
           <QuizPanel
             {...quiz}
             scenario={scenario}

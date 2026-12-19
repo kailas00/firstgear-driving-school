@@ -111,7 +111,7 @@ function PracticeContent() {
   const secs = secondsLeft % 60;
 
   return (
-    <div className={tab === "driveiq" ? "mx-auto max-w-5xl space-y-6" : "mx-auto max-w-2xl space-y-6"}>
+    <div className={tab === "driveiq" ? "mx-auto max-w-6xl space-y-5" : "mx-auto max-w-2xl space-y-6"}>
       <div className="space-y-4">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight">Practice</h1>
