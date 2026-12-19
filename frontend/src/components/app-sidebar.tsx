@@ -8,15 +8,23 @@ import {
   BarChart3,
   BookOpen,
   CalendarClock,
+  CalendarDays,
   Car,
   CarFront,
   ClipboardCheck,
+  FileText,
+  GraduationCap,
   Inbox,
   LayoutDashboard,
+  Lock,
   LogOut,
+  MapPin,
   Menu,
+  ShieldCheck,
+  Sun,
   UserCheck,
   Users,
+  Wallet,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -39,6 +47,14 @@ const ICON_MAP: Record<NavIconKey, React.ComponentType<{ className?: string }>> 
     courses: BookOpen,
     vehicles: Car,
     instructors: UserCheck,
+    schedule: CalendarDays,
+    today: Sun,
+    billing: Wallet,
+    documents: Lock,
+    licences: FileText,
+    practice: GraduationCap,
+    tracking: MapPin,
+    audit: ShieldCheck,
   };
 
 export function AppShell({ children }: { children: React.ReactNode }) {

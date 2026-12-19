@@ -9,7 +9,15 @@ export type NavIconKey =
   | "learners"
   | "courses"
   | "vehicles"
-  | "instructors";
+  | "instructors"
+  | "schedule"
+  | "today"
+  | "billing"
+  | "documents"
+  | "licences"
+  | "practice"
+  | "tracking"
+  | "audit";
 
 export interface NavItem {
   label: string;
@@ -81,22 +89,94 @@ const INSTRUCTORS: NavItem = {
   icon: "instructors",
 };
 
+const SCHEDULE: NavItem = {
+  label: "Schedule",
+  href: "/schedule",
+  description: "Lesson calendar and booking.",
+  icon: "schedule",
+};
+
+const TODAY: NavItem = {
+  label: "Today",
+  href: "/today",
+  description: "Today's lessons, skill ratings and reports.",
+  icon: "today",
+};
+
+const BILLING: NavItem = {
+  label: "Billing",
+  href: "/billing",
+  description: "Invoices, instalments and payments.",
+  icon: "billing",
+};
+
+const DOCUMENTS: NavItem = {
+  label: "Documents",
+  href: "/documents",
+  description: "Encrypted document vault.",
+  icon: "documents",
+};
+
+const LICENCES: NavItem = {
+  label: "Licences",
+  href: "/licences",
+  description: "Learner's licence deadlines and test eligibility.",
+  icon: "licences",
+};
+
+const PRACTICE: NavItem = {
+  label: "Practice test",
+  href: "/practice",
+  description: "Mock theory tests and readiness score.",
+  icon: "practice",
+};
+
+const TRACKING: NavItem = {
+  label: "Live pickup",
+  href: "/tracking",
+  description: "Live location of the pickup car.",
+  icon: "tracking",
+};
+
+const AUDIT: NavItem = {
+  label: "Audit log",
+  href: "/audit",
+  description: "Who did what, and when.",
+  icon: "audit",
+};
+
 export const NAV_BY_ROLE: Record<Role, readonly NavItem[]> = {
   OWNER: [
     DASHBOARD,
     INBOX,
     CRM_REPORT,
     TRIAL_WINDOWS,
+    SCHEDULE,
     LEARNERS,
     COURSES,
+    BILLING,
+    DOCUMENTS,
+    LICENCES,
+    VEHICLES,
+    INSTRUCTORS,
+    AUDIT,
+  ],
+  STAFF: [
+    DASHBOARD,
+    INBOX,
+    SCHEDULE,
+    LEARNERS,
+    COURSES,
+    BILLING,
+    DOCUMENTS,
+    LICENCES,
     VEHICLES,
     INSTRUCTORS,
   ],
-  STAFF: [DASHBOARD, INBOX, LEARNERS, COURSES, VEHICLES, INSTRUCTORS],
-  INSTRUCTOR: [DASHBOARD, MY_TRIALS, VEHICLES],
+  INSTRUCTOR: [DASHBOARD, TODAY, MY_TRIALS, TRACKING, VEHICLES],
   MECHANIC: [DASHBOARD, VEHICLES],
-  LEARNER: [DASHBOARD],
-  PARENT: [DASHBOARD],
+  LEARNER: [DASHBOARD, SCHEDULE, PRACTICE, TRACKING, BILLING, DOCUMENTS],
+  PARENT: [DASHBOARD, SCHEDULE, TRACKING, BILLING],
 };
 
 export function getNavForRole(role: Role): readonly NavItem[] {

@@ -159,6 +159,23 @@ if DEBUG:
 else:
     CRM_WHATSAPP_WEBHOOK_SECRET = config("CRM_WHATSAPP_WEBHOOK_SECRET")
 
+# Shared settings used by several features (added once here so parallel work doesn't collide)
+MEDIA_URL = "/media/"
+MEDIA_ROOT = Path(config("MEDIA_ROOT", default=str(BASE_DIR / "media")))
+CRON_SECRET = config("CRON_SECRET", default="")
+VAULT_MASTER_KEY = config("VAULT_MASTER_KEY", default="")
+RAZORPAY_KEY_ID = config("RAZORPAY_KEY_ID", default="")
+RAZORPAY_KEY_SECRET = config("RAZORPAY_KEY_SECRET", default="")
+RAZORPAY_WEBHOOK_SECRET = config("RAZORPAY_WEBHOOK_SECRET", default="")
+SCHOOL_UPI_ID = config("SCHOOL_UPI_ID", default="firstgear@upi")
+RTO_FEE_PAISE = config("RTO_FEE_PAISE", default=0, cast=int)
+OPENWA_URL = config("OPENWA_URL", default="http://localhost:2785")
+OPENWA_API_KEY = config("OPENWA_API_KEY", default="")
+OPENWA_SESSION_ID = config("OPENWA_SESSION_ID", default="")
+OPENWA_WEBHOOK_SECRET = config("OPENWA_WEBHOOK_SECRET", default="")
+STAFF_WHATSAPP_2FA = config("STAFF_WHATSAPP_2FA", default=False, cast=bool)
+AUTHENTICATION_BACKENDS = ["django.contrib.auth.backends.ModelBackend"]
+
 # Django REST Framework
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
