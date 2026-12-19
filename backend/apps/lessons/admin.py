@@ -7,6 +7,7 @@ from .models import Lesson, LessonReport, SkillRating
 class LessonAdmin(admin.ModelAdmin):
     list_display = (
         "learner",
+        "enquiry",
         "instructor",
         "vehicle",
         "start",
@@ -18,6 +19,8 @@ class LessonAdmin(admin.ModelAdmin):
     list_filter = ("kind", "status", "pickup_required", "start")
     search_fields = (
         "learner__user__username",
+        "enquiry__contact__name",
+        "enquiry__contact__phone",
         "instructor__username",
         "vehicle__name",
         "pickup_address",

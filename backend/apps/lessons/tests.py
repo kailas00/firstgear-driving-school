@@ -6,6 +6,8 @@ from django.test import TestCase
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.crm.intake import intake
+from apps.crm.models import Enquiry
 from apps.fleet.models import Vehicle
 from apps.learners.models import Learner
 
@@ -106,3 +108,44 @@ class LessonConstraintTests(TestCase):
                     skill=SkillRating.Skill.BRAKING,
                     score=5,
                 )
+
+    def test_lesson_needs_learner_or_enquiry(self):
+        now = timezone.now()
+        enquiry, _ = intake(
+            phone="9876500999",
+            name="Trial Person",
+            source=Enquiry.Source.CALL,
+        )
+        # Neither -> rejected
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Lesson.objects.create(
+                    instructor=self.instructor,
+                    vehicle=self.vehicle,
+                    start=now,
+                    end=now + timedelta(minutes=45),
+                    kind=Lesson.Kind.TRIAL,
+                )
+        # Both -> rejected
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Lesson.objects.create(
+                    learner=self.learner,
+                    enquiry=enquiry,
+                    instructor=self.instructor,
+                    vehicle=self.vehicle,
+                    start=now,
+                    end=now + timedelta(minutes=45),
+                    kind=Lesson.Kind.TRIAL,
+                )
+        # Enquiry only -> saves
+        trial = Lesson.objects.create(
+            enquiry=enquiry,
+            instructor=self.instructor,
+            vehicle=self.vehicle,
+            start=now,
+            end=now + timedelta(minutes=45),
+            kind=Lesson.Kind.TRIAL,
+        )
+        self.assertEqual(trial.enquiry_id, enquiry.id)
+        self.assertIsNone(trial.learner_id)

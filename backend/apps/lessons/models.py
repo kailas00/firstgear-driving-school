@@ -25,7 +25,16 @@ class Lesson(BaseModel):
     learner = models.ForeignKey(
         "learners.Learner",
         on_delete=models.CASCADE,
+        null=True,
+        blank=True,
         related_name="lessons",
+    )
+    enquiry = models.ForeignKey(
+        "crm.Enquiry",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="trial_lessons",
     )
     enrollment = models.ForeignKey(
         "learners.Enrollment",
@@ -67,10 +76,18 @@ class Lesson(BaseModel):
                 condition=Q(end__gt=F("start")),
                 name="lesson_end_after_start",
             ),
+            models.CheckConstraint(
+                condition=(
+                    (Q(learner__isnull=False) & Q(enquiry__isnull=True))
+                    | (Q(learner__isnull=True) & Q(enquiry__isnull=False))
+                ),
+                name="lesson_learner_xor_enquiry",
+            ),
         ]
 
     def __str__(self):
-        return f"{self.learner} with {self.instructor} ({self.start:%Y-%m-%d %H:%M})"
+        subject = self.learner or self.enquiry
+        return f"{subject} with {self.instructor} ({self.start:%Y-%m-%d %H:%M})"
 
 
 class LessonReport(BaseModel):
