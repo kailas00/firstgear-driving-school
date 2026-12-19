@@ -1,0 +1,166 @@
+from datetime import date, timedelta
+
+from django.db import transaction
+from django.db.models import Count, Q
+from django.utils import timezone
+
+from .models import Activity, Enquiry, TrialRequest, TrialWindow
+from .pipeline import TransitionError, change_status
+
+HORIZON_DAYS = 7
+HELD_STATUSES = (
+    TrialRequest.Status.REQUESTED,
+    TrialRequest.Status.CONFIRMED,
+)
+
+
+class TrialFull(ValueError):
+    """Raised when a trial window has no remaining capacity for the chosen date."""
+
+
+class OutsideHorizon(ValueError):
+    """Raised when a requested trial date is outside the booking horizon or window schedule."""
+
+
+class InvalidAssignment(ValueError):
+    """Raised when confirming a trial with an invalid instructor or vehicle."""
+
+
+def available_slots(vehicle_type: str, today: date | None = None) -> list[dict]:
+    if today is None:
+        today = timezone.localdate()
+
+    dates = [today + timedelta(days=i) for i in range(HORIZON_DAYS)]
+    weekdays = {d.weekday() for d in dates}
+
+    windows = list(
+        TrialWindow.objects.filter(
+            is_active=True,
+            vehicle_type=vehicle_type,
+        ).filter(
+            Q(weekday__in=weekdays) | Q(date__in=dates)
+        )
+    )
+    if not windows:
+        return []
+
+    held_counts = {
+        (row["window_id"], row["date"]): row["total"]
+        for row in TrialRequest.objects.filter(
+            window__in=windows,
+            date__in=dates,
+            status__in=HELD_STATUSES,
+        )
+        .values("window_id", "date")
+        .annotate(total=Count("id"))
+    }
+
+    slots: list[dict] = []
+    for d in dates:
+        for w in windows:
+            matches = (w.date == d) if w.date is not None else (w.weekday == d.weekday())
+            if not matches:
+                continue
+            held = held_counts.get((w.id, d), 0)
+            slots.append(
+                {
+                    "window_id": str(w.id),
+                    "date": d.isoformat(),
+                    "start_time": w.start_time.strftime("%H:%M"),
+                    "available": held < w.capacity,
+                }
+            )
+
+    slots.sort(key=lambda item: (item["date"], item["start_time"]))
+    return slots
+
+
+def _validate_window_and_date(window: TrialWindow, on_date: date, today: date) -> None:
+    if not window.is_active:
+        raise OutsideHorizon("This trial window is no longer active.")
+    last_date = today + timedelta(days=HORIZON_DAYS - 1)
+    if on_date < today or on_date > last_date:
+        raise OutsideHorizon(
+            f"Trial date must be between {today.isoformat()} and {last_date.isoformat()}."
+        )
+    if window.date is not None:
+        if window.date != on_date:
+            raise OutsideHorizon("Selected date does not match this trial window.")
+    elif window.weekday != on_date.weekday():
+        raise OutsideHorizon("Selected date does not match this trial window weekday.")
+
+
+def request_trial(
+    enquiry: Enquiry,
+    window: TrialWindow,
+    on_date: date,
+    *,
+    actor=None,
+    today: date | None = None,
+) -> TrialRequest:
+    if today is None:
+        today = timezone.localdate()
+
+    with transaction.atomic():
+        locked_window = TrialWindow.objects.select_for_update().get(pk=window.pk)
+        _validate_window_and_date(locked_window, on_date, today)
+
+        held = TrialRequest.objects.filter(
+            window=locked_window,
+            date=on_date,
+            status__in=HELD_STATUSES,
+        ).count()
+        if held >= locked_window.capacity:
+            raise TrialFull("That time just filled up. Please pick another.")
+
+        trial_req = TrialRequest.objects.create(
+            enquiry=enquiry,
+            window=locked_window,
+            date=on_date,
+            status=TrialRequest.Status.REQUESTED,
+        )
+
+        if enquiry.status in (Enquiry.Status.NEW, Enquiry.Status.CONTACTED):
+            try:
+                change_status(enquiry, Enquiry.Status.TRIAL_REQUESTED, actor=actor)
+            except TransitionError:
+                pass
+
+        Activity.objects.create(
+            enquiry=enquiry,
+            kind=Activity.Kind.TRIAL_EVENT,
+            summary=(
+                f"Trial requested for {on_date.isoformat()} "
+                f"{locked_window.start_time:%H:%M} ({locked_window.vehicle_type})"
+            ),
+            actor=actor,
+        )
+        return trial_req
+
+
+def decline(trial_request: TrialRequest, *, actor=None, reason: str = "") -> None:
+    with transaction.atomic():
+        trial_request.status = TrialRequest.Status.DECLINED
+        trial_request.decline_reason = reason
+        trial_request.save(update_fields=["status", "decline_reason", "updated_at"])
+        summary = f"Trial request declined for {trial_request.date.isoformat()}"
+        if reason:
+            summary = f"{summary}: {reason}"
+        Activity.objects.create(
+            enquiry=trial_request.enquiry,
+            kind=Activity.Kind.TRIAL_EVENT,
+            summary=summary,
+            actor=actor,
+        )
+
+
+def cancel(trial_request: TrialRequest, *, actor=None) -> None:
+    with transaction.atomic():
+        trial_request.status = TrialRequest.Status.CANCELLED
+        trial_request.save(update_fields=["status", "updated_at"])
+        Activity.objects.create(
+            enquiry=trial_request.enquiry,
+            kind=Activity.Kind.TRIAL_EVENT,
+            summary=f"Trial request cancelled for {trial_request.date.isoformat()}",
+            actor=actor,
+        )

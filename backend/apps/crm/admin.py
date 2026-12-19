@@ -1,6 +1,14 @@
 from django.contrib import admin
 
-from .models import Activity, Contact, Enquiry, FollowUp, StaffDuty
+from .models import (
+    Activity,
+    Contact,
+    Enquiry,
+    FollowUp,
+    StaffDuty,
+    TrialRequest,
+    TrialWindow,
+)
 
 
 @admin.register(Contact)
@@ -51,3 +59,16 @@ class FollowUpAdmin(admin.ModelAdmin):
     list_display = ("enquiry", "due_at", "assigned_to", "done_at", "created_by")
     list_filter = ("done_at", "due_at")
     search_fields = ("note", "enquiry__contact__name", "enquiry__contact__phone")
+
+
+@admin.register(TrialWindow)
+class TrialWindowAdmin(admin.ModelAdmin):
+    list_display = ("vehicle_type", "weekday", "date", "start_time", "capacity", "is_active")
+    list_filter = ("vehicle_type", "weekday", "is_active")
+
+
+@admin.register(TrialRequest)
+class TrialRequestAdmin(admin.ModelAdmin):
+    list_display = ("enquiry", "window", "date", "status", "confirmed_by", "created_at")
+    list_filter = ("status", "date", "window__vehicle_type")
+    search_fields = ("enquiry__contact__name", "enquiry__contact__phone")

@@ -3,7 +3,7 @@ from rest_framework import serializers
 
 from apps.courses.models import Course
 
-from .models import Activity, Contact, Enquiry, FollowUp
+from .models import Activity, Contact, Enquiry, FollowUp, TrialRequest, TrialWindow
 from .phone import InvalidPhone, normalize_phone
 from .pipeline import allowed_next_statuses
 from .workhours import is_overdue
@@ -138,20 +138,81 @@ class EnquirySerializer(serializers.ModelSerializer):
         return is_overdue(obj, now)
 
 
+class TrialWindowSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = TrialWindow
+        fields = [
+            "id",
+            "weekday",
+            "date",
+            "start_time",
+            "vehicle_type",
+            "capacity",
+            "is_active",
+            "created_at",
+        ]
+        read_only_fields = ["id", "created_at"]
+
+    def validate(self, attrs):
+        weekday = attrs.get("weekday", getattr(self.instance, "weekday", None))
+        date_val = attrs.get("date", getattr(self.instance, "date", None))
+        if (weekday is None) == (date_val is None):
+            raise serializers.ValidationError("Provide exactly one of weekday or date.")
+        if weekday is not None and not (0 <= weekday <= 6):
+            raise serializers.ValidationError("weekday must be between 0 (Mon) and 6 (Sun).")
+        return attrs
+
+
+class TrialRequestSerializer(serializers.ModelSerializer):
+    enquiry_name = serializers.CharField(source="enquiry.contact.name", read_only=True)
+    enquiry_phone = serializers.CharField(source="enquiry.contact.phone", read_only=True)
+    start_time = serializers.TimeField(source="window.start_time", format="%H:%M", read_only=True)
+    vehicle_type = serializers.CharField(source="window.vehicle_type", read_only=True)
+    confirmed_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = TrialRequest
+        fields = [
+            "id",
+            "enquiry",
+            "enquiry_name",
+            "enquiry_phone",
+            "window",
+            "date",
+            "start_time",
+            "vehicle_type",
+            "status",
+            "confirmed_lesson",
+            "confirmed_by",
+            "confirmed_by_name",
+            "decline_reason",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+    def get_confirmed_by_name(self, obj):
+        if obj.confirmed_by is None:
+            return None
+        return obj.confirmed_by.get_full_name() or obj.confirmed_by.username
+
+
 class EnquiryDetailSerializer(EnquirySerializer):
     activities = ActivitySerializer(many=True, read_only=True)
     followups = FollowUpSerializer(many=True, read_only=True)
+    trial_requests = TrialRequestSerializer(many=True, read_only=True)
     allowed_next_statuses = serializers.SerializerMethodField()
 
     class Meta(EnquirySerializer.Meta):
         fields = EnquirySerializer.Meta.fields + [
             "activities",
             "followups",
+            "trial_requests",
             "allowed_next_statuses",
         ]
         read_only_fields = EnquirySerializer.Meta.read_only_fields + [
             "activities",
             "followups",
+            "trial_requests",
             "allowed_next_statuses",
         ]
 
@@ -248,3 +309,12 @@ class StatusChangeSerializer(serializers.Serializer):
     status = serializers.ChoiceField(choices=Enquiry.Status.choices)
     lost_reason = serializers.CharField(required=False, allow_blank=True, default="")
     lost_note = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class TrialRequestCreateSerializer(serializers.Serializer):
+    window_id = serializers.UUIDField()
+    date = serializers.DateField()
+
+
+class TrialDeclineSerializer(serializers.Serializer):
+    reason = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")

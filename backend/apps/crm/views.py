@@ -7,11 +7,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
-from apps.core.permissions import IsOwner, IsStaffOrOwner
+from apps.core.permissions import IsOwner, IsStaffOrOwner, ReadRolesWriteRoles
 
 from .assignment import assign, is_on_duty, set_duty
 from .intake import intake
-from .models import Activity, Contact, Enquiry, FollowUp, StaffDuty
+from .models import Activity, Contact, Enquiry, FollowUp, StaffDuty, TrialRequest, TrialWindow
 from .pipeline import TransitionError, change_status, log_activity
 from .serializers import (
     ActivitySerializer,
@@ -24,7 +24,12 @@ from .serializers import (
     LogActivitySerializer,
     ReassignSerializer,
     StatusChangeSerializer,
+    TrialDeclineSerializer,
+    TrialRequestCreateSerializer,
+    TrialRequestSerializer,
+    TrialWindowSerializer,
 )
+from .trials import OutsideHorizon, TrialFull, decline, request_trial
 from .workhours import is_overdue
 
 
@@ -57,7 +62,12 @@ class EnquiryViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         qs = super().get_queryset()
         if self.action == "retrieve":
-            qs = qs.prefetch_related("activities__actor", "followups__assigned_to")
+            qs = qs.prefetch_related(
+                "activities__actor",
+                "followups__assigned_to",
+                "trial_requests__window",
+                "trial_requests__confirmed_by",
+            )
         if self.action != "list":
             return qs
 
@@ -150,6 +160,25 @@ class EnquiryViewSet(viewsets.ModelViewSet):
             EnquirySerializer(enquiry, context=self.get_serializer_context()).data
         )
 
+    @action(detail=True, methods=["post"], url_path="trial-request")
+    def trial_request(self, request, pk=None):
+        enquiry = self.get_object()
+        serializer = TrialRequestCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        window = get_object_or_404(TrialWindow, pk=serializer.validated_data["window_id"])
+        try:
+            req = request_trial(
+                enquiry,
+                window,
+                serializer.validated_data["date"],
+                actor=request.user,
+            )
+        except OutsideHorizon as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except TrialFull as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+        return Response(TrialRequestSerializer(req).data, status=status.HTTP_201_CREATED)
+
     @action(detail=True, methods=["post"], url_path="status")
     def set_status(self, request, pk=None):
         enquiry = self.get_object()
@@ -168,6 +197,25 @@ class EnquiryViewSet(viewsets.ModelViewSet):
         return Response(
             EnquirySerializer(enquiry, context=self.get_serializer_context()).data
         )
+
+    @action(detail=True, methods=["post"], url_path="trial-request")
+    def trial_request(self, request, pk=None):
+        enquiry = self.get_object()
+        serializer = TrialRequestCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        window = get_object_or_404(TrialWindow, pk=serializer.validated_data["window_id"])
+        try:
+            req = request_trial(
+                enquiry,
+                window,
+                serializer.validated_data["date"],
+                actor=request.user,
+            )
+        except OutsideHorizon as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except TrialFull as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+        return Response(TrialRequestSerializer(req).data, status=status.HTTP_201_CREATED)
 
 
 class ContactViewSet(viewsets.ReadOnlyModelViewSet):
@@ -276,3 +324,47 @@ class DutyView(APIView):
                 "on_duty_date": str(today),
             }
         )
+
+
+class TrialWindowViewSet(viewsets.ModelViewSet):
+    queryset = TrialWindow.objects.all()
+    serializer_class = TrialWindowSerializer
+    permission_classes = [
+        ReadRolesWriteRoles(
+            read_roles=[User.Role.STAFF, User.Role.OWNER],
+            write_roles=[User.Role.OWNER],
+        )
+    ]
+
+
+class TrialRequestViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    viewsets.GenericViewSet,
+):
+    queryset = TrialRequest.objects.select_related(
+        "enquiry__contact",
+        "window",
+        "confirmed_by",
+    ).all()
+    serializer_class = TrialRequestSerializer
+    permission_classes = [IsStaffOrOwner]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        req_status = self.request.query_params.get("status")
+        if req_status:
+            qs = qs.filter(status=req_status)
+        return qs
+
+    @action(detail=True, methods=["post"], url_path="decline")
+    def decline_request(self, request, pk=None):
+        trial_req = self.get_object()
+        serializer = TrialDeclineSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        decline(
+            trial_req,
+            actor=request.user,
+            reason=serializer.validated_data["reason"],
+        )
+        return Response(TrialRequestSerializer(trial_req).data)

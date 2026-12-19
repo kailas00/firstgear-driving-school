@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.contrib.postgres.fields import ArrayField
 from django.db import models
+from django.db.models import Q
 
 from apps.core.models import BaseModel
 
@@ -246,3 +247,87 @@ class FollowUp(BaseModel):
     def __str__(self):
         status = "done" if self.done_at else "open"
         return f"FollowUp({self.enquiry.contact.name}, {status})"
+
+
+class TrialWindow(BaseModel):
+    class VehicleType(models.TextChoices):
+        CAR = "CAR", "Car"
+        SCOOTER = "SCOOTER", "Scooter"
+
+    weekday = models.SmallIntegerField(
+        null=True,
+        blank=True,
+        help_text="0=Monday .. 6=Sunday",
+    )
+    date = models.DateField(null=True, blank=True)
+    start_time = models.TimeField()
+    vehicle_type = models.CharField(max_length=20, choices=VehicleType.choices)
+    capacity = models.PositiveSmallIntegerField(default=1)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["vehicle_type", "weekday", "date", "start_time"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    (Q(weekday__isnull=False) & Q(date__isnull=True))
+                    | (Q(weekday__isnull=True) & Q(date__isnull=False))
+                ),
+                name="trial_window_weekday_xor_date",
+            ),
+            models.CheckConstraint(
+                condition=Q(weekday__isnull=True)
+                | (Q(weekday__gte=0) & Q(weekday__lte=6)),
+                name="trial_window_weekday_0_to_6",
+            ),
+        ]
+
+    def __str__(self):
+        when = str(self.date) if self.date else f"Weekday {self.weekday}"
+        return f"{self.vehicle_type} {when} {self.start_time:%H:%M} (cap {self.capacity})"
+
+
+class TrialRequest(BaseModel):
+    class Status(models.TextChoices):
+        REQUESTED = "REQUESTED", "Requested"
+        CONFIRMED = "CONFIRMED", "Confirmed"
+        DECLINED = "DECLINED", "Declined"
+        CANCELLED = "CANCELLED", "Cancelled"
+
+    enquiry = models.ForeignKey(
+        Enquiry,
+        on_delete=models.CASCADE,
+        related_name="trial_requests",
+    )
+    window = models.ForeignKey(
+        TrialWindow,
+        on_delete=models.PROTECT,
+        related_name="requests",
+    )
+    date = models.DateField()
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.REQUESTED,
+    )
+    confirmed_lesson = models.OneToOneField(
+        "lessons.Lesson",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="trial_request",
+    )
+    confirmed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="confirmed_trial_requests",
+    )
+    decline_reason = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["date", "window__start_time", "-created_at"]
+
+    def __str__(self):
+        return f"TrialRequest({self.enquiry.contact.name}, {self.date}, {self.status})"
