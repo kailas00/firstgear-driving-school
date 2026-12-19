@@ -55,12 +55,46 @@ class ClientIpTests(TestCase):
         req = RequestFactory().get("/", HTTP_X_FORWARDED_FOR="1.1.1.1, 2.2.2.2", REMOTE_ADDR="9.9.9.9")
         self.assertEqual(client_ip(req), "9.9.9.9")
 
-    @override_settings(CRM_TRUST_X_FORWARDED_FOR=True)
-    def test_helper_uses_first_forwarded_value(self):
+    @override_settings(CRM_TRUSTED_PROXY_COUNT=1)
+    def test_helper_takes_entry_added_by_our_proxy(self):
+        # Client forged "1.1.1.1"; our single proxy appended the real address 2.2.2.2.
         req = RequestFactory().get("/", HTTP_X_FORWARDED_FOR=" 1.1.1.1 , 2.2.2.2", REMOTE_ADDR="9.9.9.9")
-        self.assertEqual(client_ip(req), "1.1.1.1")
+        self.assertEqual(client_ip(req), "2.2.2.2")
 
-    @override_settings(CRM_TRUST_X_FORWARDED_FOR=True)
+    @override_settings(CRM_TRUSTED_PROXY_COUNT=2)
+    def test_helper_with_two_proxies(self):
+        req = RequestFactory().get("/", HTTP_X_FORWARDED_FOR="6.6.6.6, 3.3.3.3, 10.0.0.5", REMOTE_ADDR="9.9.9.9")
+        self.assertEqual(client_ip(req), "3.3.3.3")
+
+    @override_settings(CRM_TRUSTED_PROXY_COUNT=1)
+    def test_helper_rejects_garbage_and_short_headers(self):
+        bad = RequestFactory().get("/", HTTP_X_FORWARDED_FOR="not-an-ip", REMOTE_ADDR="9.9.9.9")
+        self.assertEqual(client_ip(bad), "9.9.9.9")
+        missing = RequestFactory().get("/", REMOTE_ADDR="9.9.9.9")
+        self.assertEqual(client_ip(missing), "9.9.9.9")
+
+    @override_settings(CRM_TRUSTED_PROXY_COUNT=1)
+    def test_forged_left_entries_share_one_bucket(self):
+        # Changing the forged leftmost value must not create new rate-limit buckets.
+        for i in range(5):
+            r = self.client.post(
+                "/api/crm/public/enquiry",
+                {"name": "A", "phone": f"98765403{i:02d}", "consent": True},
+                format="json",
+                REMOTE_ADDR="10.0.0.1",
+                HTTP_X_FORWARDED_FOR=f"198.51.100.{i}, 203.0.113.9",
+            )
+            self.assertEqual(r.status_code, 201)
+        r = self.client.post(
+            "/api/crm/public/enquiry",
+            {"name": "A", "phone": "9876540399", "consent": True},
+            format="json",
+            REMOTE_ADDR="10.0.0.1",
+            HTTP_X_FORWARDED_FOR="198.51.100.77, 203.0.113.9",
+        )
+        self.assertEqual(r.status_code, 429)
+
+    @override_settings(CRM_TRUSTED_PROXY_COUNT=1)
     def test_rate_limit_buckets_per_forwarded_ip(self):
         def post(i, xff):
             return self.client.post(
