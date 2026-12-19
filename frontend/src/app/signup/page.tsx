@@ -36,7 +36,7 @@ export default function SignupPage() {
       setMessage(res.detail);
       setStep("otp");
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Could not send code.");
+      toast.error(err instanceof ApiError ? err.message : "We could not send the code. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -45,7 +45,7 @@ export default function SignupPage() {
   function handleCodeNext(e: React.FormEvent) {
     e.preventDefault();
     if (!/^\d{6}$/.test(code.trim())) {
-      toast.error("Enter the 6-digit code sent to your WhatsApp.");
+      toast.error("Enter the 6-digit code from WhatsApp from WhatsApp.");
       return;
     }
     setStep("password");
@@ -62,7 +62,7 @@ export default function SignupPage() {
       toast.success("Welcome to FirstGear!");
       router.replace("/dashboard");
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Sign-up failed.");
+      toast.error(err instanceof ApiError ? err.message : "Sign up did not work. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -78,11 +78,11 @@ export default function SignupPage() {
 
         <div className="rounded-3xl border bg-white p-6 shadow-xs sm:p-8">
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#3F5A0E]">
-            Learner sign up
+            Sign up to learn
           </p>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight">
             {step === "details" && "Create your account"}
-            {step === "otp" && "Enter verification code"}
+            {step === "otp" && "Enter the code we sent"}
             {step === "password" && "Set your password"}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">

@@ -31,11 +31,11 @@ function coursePrice(course: PublicCourse): string {
 const TAG_OPTIONS: readonly { value: EnquiryTag; label: string }[] = [
   { value: "FIRST_TIMER", label: "I've never driven" },
   { value: "NERVOUS", label: "I'm nervous in traffic" },
-  { value: "FEMALE_INSTRUCTOR", label: "I'd prefer a female instructor" },
+  { value: "FEMALE_INSTRUCTOR", label: "I'd like a woman instructor" },
   { value: "EARLY_MORNING", label: "Early mornings work best" },
   { value: "WEEKEND_ONLY", label: "Weekends only" },
   { value: "LICENCE_HOLDER", label: "I already have a licence" },
-  { value: "NEEDS_PICKUP", label: "I need home pickup" },
+  { value: "NEEDS_PICKUP", label: "I need pickup from home" },
 ];
 
 export function PublicEnquiryForm() {
@@ -94,7 +94,7 @@ export function PublicEnquiryForm() {
     setError(null);
 
     if (!consent) {
-      setError("Please tick the consent box so our team can contact you.");
+      setError("Please tick the box so we can contact you.");
       return;
     }
 
@@ -128,12 +128,12 @@ export function PublicEnquiryForm() {
       if (err instanceof ApiError) {
         if (err.status === 409) {
           setTrialSlot(null);
-          setError("That time just filled up. Please pick another time.");
+          setError("Sorry, that time is taken. Please pick another.");
         } else {
           setError(err.message);
         }
       } else {
-        setError("Something went wrong. Please try again.");
+        setError("We could not send your message. Please try again.");
       }
     } finally {
       setSubmitting(false);
@@ -147,7 +147,7 @@ export function PublicEnquiryForm() {
           <Check className="size-6" />
         </div>
         <h2 className="text-2xl font-semibold tracking-tight">
-          You&apos;re on our list
+          Thanks, we got your message
         </h2>
         <p className="mx-auto max-w-md text-sm text-muted-foreground">
           {successMessage}
@@ -163,7 +163,7 @@ export function PublicEnquiryForm() {
           }}
           className="inline-flex items-center rounded-full border border-border px-5 py-2 text-sm font-medium hover:bg-muted"
         >
-          Submit another enquiry
+          Send another message
         </button>
       </div>
     );
@@ -321,7 +321,7 @@ export function PublicEnquiryForm() {
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="pub-pickup">Area / pickup landmark</Label>
+          <Label htmlFor="pub-pickup">Your area or a nearby landmark</Label>
           <Input
             id="pub-pickup"
             placeholder="e.g. Baner, near Balewadi High St"
@@ -404,8 +404,8 @@ export function PublicEnquiryForm() {
           {submitting
             ? "Sending..."
             : trialSlot
-              ? "Request trial lesson"
-              : "Send enquiry"}
+              ? "Book my free trial"
+              : "Send message"}
         </span>
         <span className="inline-flex size-7 items-center justify-center rounded-full bg-white text-primary">
           <ArrowUpRight className="size-4" />

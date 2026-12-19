@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-const RATE_LIMIT_COPY = "Too many tries. Please wait a few minutes.";
+const RATE_LIMIT_COPY = "Too many tries. Please wait a few minutes, then try again.";
 
 type LoginResponse = Me | { otp_required: true; phone_hint: string };
 
@@ -61,7 +61,7 @@ export default function LoginPage() {
       if (error instanceof ApiError) {
         setErrorMessage(error.status === 429 ? RATE_LIMIT_COPY : error.message);
       } else {
-        setErrorMessage("Unable to sign in. Please try again.");
+        setErrorMessage("We could not log you in. Please try again.");
       }
     } finally {
       setSubmitting(false);
@@ -85,7 +85,7 @@ export default function LoginPage() {
       if (error instanceof ApiError) {
         setErrorMessage(error.status === 429 ? RATE_LIMIT_COPY : error.message);
       } else {
-        setErrorMessage("Unable to verify code. Please try again.");
+        setErrorMessage("That code did not work. Please try again.");
       }
     } finally {
       setSubmitting(false);
