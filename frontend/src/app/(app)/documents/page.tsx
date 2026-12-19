@@ -158,20 +158,31 @@ function DocumentsContent() {
     );
   }
 
-  const all = docsQuery.data ?? [];
+  // A learner who re-sends a document replaces the older copy of the same kind;
+  // the older one only stays visible under "All".
+  const raw = docsQuery.data ?? [];
+  const isReplaced = (d: VaultDoc) =>
+    raw.some(
+      (o) =>
+        o.id !== d.id &&
+        !o.is_erased &&
+        o.learner === d.learner &&
+        o.doc_type === d.doc_type &&
+        new Date(o.created_at) > new Date(d.created_at),
+    );
+  const all = raw.filter((d) => !isReplaced(d));
   const counts: Record<Filter, number> = {
     tocheck: all.filter((d) => !d.is_erased && bucket(d) === "tocheck").length,
     checked: all.filter((d) => !d.is_erased && bucket(d) === "checked").length,
     newcopy: all.filter((d) => !d.is_erased && bucket(d) === "newcopy").length,
-    all: all.length,
+    all: raw.length,
   };
   const q = search.trim().toLowerCase();
   const docs = isStaff
-    ? all
-        .filter(
-          (d) => filter === "all" || (!d.is_erased && bucket(d) === filter),
-        )
-        .filter((d) => !q || d.learner_name.toLowerCase().includes(q))
+    ? (filter === "all"
+        ? raw
+        : all.filter((d) => !d.is_erased && bucket(d) === filter)
+      ).filter((d) => !q || d.learner_name.toLowerCase().includes(q))
     : all;
 
   return (
