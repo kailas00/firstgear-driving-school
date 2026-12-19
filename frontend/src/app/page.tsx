@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowUpRight, CarFront, Clock, MapPin, MessageCircle, Phone } from "lucide-react";
+import { RotatingWord } from "@/components/public/rotating-word";
 import { QuickEnquiry } from "@/components/public/quick-enquiry";
 
 const WA_NUMBER = (process.env.NEXT_PUBLIC_SCHOOL_WHATSAPP || "").replace(/\D/g, "");
@@ -8,10 +9,10 @@ const WA_HREF = WA_NUMBER
   : "/enquire";
 
 const STEPS = [
-  { n: "01", title: "Tell us what you need", text: "Send an enquiry here, on WhatsApp or by phone. It is logged the moment it arrives." },
-  { n: "02", title: "A real person calls back", text: "Within 30 working minutes, to answer questions and offer a free trial slot." },
-  { n: "03", title: "Try a free trial lesson", text: "A dual-control car, a verified instructor, and home pickup if you want it." },
-  { n: "04", title: "Enrol and track progress", text: "Your lessons, fees, documents and test dates live in one place you can open any time." },
+  { n: "01", title: "Tell us what you need", text: "Send a message here, on WhatsApp or by phone. We see it right away." },
+  { n: "02", title: "We call you back", text: "A real person calls within 30 minutes of working hours. Ask anything and pick a free trial time." },
+  { n: "03", title: "Try a free lesson", text: "A car with an extra brake for your instructor, a checked instructor, and pickup from home if you want it." },
+  { n: "04", title: "Join and follow your progress", text: "Your lessons, fees, papers and test dates are in one place you can open any time." },
 ];
 
 const COURSES = [
@@ -19,25 +20,25 @@ const COURSES = [
     eyebrow: "Scooter · 10 lessons",
     title: "Two-Wheeler",
     price: "₹3,500",
-    detail: "30-minute practical rides plus theory foundations.",
+    detail: "Ten 30-minute rides, plus the basics of road rules.",
   },
   {
-    eyebrow: "Dual-control car · 20 lessons",
+    eyebrow: "Car · 20 lessons",
     title: "Car Learner",
     price: "₹7,500",
-    detail: "45-minute sessions, home pickup, and 4 simulator runs.",
+    detail: "Twenty 45-minute lessons, pickup from home, and 4 practice runs on a driving simulator.",
   },
   {
-    eyebrow: "Complete · 20 lessons",
+    eyebrow: "Everything · 20 lessons",
     title: "Car + Licence",
     price: "₹10,500",
-    detail: "Everything in Car Learner plus end-to-end RTO assistance.",
+    detail: "All of Car Learner, plus we help you with the licence office (RTO) paperwork.",
   },
   {
-    eyebrow: "Licence holders",
+    eyebrow: "Already have a licence",
     title: "Refresher",
     price: "₹700 / lesson",
-    detail: "60-minute confidence sessions for traffic and parking.",
+    detail: "One-hour lessons to feel sure again in traffic and when parking.",
   },
 ];
 
@@ -97,7 +98,7 @@ export default function HomePage() {
               <br />
               with{" "}
               <span className="inline-block rounded-2xl bg-accent px-3 pb-1 text-accent-foreground">
-                calm
+                <RotatingWord />
               </span>{" "}
               control.
             </h1>
@@ -105,9 +106,9 @@ export default function HomePage() {
               Free trial lesson · no payment, no commitment
             </p>
             <p className="max-w-xl text-lg text-muted-foreground">
-              Dual-control cars, scooters, verified instructors, and home pickup
-              across Pune. Every enquiry gets a human callback within 30 working
-              minutes.
+              Cars with an extra brake for the instructor, scooters, checked
+              instructors, and pickup from home across Pune. A real person calls
+              you back within 30 minutes of working hours.
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-2">
               <Link
@@ -140,18 +141,17 @@ export default function HomePage() {
 
           <div className="rounded-3xl border bg-card p-6 lg:col-span-4">
             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-              Operating hours
+              Open hours
             </p>
             <p className="mt-2 text-3xl font-semibold tracking-tight tabular-nums">
               06:00 – 20:00
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Open every day, including weekends. Trial requests open for the
-              next 7 days.
+              Open every day, weekends too. You can book a free trial for any of the next 7 days.
             </p>
             <div className="mt-6 flex items-center justify-between border-t pt-4">
               <span className="text-xs font-medium text-muted-foreground">
-                Female instructors available
+                Women instructors available
               </span>
               <span className="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-semibold text-accent-foreground">
                 Yes
@@ -212,9 +212,9 @@ export default function HomePage() {
                 <tr>
                   <th className="px-5 py-3">Course</th>
                   <th className="px-5 py-3">Lessons</th>
-                  <th className="px-5 py-3">Simulator</th>
-                  <th className="px-5 py-3">Pickup</th>
-                  <th className="px-5 py-3">RTO help</th>
+                  <th className="px-5 py-3">Simulator practice</th>
+                  <th className="px-5 py-3">Pickup from home</th>
+                  <th className="px-5 py-3">Licence paperwork help</th>
                   <th className="px-5 py-3 text-right">Fee</th>
                 </tr>
               </thead>
@@ -259,7 +259,7 @@ export default function HomePage() {
         <section className="space-y-6">
           <div className="space-y-2">
             <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-brand-olive">How it works</p>
-            <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">From first call to first lesson.</h2>
+            <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">From first message to first lesson.</h2>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {STEPS.map((s) => (
@@ -276,15 +276,15 @@ export default function HomePage() {
 
         <section id="enquiry" className="grid gap-8 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-5">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-brand-olive">Ask us anything</p>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-brand-olive">Questions?</p>
             <h2 className="text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
-              Send an enquiry.
+              Send us a message.
               <br />
               Or just{" "}
               <span className="rounded-xl bg-accent px-2 text-accent-foreground">message us</span>.
             </h2>
             <p className="text-sm text-muted-foreground">
-              Fill the short form and a coordinator calls you back. Prefer chat? WhatsApp us and we reply there.
+              Fill in the short form and we will call you back. Prefer chat? Message us on WhatsApp and we reply there.
             </p>
             <a
               href={WA_HREF}
@@ -305,24 +305,22 @@ export default function HomePage() {
           <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
             <div className="max-w-xl space-y-4">
               <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-accent">
-                No enquiry lost
+                We never miss a message
               </p>
               <h2 className="text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
-                Request your slot online.
+                Ask for a time online.
                 <br />
-                A real coordinator confirms it.
+                A real person confirms it.
               </h2>
               <p className="text-sm text-[#F6F4EE]/70">
-                Tell us if you are nervous, need a female instructor, or are
-                enquiring for your teenager. We keep your preferences on file
-                from day one.
+                Nervous about driving? Want a woman instructor? Asking for your teenager? Tell us and we will remember it from day one.
               </p>
             </div>
             <Link
               href="/enquire"
               className="inline-flex w-fit items-center gap-3 rounded-full bg-accent py-3 pl-6 pr-3 text-sm font-semibold text-accent-foreground transition-opacity hover:opacity-90"
             >
-              <span>Start enquiry</span>
+              <span>Ask for a free trial</span>
               <span className="inline-flex size-7 items-center justify-center rounded-full bg-[#111111] text-white">
                 <ArrowUpRight className="size-4" />
               </span>
@@ -339,17 +337,17 @@ export default function HomePage() {
               FirstGear
             </p>
             <p className="text-sm text-muted-foreground">
-              Driving school in Pune. Dual-control cars, scooters and verified instructors.
+              Driving school in Pune. Cars, scooters and checked instructors.
             </p>
           </div>
           <ul className="space-y-2 text-sm">
             <li className="flex items-center gap-2"><Clock className="size-4 text-brand-olive" /> Open daily, 6 AM to 8 PM</li>
             <li className="flex items-center gap-2"><MapPin className="size-4 text-brand-olive" /> Pune, Maharashtra (home pickup available)</li>
-            <li className="flex items-center gap-2"><Phone className="size-4 text-brand-olive" /> Callback within 30 working minutes</li>
+            <li className="flex items-center gap-2"><Phone className="size-4 text-brand-olive" /> We call back within 30 minutes of working hours</li>
           </ul>
           <ul className="space-y-2 text-sm">
             <li><Link href="/enquire" className="underline">Book a trial</Link></li>
-            <li><Link href="/signup" className="underline">Create a learner account</Link></li>
+            <li><Link href="/signup" className="underline">Create your account</Link></li>
             <li><Link href="/login" className="underline">Log in (password or WhatsApp code)</Link></li>
             <li><Link href="/demo" className="underline">Try the demo</Link></li>
           </ul>

@@ -37,7 +37,7 @@ export function QuickEnquiry() {
       return;
     }
     if (!consent) {
-      setError("Please tick the consent box so we can contact you.");
+      setError("Please tick the box so we can contact you.");
       return;
     }
     setBusy(true);
@@ -75,7 +75,7 @@ export function QuickEnquiry() {
         <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-accent text-accent-foreground">
           <Check className="size-6" />
         </div>
-        <h3 className="text-xl font-semibold">Thank you. We have your enquiry.</h3>
+        <h3 className="text-xl font-semibold">Thanks! We got your message.</h3>
         <p className="text-sm text-muted-foreground">{done}</p>
         <p className="mx-auto inline-flex rounded-full bg-accent px-4 py-1 text-xs font-semibold text-accent-foreground">
           Your trial lesson is free: nothing to pay.
@@ -126,7 +126,7 @@ export function QuickEnquiry() {
           onChange={(e) => setConsent(e.target.checked)}
           className="mt-0.5"
         />
-        <span>I agree that FirstGear may contact me about this enquiry.</span>
+        <span>It is okay for FirstGear to call or message me about this.</span>
       </label>
       {error && <p className="text-sm text-destructive">{error}</p>}
       <div className="flex flex-wrap items-center gap-3">
@@ -135,7 +135,7 @@ export function QuickEnquiry() {
           disabled={busy}
           className="inline-flex items-center gap-3 rounded-full bg-primary py-3 pl-6 pr-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-60"
         >
-          <span>{busy ? "Sending..." : "Send enquiry"}</span>
+          <span>{busy ? "Sending..." : "Send message"}</span>
           <span className="inline-flex size-7 items-center justify-center rounded-full bg-white text-primary">
             <ArrowUpRight className="size-4" />
           </span>
