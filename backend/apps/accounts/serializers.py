@@ -15,6 +15,19 @@ class LoginSerializer(serializers.Serializer):
     password = serializers.CharField(required=True, write_only=True)
 
 
+class OtpRequestSerializer(serializers.Serializer):
+    phone = serializers.CharField(required=True, max_length=32)
+
+
+class OtpVerifySerializer(serializers.Serializer):
+    phone = serializers.CharField(required=True, max_length=32)
+    code = serializers.RegexField(r"^\d{6}$", required=True)
+
+
+class Otp2FaVerifySerializer(serializers.Serializer):
+    code = serializers.RegexField(r"^\d{6}$", required=True)
+
+
 class InstructorProfileSerializer(serializers.ModelSerializer):
     user_id = serializers.UUIDField(source="user.id", read_only=True)
     full_name = serializers.SerializerMethodField()
