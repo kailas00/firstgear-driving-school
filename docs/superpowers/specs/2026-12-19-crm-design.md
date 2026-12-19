@@ -122,6 +122,16 @@ The backend enforces all rules; frontend checks are only for display.
 - Instructor **My trials**.
 - Owner **CRM report** and **Trial windows** settings.
 
+### 7.5.1 Visual direction (from the user's reference image)
+
+Applies to the whole frontend; strongest on public pages, calmer on staff screens.
+- **Colours:** warm off-white canvas (~`#F6F4EE`), near-black text and primary buttons (~`#111111`), one bright **lime/chartreuse accent** (~`#D6F24C`) used sparingly for highlights and key words, deep **olive** (~`#3F5A0E`) as a secondary brand colour. Dark feature bands (`#111`) with the lime accent.
+- **Type:** large, tight, two-line sans-serif headlines; small uppercase letter-spaced "eyebrow" labels above section titles; muted grey supporting text.
+- **Shapes:** big rounded cards (~24 px radius), fully rounded pill buttons; primary = black pill with a small white circular arrow icon; secondary = outlined pill.
+- **Layout:** generous whitespace, image-led cards with a small avatar + label + round arrow button at the bottom, list rows with a circular thumbnail and a round arrow button.
+- **Imagery for FirstGear:** real learners, cars, scooters, road scenes (own photos or licensed stock), never the reference image's artwork.
+- **Staff screens** (inbox, timeline, tables) reuse the colours, type and radii, but stay data-dense: lime only for status highlights (e.g. "Waiting for reply"), no large imagery.
+
 ## 7.6 Decisions from the design review (builder's calls, marked as such)
 
 1. **Trial lessons before a Learner exists** (call): `Lesson.learner` becomes nullable and `Lesson` gains a nullable `enquiry` FK, with a CheckConstraint that exactly one of `learner` / `enquiry` is set. Trials stay real `Lesson` rows so Phase 3 instructor/vehicle overlap constraints cover them. On convert, the trial lesson is re-pointed to the new Learner.
