@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.lessons.models import Lesson
-from apps.notifications.senders import get_sender
+from apps.notifications.senders import send_quietly
 
 from .models import Activity, Enquiry, TrialRequest, TrialWindow
 from .pipeline import TransitionError, change_status
@@ -247,7 +247,7 @@ def confirm(
             f"for {trial_request.date.isoformat()} at {trial_request.window.start_time:%H:%M}. "
             f"Instructor: {instructor_name}."
         )
-        transaction.on_commit(lambda: get_sender().send(enquiry.contact.phone, msg))
+        transaction.on_commit(lambda: send_quietly(enquiry.contact.phone, msg))
         return lesson
 
 

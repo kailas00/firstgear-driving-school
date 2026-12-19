@@ -14,7 +14,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.courses.models import Course
-from apps.notifications.senders import get_sender
+from apps.notifications.senders import send_quietly
 
 from .intake import intake
 from .models import Activity, Enquiry, TrialWindow
@@ -184,7 +184,7 @@ class PublicEnquiryView(APIView):
                     window = get_object_or_404(TrialWindow, pk=data["window_id"])
                     request_trial(enquiry, window, data["date"], actor=None)
 
-                transaction.on_commit(lambda: get_sender().send(phone, response_detail))
+                transaction.on_commit(lambda: send_quietly(phone, response_detail))
         except OutsideHorizon as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         except TrialFull:

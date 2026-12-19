@@ -71,7 +71,7 @@ class TrialConfirmTests(TestCase):
         req = request_trial(e, self.window_today, self.today, actor=self.staff, today=self.today)
 
         with self.captureOnCommitCallbacks(execute=True):
-            with patch("apps.crm.trials.get_sender") as mock_get_sender:
+            with patch("apps.crm.trials.send_quietly") as mock_send:
                 lesson = confirm(req, instructor=self.inst1, vehicle=self.car, actor=self.staff)
 
         self.assertEqual(lesson.kind, Lesson.Kind.TRIAL)
@@ -80,7 +80,7 @@ class TrialConfirmTests(TestCase):
         e.refresh_from_db()
         self.assertEqual(req.status, TrialRequest.Status.CONFIRMED)
         self.assertEqual(e.status, Enquiry.Status.TRIAL_BOOKED)
-        mock_get_sender.return_value.send.assert_called_once()
+        mock_send.assert_called_once()
 
     def test_confirm_rejects_wrong_vehicle_type(self):
         e, _ = intake(phone="9876520002", name="Wrong Vehicle", source=Enquiry.Source.WEBSITE)

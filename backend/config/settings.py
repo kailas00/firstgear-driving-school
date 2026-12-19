@@ -137,6 +137,11 @@ if not DEBUG:
 
 # Notifications
 WHATSAPP_PROVIDER = config("WHATSAPP_PROVIDER", default="console")
+OPENWA_URL = config("OPENWA_URL", default="http://localhost:2785")
+OPENWA_API_KEY = config("OPENWA_API_KEY", default="")
+OPENWA_SESSION_ID = config("OPENWA_SESSION_ID", default="")
+OPENWA_WEBHOOK_SECRET = config("OPENWA_WEBHOOK_SECRET", default="")
+STAFF_WHATSAPP_2FA = config("STAFF_WHATSAPP_2FA", default=False, cast=bool)
 
 # Cache (used by django-ratelimit and per-phone rate checks)
 CACHES = {
