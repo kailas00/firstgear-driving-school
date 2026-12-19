@@ -1,0 +1,278 @@
+from django.db.models import Q
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework import mixins, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.accounts.models import User
+from apps.core.permissions import IsOwner, IsStaffOrOwner
+
+from .assignment import assign, is_on_duty, set_duty
+from .intake import intake
+from .models import Activity, Contact, Enquiry, FollowUp, StaffDuty
+from .pipeline import TransitionError, change_status, log_activity
+from .serializers import (
+    ActivitySerializer,
+    ContactDetailSerializer,
+    ContactSerializer,
+    EnquiryCreateSerializer,
+    EnquiryDetailSerializer,
+    EnquirySerializer,
+    FollowUpSerializer,
+    LogActivitySerializer,
+    ReassignSerializer,
+    StatusChangeSerializer,
+)
+from .workhours import is_overdue
+
+
+class EnquiryViewSet(viewsets.ModelViewSet):
+    queryset = Enquiry.objects.select_related(
+        "contact",
+        "course_interest",
+        "assigned_to",
+    ).all()
+    serializer_class = EnquirySerializer
+    permission_classes = [IsStaffOrOwner]
+
+    def get_permissions(self):
+        if self.action == "destroy":
+            return [IsOwner()]
+        return super().get_permissions()
+
+    def get_serializer_class(self):
+        if self.action == "retrieve":
+            return EnquiryDetailSerializer
+        if self.action == "create":
+            return EnquiryCreateSerializer
+        return EnquirySerializer
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["now"] = timezone.now()
+        return context
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if self.action == "retrieve":
+            qs = qs.prefetch_related("activities__actor", "followups__assigned_to")
+        if self.action != "list":
+            return qs
+
+        tab = self.request.query_params.get("tab", "all")
+        if tab == "waiting":
+            return qs.filter(status=Enquiry.Status.NEW)
+        if tab == "mine":
+            return qs.filter(assigned_to=self.request.user)
+        if tab == "overdue":
+            now = timezone.now()
+            overdue_ids = [
+                e.pk for e in qs.filter(status=Enquiry.Status.NEW) if is_overdue(e, now)
+            ]
+            return qs.filter(pk__in=overdue_ids)
+        return qs
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data)
+
+        name = data.pop("name")
+        phone = data.pop("phone")
+        source = data.pop("source")
+
+        activity_kind = Activity.Kind.NOTE
+        if source == Enquiry.Source.CALL:
+            activity_kind = Activity.Kind.CALL_IN
+        elif source == Enquiry.Source.MISSED_CALL:
+            activity_kind = Activity.Kind.MISSED_CALL
+        elif source == Enquiry.Source.WHATSAPP:
+            activity_kind = Activity.Kind.WHATSAPP_IN
+        elif source == Enquiry.Source.WALK_IN:
+            activity_kind = Activity.Kind.VISIT
+
+        enquiry, _ = intake(
+            phone=phone,
+            name=name,
+            source=source,
+            actor=request.user,
+            activity_kind=activity_kind,
+            summary=f"Logged via {source}",
+            **data,
+        )
+        out = EnquirySerializer(enquiry, context=self.get_serializer_context())
+        return Response(out.data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"], url_path="activities")
+    def activities(self, request, pk=None):
+        enquiry = self.get_object()
+        serializer = LogActivitySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        activity = log_activity(
+            enquiry,
+            serializer.validated_data["kind"],
+            serializer.validated_data["summary"],
+            actor=request.user,
+        )
+        return Response(ActivitySerializer(activity).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"], url_path="claim")
+    def claim(self, request, pk=None):
+        enquiry = self.get_object()
+        now = timezone.now()
+        if enquiry.assigned_to_id is not None and not is_overdue(enquiry, now):
+            return Response(
+                {"detail": "This enquiry is already assigned and not overdue."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        assign(enquiry, request.user, actor=request.user, now=now)
+        return Response(EnquirySerializer(enquiry, context={"now": now}).data)
+
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="reassign",
+        permission_classes=[IsOwner],
+    )
+    def reassign(self, request, pk=None):
+        enquiry = self.get_object()
+        serializer = ReassignSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        target = get_object_or_404(
+            User,
+            pk=serializer.validated_data["user_id"],
+            role__in=[User.Role.STAFF, User.Role.OWNER],
+        )
+        assign(enquiry, target, actor=request.user)
+        return Response(
+            EnquirySerializer(enquiry, context=self.get_serializer_context()).data
+        )
+
+    @action(detail=True, methods=["post"], url_path="status")
+    def set_status(self, request, pk=None):
+        enquiry = self.get_object()
+        serializer = StatusChangeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            change_status(
+                enquiry,
+                serializer.validated_data["status"],
+                actor=request.user,
+                lost_reason=serializer.validated_data["lost_reason"],
+                lost_note=serializer.validated_data["lost_note"],
+            )
+        except TransitionError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(
+            EnquirySerializer(enquiry, context=self.get_serializer_context()).data
+        )
+
+
+class ContactViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = Contact.objects.all()
+    permission_classes = [IsStaffOrOwner]
+
+    def get_serializer_class(self):
+        if self.action == "retrieve":
+            return ContactDetailSerializer
+        return ContactSerializer
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        q = (self.request.query_params.get("q") or "").strip()
+        if q:
+            qs = qs.filter(Q(name__icontains=q) | Q(phone__icontains=q))
+        if self.action == "retrieve":
+            qs = qs.prefetch_related("enquiries__course_interest", "enquiries__assigned_to")
+        return qs
+
+
+class FollowUpViewSet(
+    mixins.ListModelMixin,
+    mixins.CreateModelMixin,
+    mixins.RetrieveModelMixin,
+    viewsets.GenericViewSet,
+):
+    queryset = FollowUp.objects.select_related("enquiry__contact", "assigned_to").all()
+    serializer_class = FollowUpSerializer
+    permission_classes = [IsStaffOrOwner]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if self.request.query_params.get("mine") == "1":
+            qs = qs.filter(assigned_to=self.request.user)
+        if self.request.query_params.get("due") == "1":
+            qs = qs.filter(done_at__isnull=True, due_at__lte=timezone.now())
+        return qs
+
+    def perform_create(self, serializer):
+        assigned_to = serializer.validated_data.get("assigned_to") or self.request.user
+        serializer.save(assigned_to=assigned_to, created_by=self.request.user)
+
+    @action(detail=True, methods=["post"], url_path="done")
+    def mark_done(self, request, pk=None):
+        followup = self.get_object()
+        if followup.done_at is None:
+            followup.done_at = timezone.now()
+            followup.save(update_fields=["done_at", "updated_at"])
+        return Response(FollowUpSerializer(followup).data)
+
+
+class DutyView(APIView):
+    permission_classes = [IsStaffOrOwner]
+
+    def get(self, request):
+        today = timezone.localdate()
+        payload = {
+            "user_id": str(request.user.id),
+            "name": request.user.get_full_name() or request.user.username,
+            "on_duty": is_on_duty(request.user, today=today),
+            "on_duty_date": str(today),
+        }
+        if request.user.role == User.Role.OWNER:
+            staff_users = User.objects.filter(
+                role__in=[User.Role.STAFF, User.Role.OWNER],
+                is_active=True,
+            ).order_by("username")
+            duties = {
+                d.user_id: d.on_duty_date
+                for d in StaffDuty.objects.filter(user__in=staff_users)
+            }
+            payload["staff"] = [
+                {
+                    "user_id": str(u.id),
+                    "name": u.get_full_name() or u.username,
+                    "role": u.role,
+                    "on_duty": duties.get(u.id) == today,
+                }
+                for u in staff_users
+            ]
+        return Response(payload)
+
+    def post(self, request):
+        on = bool(request.data.get("on"))
+        user_id = request.data.get("user_id")
+        target = request.user
+        if user_id and str(user_id) != str(request.user.id):
+            if request.user.role != User.Role.OWNER:
+                return Response(
+                    {"detail": "Only the owner can change another staff member's duty."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            target = get_object_or_404(
+                User,
+                pk=user_id,
+                role__in=[User.Role.STAFF, User.Role.OWNER],
+            )
+        today = timezone.localdate()
+        duty = set_duty(target, on, today=today)
+        return Response(
+            {
+                "user_id": str(target.id),
+                "name": target.get_full_name() or target.username,
+                "on_duty": duty.on_duty_date == today,
+                "on_duty_date": str(today),
+            }
+        )
