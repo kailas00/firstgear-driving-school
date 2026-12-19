@@ -21,6 +21,7 @@ from .booking import (
     book_lesson,
     cancel_lesson,
     learner_progress,
+    mark_no_show,
     start_lesson,
     submit_report,
 )
@@ -198,6 +199,18 @@ class LessonViewSet(GenericViewSet):
         lesson = get_object_or_404(Lesson, pk=pk)
         try:
             start_lesson(lesson, actor=request.user)
+        except PermissionError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_403_FORBIDDEN)
+        except BookingError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        ctx = {"request": request, "today": timezone.localdate()}
+        return Response(LessonSerializer(lesson, context=ctx).data)
+
+    @action(detail=True, methods=["post"], url_path="no-show")
+    def no_show(self, request, pk=None):
+        lesson = get_object_or_404(Lesson, pk=pk)
+        try:
+            mark_no_show(lesson, actor=request.user)
         except PermissionError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_403_FORBIDDEN)
         except BookingError as exc:

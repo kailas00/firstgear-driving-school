@@ -464,3 +464,110 @@ class WaitlistApiTests(TestCase):
                                          phone="+919977200002")
         self.client.force_authenticate(user=other)
         self.assertEqual(self.client.delete(f"/api/lessons/waitlist/{mine['id']}").status_code, 404)
+
+
+class NoShowAndBookingNoticeTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.staff = User.objects.create_user(
+            username="ns_staff", password="x", role=User.Role.STAFF, phone="+919977300001"
+        )
+        self.inst1 = User.objects.create_user(
+            username="ns_inst1", password="x", role=User.Role.INSTRUCTOR, phone="+919977300002"
+        )
+        InstructorProfile.objects.create(user=self.inst1, teaches_car=True)
+        self.inst2 = User.objects.create_user(
+            username="ns_inst2", password="x", role=User.Role.INSTRUCTOR, phone="+919977300003"
+        )
+        InstructorProfile.objects.create(user=self.inst2, teaches_car=True)
+        self.learner_user = User.objects.create_user(
+            username="ns_learner", password="x", role=User.Role.LEARNER, phone="+919977300004"
+        )
+        self.learner = Learner.objects.create(user=self.learner_user)
+        self.course = Course.objects.create(
+            code=Course.Code.CAR_LEARNER,
+            name="Car",
+            vehicle_type=Course.VehicleType.CAR,
+            price_paise=100,
+            pricing=Course.Pricing.PER_COURSE,
+            lesson_count=5,
+            lesson_minutes=60,
+            extra_lesson_price_paise=45000,
+        )
+        self.enrollment = Enrollment.objects.create(
+            learner=self.learner,
+            course=self.course,
+            lessons_total=5,
+            start_date=date.today(),
+            price_paise=100,
+        )
+        self.vehicle = Vehicle.objects.create(
+            name="Swift NS",
+            registration_number="MH12NS0001",
+            vehicle_type=Course.VehicleType.CAR,
+            make_model="Maruti Suzuki Swift",
+            is_dual_control=True,
+            odometer_km=10000,
+        )
+        day = timezone.localdate() + timedelta(days=2)
+        self.start1 = timezone.make_aware(datetime.combine(day, time(9, 0)))
+        self.start2 = timezone.make_aware(datetime.combine(day, time(11, 0)))
+
+    def test_booking_sends_confirmation_notice_on_commit(self):
+        from unittest.mock import patch
+
+        with patch("apps.lessons.booking.send_quietly") as mock_send:
+            with self.captureOnCommitCallbacks(execute=True):
+                book_lesson(
+                    learner=self.learner,
+                    start=self.start1,
+                    vehicle_type=Vehicle.VehicleType.CAR,
+                    enrollment=self.enrollment,
+                    instructor=self.inst1,
+                    vehicle=self.vehicle,
+                )
+        self.assertTrue(mock_send.called)
+        self.assertEqual(mock_send.call_args[0][0], self.learner_user.phone)
+        self.assertIn("Lesson booked for", mock_send.call_args[0][1])
+
+    def test_no_show_permissions_forfeit_and_double_call(self):
+        lesson1 = book_lesson(
+            learner=self.learner,
+            start=self.start1,
+            vehicle_type=Vehicle.VehicleType.CAR,
+            enrollment=self.enrollment,
+            instructor=self.inst1,
+            vehicle=self.vehicle,
+        )
+        lesson2 = book_lesson(
+            learner=self.learner,
+            start=self.start2,
+            vehicle_type=Vehicle.VehicleType.CAR,
+            enrollment=self.enrollment,
+            instructor=self.inst1,
+            vehicle=self.vehicle,
+        )
+
+        # Unrelated instructor cannot mark no-show
+        self.client.force_authenticate(user=self.inst2)
+        res = self.client.post(f"/api/lessons/{lesson1.id}/no-show")
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Assigned instructor can mark no-show and forfeit credit
+        self.client.force_authenticate(user=self.inst1)
+        res = self.client.post(f"/api/lessons/{lesson1.id}/no-show")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        self.assertEqual(res.json()["status"], Lesson.Status.NO_SHOW)
+        self.enrollment.refresh_from_db()
+        self.assertEqual(self.enrollment.lessons_used, 1)
+
+        # Marking again returns 400
+        again = self.client.post(f"/api/lessons/{lesson1.id}/no-show")
+        self.assertEqual(again.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Staff can mark no-show on any scheduled lesson
+        self.client.force_authenticate(user=self.staff)
+        res2 = self.client.post(f"/api/lessons/{lesson2.id}/no-show")
+        self.assertEqual(res2.status_code, status.HTTP_200_OK, res2.content)
+        self.enrollment.refresh_from_db()
+        self.assertEqual(self.enrollment.lessons_used, 2)

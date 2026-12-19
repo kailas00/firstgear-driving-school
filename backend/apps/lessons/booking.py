@@ -6,7 +6,9 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.fleet.models import Breakdown, Vehicle
+from apps.learners.access import notifiable_parents
 from apps.learners.models import Enrollment
+from apps.notifications.senders import send_quietly
 
 from .models import Lesson, LessonReport, SkillRating
 from .slots import MAX_HOURS, MIN_HOURS, available_vehicles, eligible_instructors, lesson_hours
@@ -158,6 +160,13 @@ def book_lesson(
                     enrollment=resolved_enrollment, kind=CreditEntry.Kind.GRANT
                 ).exists():
                     reserve(lesson, actor=actor)
+            if lesson.learner is not None and lesson.learner.user.phone:
+                local_s = timezone.localtime(lesson.start)
+                msg = (
+                    f"FirstGear: Lesson booked for {local_s.strftime('%d %b')} "
+                    f"at {local_s.strftime('%I:%M %p').lstrip('0')}."
+                )
+                transaction.on_commit(lambda p=lesson.learner.user.phone, m=msg: send_quietly(p, m))
             return lesson
     except IntegrityError as exc:
         raise SlotTaken("That slot is already taken.") from exc
@@ -208,6 +217,41 @@ def start_lesson(lesson: Lesson, *, actor, now=None) -> Lesson:
         raise BookingError("Only scheduled lessons can be started.")
     lesson.started_at = now
     lesson.save(update_fields=["started_at", "updated_at"])
+    return lesson
+
+
+def mark_no_show(lesson: Lesson, *, actor, now=None) -> Lesson:
+    if now is None:
+        now = timezone.now()
+    if actor.role == User.Role.INSTRUCTOR and lesson.instructor_id != actor.id:
+        raise PermissionError("Only the assigned instructor or staff can mark no-show.")
+    if actor.role not in (User.Role.INSTRUCTOR, User.Role.STAFF, User.Role.OWNER):
+        raise PermissionError("You do not have permission to mark no-show.")
+    if lesson.status != Lesson.Status.SCHEDULED:
+        raise BookingError("Only scheduled lessons can be marked as no-show.")
+
+    with transaction.atomic():
+        lesson.status = Lesson.Status.NO_SHOW
+        lesson.save(update_fields=["status", "updated_at"])
+        if lesson.kind != Lesson.Kind.TRIAL and lesson.enrollment is not None:
+            from .credits import forfeit
+
+            forfeit(lesson, "Learner no-show", actor=actor)
+        if lesson.enrollment is not None:
+            sync_enrollment_used(lesson.enrollment)
+        if lesson.learner is not None:
+            local_s = timezone.localtime(lesson.start)
+            msg = (
+                f"FirstGear: Missed lesson on {local_s.strftime('%d %b')} "
+                f"at {local_s.strftime('%I:%M %p').lstrip('0')} was marked No Show."
+            )
+            phones = []
+            if lesson.learner.user.phone:
+                phones.append(lesson.learner.user.phone)
+            for parent in notifiable_parents(lesson.learner):
+                if parent.phone and parent.phone not in phones:
+                    phones.append(parent.phone)
+            transaction.on_commit(lambda ps=list(phones), m=msg: [send_quietly(p, m) for p in ps])
     return lesson
 
 

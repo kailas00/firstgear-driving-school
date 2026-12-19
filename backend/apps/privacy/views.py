@@ -70,6 +70,7 @@ def _build_overview(
         {
             "id": str(link.parent_id),
             "name": link.parent.get_full_name() or link.parent.username,
+            "phone": link.parent.phone if include_staff_notes and link.parent.phone else "",
             "phone_masked": phone_hint(link.parent.phone) if link.parent.phone else "",
         }
         for link in ParentLink.objects.filter(learner=learner).select_related("parent")
