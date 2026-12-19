@@ -189,10 +189,11 @@ def confirm(
         raise InvalidAssignment(
             f"Vehicle must be a {trial_request.window.vehicle_type.lower()}."
         )
-    if trial_request.status != TrialRequest.Status.REQUESTED:
-        raise InvalidAssignment("Only requested trials can be confirmed.")
-
     with transaction.atomic():
+        locked = TrialRequest.objects.select_for_update().get(pk=trial_request.pk)
+        if locked.status != TrialRequest.Status.REQUESTED:
+            raise InvalidAssignment("Only requested trials can be confirmed.")
+        trial_request.status = locked.status
         enquiry = trial_request.enquiry
         tz = timezone.get_current_timezone()
         start = timezone.make_aware(
@@ -243,6 +244,10 @@ def confirm(
                 change_status(enquiry, Enquiry.Status.TRIAL_BOOKED, actor=actor)
             except TransitionError:
                 pass
+
+        if enquiry.first_contacted_at is None:
+            enquiry.first_contacted_at = timezone.now()
+            enquiry.save(update_fields=["first_contacted_at", "updated_at"])
 
         instructor_name = instructor.get_full_name() or instructor.username
         Activity.objects.create(
@@ -303,6 +308,11 @@ def mark_done(
         raise ValueError("Only trial lessons can be marked done here.")
 
     with transaction.atomic():
+        locked = Lesson.objects.select_for_update().get(pk=lesson.pk)
+        if locked.status != Lesson.Status.SCHEDULED:
+            raise ValueError("Only scheduled trial lessons can be marked done.")
+        if timezone.localtime(locked.start).date() > timezone.localdate():
+            raise ValueError("A trial lesson cannot be marked done before its scheduled date.")
         lesson.status = Lesson.Status.COMPLETED
         lesson.save(update_fields=["status", "updated_at"])
 

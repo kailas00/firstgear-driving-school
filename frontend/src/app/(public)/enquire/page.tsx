@@ -34,6 +34,12 @@ export default function EnquirePage() {
             <br />
             in under a minute.
           </h1>
+          <p
+            data-tour="free-trial"
+            className="inline-flex items-center gap-2 rounded-full bg-accent px-4 py-1.5 text-sm font-semibold text-accent-foreground"
+          >
+            Your trial lesson is free. No payment, no lesson credits used.
+          </p>
           <p className="max-w-xl text-base text-muted-foreground">
             Tell us what you want to learn. Our reception team calls back within
             30 working minutes to answer questions and confirm your instructor.

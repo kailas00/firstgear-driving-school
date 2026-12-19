@@ -12,3 +12,7 @@ frontend/.next
 frontend/.env.local
 .idea/
 .vscode/
+
+# Project notes and agent docs stay local, not in GitHub
+docs/
+frontend/AGENTS.md

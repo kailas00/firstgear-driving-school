@@ -296,3 +296,44 @@ class InstructorViewSet(viewsets.ReadOnlyModelViewSet):
     )
     serializer_class = InstructorProfileSerializer
     permission_classes = [IsStaffOrOwner]
+
+
+# ---------------------------------------------------------------- demo mode
+# Lets an evaluator open the app as any role in one click. Off unless
+# DEMO_MODE=True, so a production deployment never exposes it.
+DEMO_USERNAMES = {
+    "OWNER": "owner",
+    "STAFF": "staff1",
+    "INSTRUCTOR": "instructor1",
+    "MECHANIC": "mechanic1",
+    "LEARNER": "learner1",
+    "PARENT": "parent1",
+}
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def demo_status_view(request):
+    return Response({"enabled": bool(settings.DEMO_MODE)})
+
+
+@ratelimit(key=_ip_rate_key, rate="120/h", method="POST", block=False)
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def demo_login_view(request):
+    if not settings.DEMO_MODE:
+        return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+    if getattr(request, "limited", False):
+        return Response({"detail": RATE_LIMIT_MSG}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+    role = str(request.data.get("role") or "").upper()
+    username = DEMO_USERNAMES.get(role)
+    if username is None:
+        return Response({"detail": "Unknown role."}, status=status.HTTP_400_BAD_REQUEST)
+    user = User.objects.filter(username=username, role=role, is_active=True).first()
+    if user is None:
+        return Response(
+            {"detail": "Demo data is not loaded. Run seed_full_demo."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+    login(request, user, backend=settings.AUTHENTICATION_BACKENDS[0])
+    return Response(UserMeSerializer(user).data)

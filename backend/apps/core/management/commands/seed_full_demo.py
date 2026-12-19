@@ -183,6 +183,26 @@ class Command(BaseCommand):
             elif idx % 3 == 1:
                 record_payment(inv, inv.total_paise // 2, Payment.Method.CASH, actor=owner, reference=f"CASH-DEMO-{idx}")
 
+        # The demo learner always has one unpaid invoice, so "Pay now" has something to pay.
+        demo_learner = Learner.objects.filter(user__username="learner1").first()
+        if demo_learner and not any(
+            i.status in ("ISSUED", "PARTIALLY_PAID") for i in demo_learner.invoices.all()
+        ):
+            extra_course = Course.objects.exclude(pk=car_course.pk).filter(is_active=True).first()
+            if extra_course:
+                extra_enr, _ = Enrollment.objects.get_or_create(
+                    learner=demo_learner,
+                    course=extra_course,
+                    defaults={
+                        "status": Enrollment.Status.ACTIVE,
+                        "lessons_total": extra_course.lesson_count or 10,
+                        "start_date": today,
+                        "price_paise": extra_course.price_paise,
+                    },
+                )
+                if not extra_enr.invoices.exists():
+                    create_enrollment_invoice(extra_enr, actor=owner)
+
         # One completed lesson with ratings + one late cancellation + one breakdown & fine
         if len(learners) >= 2 and instructors and cars:
             l_done_start = timezone.make_aware(datetime.combine(today - timedelta(days=1), time(8, 0)), tz)

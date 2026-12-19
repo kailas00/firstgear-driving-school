@@ -21,7 +21,15 @@ export type NavIconKey =
   | "maintenance"
   | "recovery"
   | "reports"
-  | "guardians";
+  | "guardians"
+  | "schedule"
+  | "today"
+  | "billing"
+  | "documents"
+  | "licences"
+  | "practice"
+  | "tracking"
+  | "audit";
 
 export interface NavItem {
   label: string;

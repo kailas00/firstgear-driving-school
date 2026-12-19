@@ -31,8 +31,22 @@ class WorkhoursTests(SimpleTestCase):
         self.assertEqual(working_minutes_between(created, checked), 29)
         self.assertFalse(is_overdue(enquiry, checked))
 
-    def test_non_new_status_never_overdue(self):
+    def test_contacted_enquiry_never_overdue(self):
         created = datetime(2026, 12, 19, 10, 0, tzinfo=IST)
         checked = datetime(2026, 12, 19, 15, 0, tzinfo=IST)
-        enquiry = SimpleNamespace(status=Enquiry.Status.CONTACTED, created_at=created)
+        enquiry = SimpleNamespace(
+            status=Enquiry.Status.CONTACTED,
+            created_at=created,
+            first_contacted_at=created,
+        )
         self.assertFalse(is_overdue(enquiry, checked))
+
+    def test_open_status_without_contact_is_overdue(self):
+        created = datetime(2026, 12, 19, 10, 0, tzinfo=IST)
+        checked = datetime(2026, 12, 19, 15, 0, tzinfo=IST)
+        enquiry = SimpleNamespace(
+            status=Enquiry.Status.TRIAL_REQUESTED,
+            created_at=created,
+            first_contacted_at=None,
+        )
+        self.assertTrue(is_overdue(enquiry, checked))

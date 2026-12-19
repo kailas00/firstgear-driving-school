@@ -7,7 +7,7 @@ from apps.accounts.models import InstructorProfile
 from apps.courses.models import Course
 from apps.fleet.models import Vehicle
 from apps.learners.models import Enrollment, Learner
-from apps.lessons.booking import book_lesson
+from apps.lessons.booking import BookingError, SlotTaken, book_lesson
 from apps.lessons.models import Lesson
 
 
@@ -62,15 +62,18 @@ class Command(BaseCommand):
                     continue
                 inst = women[idx % len(women)]
             veh = cars[idx % len(cars)]
-            book_lesson(
-                learner,
-                start_dt,
-                Vehicle.VehicleType.CAR,
-                instructor=inst,
-                vehicle=veh,
-                enrollment=enrollment,
-                now=timezone.now() - timedelta(hours=1),
-            )
+            try:
+                book_lesson(
+                    learner,
+                    start_dt,
+                    Vehicle.VehicleType.CAR,
+                    instructor=inst,
+                    vehicle=veh,
+                    enrollment=enrollment,
+                    now=timezone.now() - timedelta(hours=1),
+                )
+            except (BookingError, SlotTaken):
+                continue  # already booked on a previous run
             created += 1
 
         self.stdout.write(self.style.SUCCESS(f"Seeded {created} non-overlapping lessons."))

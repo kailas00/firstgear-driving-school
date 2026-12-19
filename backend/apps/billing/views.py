@@ -1,10 +1,12 @@
 import hashlib
 import hmac
 import json
+import uuid
 
 import razorpay
 from django.conf import settings
 from django.http import HttpResponse
+from django.test import RequestFactory
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.decorators import method_decorator
@@ -165,6 +167,70 @@ class InvoiceViewSet(GenericViewSet):
             {
                 "razorpay_link_id": invoice.razorpay_link_id,
                 "razorpay_link_url": invoice.razorpay_link_url,
+            }
+        )
+
+    @action(detail=True, methods=["post"], url_path="demo-pay")
+    def demo_pay(self, request, pk=None):
+        """Demo only: send a correctly signed Razorpay-style event to our own webhook.
+
+        This lets an evaluator watch the real verification path (signature check,
+        duplicate protection, invoice update) without Razorpay keys or internet.
+        """
+        if not settings.DEMO_MODE:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        invoice = get_object_or_404(Invoice.objects.select_related("learner__user"), pk=pk)
+        if not _can_view_invoice(request.user, invoice):
+            return Response(
+                {"detail": "You do not have permission to access this invoice."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        secret = settings.RAZORPAY_WEBHOOK_SECRET
+        if not secret:
+            return Response(
+                {"detail": "Set RAZORPAY_WEBHOOK_SECRET to use the demo checkout."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        _, balance = generate_upi_uri(invoice)
+        if balance <= 0:
+            return Response({"detail": "Invoice is already paid."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            amount = int(request.data.get("amount_paise") or balance)
+        except (TypeError, ValueError):
+            amount = balance
+        amount = max(1, min(amount, balance))
+        gateway_id = f"pay_demo_{uuid.uuid4().hex[:14]}"
+        body = json.dumps(
+            {
+                "event": "payment.captured",
+                "payload": {
+                    "payment": {
+                        "entity": {
+                            "id": gateway_id,
+                            "amount": amount,
+                            "currency": "INR",
+                            "notes": {"invoice_id": str(invoice.id)},
+                        }
+                    }
+                },
+            }
+        ).encode("utf-8")
+        signature = hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
+        webhook_request = RequestFactory().post(
+            "/api/billing/webhooks/razorpay",
+            data=body,
+            content_type="application/json",
+            HTTP_X_RAZORPAY_SIGNATURE=signature,
+        )
+        result = RazorpayWebhookView.as_view()(webhook_request)
+        if result.status_code != 200:
+            return Response({"detail": "Webhook rejected the demo payment."}, status=status.HTTP_502_BAD_GATEWAY)
+        return Response(
+            {
+                "detail": "Payment captured and verified.",
+                "gateway_payment_id": gateway_id,
+                "amount_paise": amount,
+                "signature_prefix": signature[:12],
             }
         )
 

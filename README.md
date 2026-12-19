@@ -1,32 +1,5 @@
-# FirstGear – Driving School Management System
+# FirstGear: A Unified Digital Backbone for Driving School Operations
 
-One platform that takes a learner from the first enquiry to the day they get their licence:
-no paper, no lost messages, no double bookings, sensitive data kept safe.
+## Abstract
 
-## Core features
-- Unified enquiry inbox -> trial -> one-click enrollment
-- Conflict-free scheduling of instructors and vehicles (enforced in the database)
-- Instructor lesson reports, skill progress, mock tests, readiness score
-- RTO / learner's licence deadline tracking (30-day wait, 6-month expiry)
-- Vehicle papers, service reminders, photo breakdown reports, fine-to-driver tracing
-- Live pickup tracking
-- GST billing, instalments, UPI / cash / gateway payments
-- Owner dashboard (revenue, car cost, first-try pass rate, conversion)
-
-## Security
-- Password login (Argon2id) plus optional WhatsApp OTP; staff 2FA
-- Role-based access with object-level checks
-- Encrypted document vault (AES-256-GCM, hybrid post-quantum key wrapping)
-- Rate limiting, audit log, signed payment webhooks
-
-## Stack
-Django, HTMX, Tailwind, PostgreSQL, deployable on Vercel (stateless) or Docker.
-
-## Setup
-```
-cp .env.example .env
-pip install -r requirements.txt
-python manage.py migrate
-python manage.py runserver
-```
-(Project code is added as the build progresses.)
+FirstGear is a busy driving school in Pune that trains about 120 new learners a month across 12 cars, 6 scooters and 10 instructors. Like most small and mid-sized driving schools in India, it currently manages enrolment, scheduling, licensing paperwork, vehicle upkeep and revenue through fragmented tools such as WhatsApp messages, whiteboards and paper folders. This fragmentation causes forgotten enquiries, double-booked vehicles, missed licence deadlines, untraceable traffic violations and opaque financial reporting, eroding both efficiency and learner trust. This project presents the FirstGear platform, a unified system that digitises the complete learner journey from first enquiry to licence issuance. It consolidates multi-channel enquiries into a single inbox, enforces conflict-free scheduling of instructors and vehicles, and tracks each learner's skill progression through structured lesson feedback. A role-based interface serves learners, parents, instructors, office staff, mechanics and the owner. In addition to conventional password login, the platform offers an optional one-time-password sign-in delivered over WhatsApp, giving learners and parents a frictionless alternative and providing staff with an added layer of verification. Sensitive identity documents are protected in an encrypted vault, ensuring compliance with the Digital Personal Data Protection Act, 2023. Automated reminders for licence expiries and servicing, real-time pickup tracking, photographic breakdown reporting and a consolidated analytics dashboard covering revenue, utilisation, first-attempt pass rates and enquiry-to-enrolment conversion together enable the school to improve service quality, protect learner data and sustain profitability.

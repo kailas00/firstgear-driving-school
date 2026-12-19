@@ -171,3 +171,28 @@ class BillingApiTests(TestCase):
         self.assertEqual(r1.status_code, status.HTTP_200_OK)
         self.assertEqual(r2.status_code, status.HTTP_200_OK)
         self.assertEqual(Payment.objects.filter(gateway_payment_id="pay_test_1").count(), 1)
+
+
+@override_settings(DEMO_MODE=True, RAZORPAY_WEBHOOK_SECRET="test-webhook-secret")
+class DemoCheckoutTests(BillingApiTests):
+    def test_demo_pay_runs_the_verified_webhook_path(self):
+        inv = create_enrollment_invoice(self.enrollment, actor=self.owner)
+        self.client.force_authenticate(user=self.lrn_user)
+        res = self.client.post(f"/api/billing/invoices/{inv.id}/demo-pay", {}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        inv.refresh_from_db()
+        self.assertEqual(inv.status, Invoice.Status.PAID)
+        self.assertTrue(Payment.objects.filter(invoice=inv, method=Payment.Method.RAZORPAY).exists())
+
+    def test_demo_pay_refuses_other_learners_invoice(self):
+        inv = create_enrollment_invoice(self.enrollment, actor=self.owner)
+        self.client.force_authenticate(user=self.other_lrn_user)
+        res = self.client.post(f"/api/billing/invoices/{inv.id}/demo-pay", {}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    @override_settings(DEMO_MODE=False)
+    def test_demo_pay_is_off_outside_demo_mode(self):
+        inv = create_enrollment_invoice(self.enrollment, actor=self.owner)
+        self.client.force_authenticate(user=self.lrn_user)
+        res = self.client.post(f"/api/billing/invoices/{inv.id}/demo-pay", {}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)

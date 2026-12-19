@@ -55,14 +55,15 @@ def _create_user(*, full_name: str, role: str, phone: str | None, email: str = "
 
 
 def convert(enquiry: Enquiry, *, actor=None) -> Learner:
-    if enquiry.converted_learner_id is not None:
-        raise ConversionError("This enquiry has already been converted to a learner.")
-    if enquiry.status not in CONVERTIBLE_STATUSES:
-        raise ConversionError(
-            "Enquiry must be CONTACTED, TRIAL_BOOKED, or TRIAL_DONE to convert."
-        )
-
     with transaction.atomic():
+        locked = Enquiry.objects.select_for_update().get(pk=enquiry.pk)
+        if locked.converted_learner_id is not None:
+            raise ConversionError("This enquiry has already been converted to a learner.")
+        if locked.status not in CONVERTIBLE_STATUSES:
+            raise ConversionError(
+                "Enquiry must be CONTACTED, TRIAL_BOOKED, or TRIAL_DONE to convert."
+            )
+        enquiry.refresh_from_db()
         contact = enquiry.contact
         prefers_female = Enquiry.Tag.FEMALE_INSTRUCTOR in (enquiry.tags or [])
         existing = User.objects.select_for_update().filter(phone=contact.phone).first()

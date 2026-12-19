@@ -4,13 +4,14 @@ from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework import mixins, status, viewsets
+from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
 from apps.core.models import AuditLog
+from apps.core.net import client_ip
 from apps.core.permissions import HasRole, IsOwner, IsStaffOrOwner, ReadRolesWriteRoles
 from apps.fleet.models import Vehicle
 from apps.lessons.models import Lesson
@@ -54,6 +55,10 @@ from .trials import (
 from .workhours import is_overdue
 
 
+CLOSED_STATUSES = (Enquiry.Status.ENROLLED, Enquiry.Status.LOST)
+CLOSED_DETAIL = {"detail": "Trials cannot be requested or booked for enrolled or lost enquiries."}
+
+
 class EnquiryViewSet(viewsets.ModelViewSet):
     queryset = Enquiry.objects.select_related(
         "contact",
@@ -94,13 +99,21 @@ class EnquiryViewSet(viewsets.ModelViewSet):
 
         tab = self.request.query_params.get("tab", "all")
         if tab == "waiting":
-            return qs.filter(status=Enquiry.Status.NEW)
+            return qs.filter(
+                first_contacted_at__isnull=True,
+                status__in=Enquiry.OPEN_STATUSES,
+            )
         if tab == "mine":
             return qs.filter(assigned_to=self.request.user)
         if tab == "overdue":
             now = timezone.now()
             overdue_ids = [
-                e.pk for e in qs.filter(status=Enquiry.Status.NEW) if is_overdue(e, now)
+                e.pk
+                for e in qs.filter(
+                    first_contacted_at__isnull=True,
+                    status__in=Enquiry.OPEN_STATUSES,
+                )
+                if is_overdue(e, now)
             ]
             return qs.filter(pk__in=overdue_ids)
         return qs
@@ -184,6 +197,8 @@ class EnquiryViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"], url_path="trial-request")
     def trial_request(self, request, pk=None):
         enquiry = self.get_object()
+        if enquiry.status in CLOSED_STATUSES:
+            return Response(CLOSED_DETAIL, status=status.HTTP_400_BAD_REQUEST)
         serializer = TrialRequestCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         window = get_object_or_404(TrialWindow, pk=serializer.validated_data["window_id"])
@@ -203,6 +218,8 @@ class EnquiryViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"], url_path="book-trial")
     def book_trial(self, request, pk=None):
         enquiry = self.get_object()
+        if enquiry.status in CLOSED_STATUSES:
+            return Response(CLOSED_DETAIL, status=status.HTTP_400_BAD_REQUEST)
         serializer = BookTrialSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         window = get_object_or_404(TrialWindow, pk=serializer.validated_data["window_id"])
@@ -253,60 +270,6 @@ class EnquiryViewSet(viewsets.ModelViewSet):
         return Response(
             EnquirySerializer(enquiry, context=self.get_serializer_context()).data
         )
-
-    @action(detail=True, methods=["post"], url_path="trial-request")
-    def trial_request(self, request, pk=None):
-        enquiry = self.get_object()
-        serializer = TrialRequestCreateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        window = get_object_or_404(TrialWindow, pk=serializer.validated_data["window_id"])
-        try:
-            req = request_trial(
-                enquiry,
-                window,
-                serializer.validated_data["date"],
-                actor=request.user,
-            )
-        except OutsideHorizon as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        except TrialFull as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
-        return Response(TrialRequestSerializer(req).data, status=status.HTTP_201_CREATED)
-
-    @action(detail=True, methods=["post"], url_path="book-trial")
-    def book_trial(self, request, pk=None):
-        enquiry = self.get_object()
-        serializer = BookTrialSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        window = get_object_or_404(TrialWindow, pk=serializer.validated_data["window_id"])
-        instructor = get_object_or_404(User, pk=serializer.validated_data["instructor_id"])
-        vehicle = get_object_or_404(Vehicle, pk=serializer.validated_data["vehicle_id"])
-        try:
-            lesson = book_by_staff(
-                enquiry,
-                window,
-                serializer.validated_data["date"],
-                instructor=instructor,
-                vehicle=vehicle,
-                actor=request.user,
-            )
-        except (OutsideHorizon, InvalidAssignment) as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        except TrialFull as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
-        return Response(
-            {"lesson_id": str(lesson.id), "start": lesson.start.isoformat(), "end": lesson.end.isoformat()},
-            status=status.HTTP_201_CREATED,
-        )
-
-    @action(detail=True, methods=["post"], url_path="convert")
-    def convert_enquiry(self, request, pk=None):
-        enquiry = self.get_object()
-        try:
-            learner = convert(enquiry, actor=request.user)
-        except ConversionError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response({"learner_id": str(learner.id)})
 
 
 class ContactViewSet(viewsets.ReadOnlyModelViewSet):
@@ -391,7 +354,14 @@ class DutyView(APIView):
         return Response(payload)
 
     def post(self, request):
-        on = bool(request.data.get("on"))
+        flag = serializers.BooleanField()
+        try:
+            on = flag.run_validation(request.data.get("on", serializers.empty))
+        except serializers.ValidationError:
+            return Response(
+                {"on": ["A valid boolean is required."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         user_id = request.data.get("user_id")
         target = request.user
         if user_id and str(user_id) != str(request.user.id):
@@ -609,7 +579,7 @@ class CrmExportCsvView(APIView):
             action="CRM_EXPORT",
             target_type="Enquiry",
             target_id="",
-            ip_address=request.META.get("REMOTE_ADDR"),
+            ip_address=client_ip(request) or None,
             metadata={
                 "start": start.isoformat(),
                 "end": end.isoformat(),
@@ -635,11 +605,11 @@ class CrmExportCsvView(APIView):
                 [
                     e.created_at.isoformat(),
                     _safe_csv_cell(e.contact.name),
-                    e.contact.phone,
-                    e.source,
-                    e.status,
+                    _safe_csv_cell(e.contact.phone),
+                    _safe_csv_cell(e.source),
+                    _safe_csv_cell(e.status),
                     _safe_csv_cell(assigned_name),
-                    e.lost_reason,
+                    _safe_csv_cell(e.lost_reason),
                 ]
             )
         return response

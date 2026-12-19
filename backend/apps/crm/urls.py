@@ -3,6 +3,7 @@ from rest_framework.routers import DefaultRouter
 
 from .public_views import (
     OpenWAInboundView,
+    PublicCoursesView,
     PublicEnquiryView,
     PublicTrialSlotsView,
     WhatsAppInboundView,
@@ -34,6 +35,11 @@ urlpatterns = [
         "crm/my-trials/<uuid:lesson_id>/done",
         MyTrialDoneView.as_view(),
         name="crm-my-trial-done",
+    ),
+    path(
+        "crm/public/courses",
+        PublicCoursesView.as_view(),
+        name="crm-public-courses",
     ),
     path(
         "crm/public/trial-slots",

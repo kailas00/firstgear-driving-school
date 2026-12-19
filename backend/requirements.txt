@@ -14,3 +14,4 @@ django-otp==1.8.1
 razorpay==2.0.2
 fpdf2==2.9.0
 requests==2.34.2
+python-dateutil==2.9.0.post0

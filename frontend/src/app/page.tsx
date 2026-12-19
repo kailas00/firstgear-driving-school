@@ -1,5 +1,18 @@
 import Link from "next/link";
-import { ArrowUpRight, CarFront } from "lucide-react";
+import { ArrowUpRight, CarFront, Clock, MapPin, MessageCircle, Phone } from "lucide-react";
+import { QuickEnquiry } from "@/components/public/quick-enquiry";
+
+const WA_NUMBER = (process.env.NEXT_PUBLIC_SCHOOL_WHATSAPP || "").replace(/\D/g, "");
+const WA_HREF = WA_NUMBER
+  ? `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent("Hi FirstGear, I would like to know about driving lessons.")}`
+  : "/enquire";
+
+const STEPS = [
+  { n: "01", title: "Tell us what you need", text: "Send an enquiry here, on WhatsApp or by phone. It is logged the moment it arrives." },
+  { n: "02", title: "A real person calls back", text: "Within 30 working minutes, to answer questions and offer a free trial slot." },
+  { n: "03", title: "Try a free trial lesson", text: "A dual-control car, a verified instructor, and home pickup if you want it." },
+  { n: "04", title: "Enrol and track progress", text: "Your lessons, fees, documents and test dates live in one place you can open any time." },
+];
 
 const COURSES = [
   {
@@ -38,6 +51,12 @@ export default function HomePage() {
         </Link>
         <nav className="flex items-center gap-2 sm:gap-3">
           <Link
+            href="/demo"
+            className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-accent-foreground transition-opacity hover:opacity-90"
+          >
+            Demo mode
+          </Link>
+          <Link
             href="/faq"
             className="hidden rounded-full px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground sm:inline-block"
           >
@@ -59,7 +78,7 @@ export default function HomePage() {
             href="/enquire"
             className="inline-flex items-center gap-2 rounded-full bg-primary py-2 pl-4 pr-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
-            <span>Book a trial</span>
+            <span>Free trial</span>
             <span className="inline-flex size-6 items-center justify-center rounded-full bg-white text-primary">
               <ArrowUpRight className="size-3.5" />
             </span>
@@ -68,7 +87,7 @@ export default function HomePage() {
       </header>
 
       <main className="mx-auto max-w-6xl space-y-20 px-6 pb-20 pt-8">
-        <section className="grid gap-10 lg:grid-cols-12 lg:items-end">
+        <section data-tour="hero" className="grid gap-10 lg:grid-cols-12 lg:items-end">
           <div className="space-y-6 lg:col-span-8">
             <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-brand-olive">
               Driving school · Pune
@@ -82,6 +101,9 @@ export default function HomePage() {
               </span>{" "}
               control.
             </h1>
+            <p className="inline-flex items-center gap-2 rounded-full bg-accent px-4 py-1.5 text-sm font-semibold text-accent-foreground">
+              Free trial lesson · no payment, no commitment
+            </p>
             <p className="max-w-xl text-lg text-muted-foreground">
               Dual-control cars, scooters, verified instructors, and home pickup
               across Pune. Every enquiry gets a human callback within 30 working
@@ -92,11 +114,21 @@ export default function HomePage() {
                 href="/enquire"
                 className="inline-flex items-center gap-3 rounded-full bg-primary py-3 pl-6 pr-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
               >
-                <span>Book a trial lesson</span>
+                <span>Book a free trial lesson</span>
                 <span className="inline-flex size-7 items-center justify-center rounded-full bg-white text-primary">
                   <ArrowUpRight className="size-4" />
                 </span>
               </Link>
+              <a
+                href={WA_HREF}
+                data-tour="wa"
+                target={WA_NUMBER ? "_blank" : undefined}
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 rounded-full bg-[#1F8A4C] px-6 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+              >
+                <MessageCircle className="size-4" />
+                <span>Chat on WhatsApp</span>
+              </a>
               <a
                 href="#courses"
                 className="inline-flex items-center rounded-full border border-border px-6 py-3 text-sm font-medium transition-colors hover:bg-muted"
@@ -224,6 +256,51 @@ export default function HomePage() {
           </div>
         </section>
 
+        <section className="space-y-6">
+          <div className="space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-brand-olive">How it works</p>
+            <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">From first call to first lesson.</h2>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {STEPS.map((s) => (
+              <div key={s.n} className="rounded-3xl border bg-card p-6">
+                <span className="inline-flex size-9 items-center justify-center rounded-full bg-accent text-sm font-semibold text-accent-foreground">
+                  {s.n}
+                </span>
+                <h3 className="mt-4 text-lg font-semibold tracking-tight">{s.title}</h3>
+                <p className="mt-1 text-sm text-muted-foreground">{s.text}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section id="enquiry" className="grid gap-8 lg:grid-cols-12">
+          <div className="space-y-4 lg:col-span-5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-brand-olive">Ask us anything</p>
+            <h2 className="text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
+              Send an enquiry.
+              <br />
+              Or just{" "}
+              <span className="rounded-xl bg-accent px-2 text-accent-foreground">message us</span>.
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Fill the short form and a coordinator calls you back. Prefer chat? WhatsApp us and we reply there.
+            </p>
+            <a
+              href={WA_HREF}
+              target={WA_NUMBER ? "_blank" : undefined}
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 rounded-full bg-[#1F8A4C] px-6 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+            >
+              <MessageCircle className="size-4" />
+              <span>Connect on WhatsApp</span>
+            </a>
+          </div>
+          <div className="lg:col-span-7">
+            <QuickEnquiry />
+          </div>
+        </section>
+
         <section className="rounded-3xl bg-[#111111] p-8 text-[#F6F4EE] sm:p-12">
           <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
             <div className="max-w-xl space-y-4">
@@ -253,6 +330,31 @@ export default function HomePage() {
           </div>
         </section>
       </main>
+
+      <footer className="border-t bg-card">
+        <div className="mx-auto grid max-w-6xl gap-8 px-6 py-10 sm:grid-cols-3">
+          <div className="space-y-2">
+            <p className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+              <CarFront className="size-5 text-brand-olive" />
+              FirstGear
+            </p>
+            <p className="text-sm text-muted-foreground">
+              Driving school in Pune. Dual-control cars, scooters and verified instructors.
+            </p>
+          </div>
+          <ul className="space-y-2 text-sm">
+            <li className="flex items-center gap-2"><Clock className="size-4 text-brand-olive" /> Open daily, 6 AM to 8 PM</li>
+            <li className="flex items-center gap-2"><MapPin className="size-4 text-brand-olive" /> Pune, Maharashtra (home pickup available)</li>
+            <li className="flex items-center gap-2"><Phone className="size-4 text-brand-olive" /> Callback within 30 working minutes</li>
+          </ul>
+          <ul className="space-y-2 text-sm">
+            <li><Link href="/enquire" className="underline">Book a trial</Link></li>
+            <li><Link href="/signup" className="underline">Create a learner account</Link></li>
+            <li><Link href="/login" className="underline">Log in (password or WhatsApp code)</Link></li>
+            <li><Link href="/demo" className="underline">Try the demo</Link></li>
+          </ul>
+        </div>
+      </footer>
     </div>
   );
 }

@@ -26,6 +26,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { DemoCheckout } from "@/components/billing/demo-checkout";
 
 interface InvoiceRow {
   id: string;
@@ -74,6 +75,13 @@ function BillingContent() {
   const [payMethod, setPayMethod] = useState<"CASH" | "UPI" | "CARD">("CASH");
   const [payRef, setPayRef] = useState("");
   const [upiUri, setUpiUri] = useState<string | null>(null);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const demoStatus = useQuery<{ enabled: boolean }>({
+    queryKey: ["demo-enabled"],
+    queryFn: () => apiFetch<{ enabled: boolean }>("/api/auth/demo"),
+    staleTime: 60_000,
+  });
+  const demoEnabled = demoStatus.data?.enabled === true;
 
   const invoicesQuery = useQuery<InvoiceRow[], ApiError>({
     queryKey: ["billing-invoices"],
@@ -177,7 +185,7 @@ function BillingContent() {
           </CardContent>
         </Card>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-3" data-tour="invoices">
           {invoices.map((inv) => (
             <button
               key={inv.id}
@@ -290,15 +298,33 @@ function BillingContent() {
                   <span>UPI link</span>
                 </Button>
                 {detail.balance_paise > 0 && (
-                  <Button
-                    size="sm"
-                    className="rounded-full"
-                    disabled={payLink.isPending}
-                    onClick={() => payLink.mutate(detail.id)}
-                  >
-                    <Link2 className="size-3.5" />
-                    <span>{isStaff ? "Send pay link" : "Pay now"}</span>
-                  </Button>
+                  <>
+                    <Button
+                      size="sm"
+                      className="rounded-full"
+                      data-tour="pay-now"
+                      disabled={payLink.isPending}
+                      onClick={() =>
+                        demoEnabled ? setCheckoutOpen(true) : payLink.mutate(detail.id)
+                      }
+                    >
+                      <Link2 className="size-3.5" />
+                      <span>{isStaff && !demoEnabled ? "Send pay link" : "Pay now"}</span>
+                    </Button>
+                    {demoEnabled && (
+                      <DemoCheckout
+                        open={checkoutOpen}
+                        onOpenChange={setCheckoutOpen}
+                        invoiceId={detail.id}
+                        invoiceNumber={detail.number || "Draft"}
+                        amountPaise={detail.balance_paise}
+                        onPaid={() => {
+                          qc.invalidateQueries({ queryKey: ["billing-invoices"] });
+                          qc.invalidateQueries({ queryKey: ["billing-invoice", selectedId] });
+                        }}
+                      />
+                    )}
+                  </>
                 )}
               </div>
 

@@ -1,6 +1,7 @@
 from django.utils import timezone
 from rest_framework import serializers
 
+from apps.accounts.models import User
 from apps.courses.models import Course
 
 from .models import Activity, Contact, Enquiry, FollowUp, TrialRequest, TrialWindow
@@ -60,6 +61,11 @@ class FollowUpSerializer(serializers.ModelSerializer):
             "created_by",
             "created_at",
         ]
+
+    def validate_assigned_to(self, value):
+        if value is not None and value.role not in (User.Role.STAFF, User.Role.OWNER):
+            raise serializers.ValidationError("Follow-ups can only be assigned to staff or owner users.")
+        return value
 
     def get_assigned_to_name(self, obj):
         if obj.assigned_to is None:
@@ -307,7 +313,9 @@ class ReassignSerializer(serializers.Serializer):
 
 class StatusChangeSerializer(serializers.Serializer):
     status = serializers.ChoiceField(choices=Enquiry.Status.choices)
-    lost_reason = serializers.CharField(required=False, allow_blank=True, default="")
+    lost_reason = serializers.ChoiceField(
+        choices=Enquiry.LostReason.choices, required=False, allow_blank=True, default=""
+    )
     lost_note = serializers.CharField(required=False, allow_blank=True, default="")
 
 

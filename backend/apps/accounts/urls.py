@@ -24,6 +24,8 @@ urlpatterns = [
         signup_views.password_reset_confirm_view,
         name="auth-password-reset-confirm",
     ),
+    path("auth/demo", views.demo_status_view, name="auth-demo-status"),
+    path("auth/demo/login", views.demo_login_view, name="auth-demo-login"),
     path("auth/logout", views.logout_view, name="auth-logout"),
     path("auth/me", views.me_view, name="auth-me"),
     path(
