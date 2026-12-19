@@ -307,12 +307,30 @@ function BillingContent() {
         <Skeleton className="h-40 w-full rounded-3xl" />
       ) : shown.length === 0 ? (
         <Card className="rounded-3xl">
-          <CardContent className="py-10 text-center text-sm text-muted-foreground">
-            {invoices.length === 0
-              ? t("No bills yet.")
-              : feeFilter === "due"
-                ? t("Everyone has paid. Nothing to collect.")
-                : t("No bills match.")}
+          <CardContent className="space-y-1.5 py-10 text-center text-sm text-muted-foreground">
+            {invoices.length === 0 ? (
+              me?.role === "PARENT" ? (
+                <>
+                  <p className="font-medium text-foreground">No bills visible yet.</p>
+                  <p>
+                    The learner can share payment access with you from their Guardians page, or bills will appear once enrolled.
+                  </p>
+                </>
+              ) : me?.role === "LEARNER" ? (
+                <>
+                  <p className="font-medium text-foreground">No bills yet.</p>
+                  <p>
+                    Bills appear here once FirstGear staff enrolls you in a course. Your free trial has nothing to pay.
+                  </p>
+                </>
+              ) : (
+                <p>{t("No bills yet.")}</p>
+              )
+            ) : feeFilter === "due" ? (
+              <p>{t("Everyone has paid. Nothing to collect.")}</p>
+            ) : (
+              <p>{t("No bills match.")}</p>
+            )}
           </CardContent>
         </Card>
       ) : (
