@@ -119,7 +119,7 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "/media/"
-MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_ROOT = Path(config("MEDIA_ROOT", default=str(BASE_DIR / "media")))
 
 # Document vault, billing, and cron settings
 VAULT_MASTER_KEY = config("VAULT_MASTER_KEY", default="")
@@ -146,7 +146,15 @@ SESSION_COOKIE_AGE = 60 * 60 * 8
 if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+    SESSION_COOKIE_SAMESITE = "Lax"
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_HSTS_SECONDS = 31536000
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    X_FRAME_OPTIONS = "DENY"
+    SECURE_REFERRER_POLICY = "same-origin"
+    if "postgresql" in DATABASES["default"].get("ENGINE", ""):
+        DATABASES["default"]["CONN_MAX_AGE"] = 0
+        DATABASES["default"].setdefault("OPTIONS", {})["sslmode"] = "require"
 
 # Notifications
 WHATSAPP_PROVIDER = config("WHATSAPP_PROVIDER", default="console")

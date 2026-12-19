@@ -10,5 +10,15 @@
       "src": "/(.*)",
       "dest": "config/wsgi.py"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/licence-alerts",
+      "schedule": "30 3 * * *"
+    },
+    {
+      "path": "/api/cron/lesson-reminders",
+      "schedule": "0 * * * *"
+    }
   ]
 }
