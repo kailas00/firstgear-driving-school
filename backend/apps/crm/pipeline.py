@@ -98,7 +98,17 @@ def change_status(
         enquiry.lost_reason = ""
         enquiry.lost_note = ""
 
-    enquiry.save(update_fields=["status", "lost_reason", "lost_note", "updated_at"])
+    update_fields = ["status", "lost_reason", "lost_note", "updated_at"]
+    # Moving an enquiry past NEW means someone has talked to the person, so the
+    # reply clock stops and it is no longer overdue.
+    if (
+        enquiry.first_contacted_at is None
+        and actor is not None
+        and new_status not in (Enquiry.Status.NEW, Enquiry.Status.LOST)
+    ):
+        enquiry.first_contacted_at = timezone.now()
+        update_fields.append("first_contacted_at")
+    enquiry.save(update_fields=update_fields)
 
     summary = f"Status changed from {old_status} to {new_status}"
     if new_status == Enquiry.Status.LOST and lost_reason:

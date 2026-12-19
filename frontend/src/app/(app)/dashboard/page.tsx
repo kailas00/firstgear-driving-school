@@ -9,6 +9,7 @@ import { useMe } from "@/lib/auth";
 import { formatPaise } from "@/lib/money";
 import { useT } from "@/lib/i18n";
 import { LearnerHome } from "@/components/learner-home";
+import { sourceLabel } from "@/lib/labels";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -111,7 +112,7 @@ export default function DashboardPage() {
                   {data.conversion.value}
                 </p>
                 <p className="text-xs text-foreground/75">
-                  Across {data.conversion.by_source.length} channels
+                  From {data.conversion.by_source.length} places
                 </p>
               </CardContent>
             </Card>
@@ -148,7 +149,7 @@ export default function DashboardPage() {
 
             <Card className="rounded-3xl">
               <CardHeader>
-                <CardTitle className="text-base">Conversion by source</CardTitle>
+                <CardTitle className="text-base">Where enquiries came from (and how many joined)</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 {data.conversion.by_source.length === 0 ? (
@@ -157,7 +158,7 @@ export default function DashboardPage() {
                   data.conversion.by_source.map((row) => (
                     <div key={row.source} className="space-y-1">
                       <div className="flex justify-between text-sm">
-                        <span className="font-medium">{row.source}</span>
+                        <span className="font-medium">{sourceLabel(row.source)}</span>
                         <span className="text-xs tabular-nums text-muted-foreground">
                           {row.enrolled}/{row.enquiries} ({row.conversion_pct}%)
                         </span>

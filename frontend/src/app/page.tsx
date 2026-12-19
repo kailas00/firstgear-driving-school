@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ArrowRight, CarFront } from "lucide-react";
+import { ArrowUpRight, CarFront } from "lucide-react";
+import { RotatingWord } from "@/components/public/rotating-word";
 import { LanguageSwitcher, T } from "@/lib/i18n";
 import { FirstVisitGuide } from "@/components/tutorial/first-visit-guide";
 import { PUBLIC_STEPS } from "@/components/tutorial/guide-steps";
@@ -30,7 +31,7 @@ const COURSES = [
 export default function HomePage() {
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <header className="mx-auto flex max-w-4xl items-center justify-between px-6 py-6">
+      <header className="mx-auto flex max-w-5xl items-center justify-between px-6 py-6">
         <Link href="/" className="flex items-center gap-2 text-lg font-semibold tracking-tight">
           <CarFront className="size-5 text-brand-olive" />
           <span>FirstGear</span>
@@ -47,11 +48,22 @@ export default function HomePage() {
         </nav>
       </header>
 
-      <main className="mx-auto max-w-4xl space-y-16 px-6 pb-20 pt-10 sm:pt-16">
+      <main className="mx-auto max-w-5xl space-y-16 px-6 pb-20 pt-10 sm:pt-16">
         <section className="space-y-6">
-          <h1 className="max-w-2xl text-5xl font-semibold leading-[1.04] tracking-tight sm:text-6xl">
-            <T>Learn to drive in Pune, stress free.</T>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-brand-olive">
+            <T>Driving school · Pune</T>
+          </p>
+          <h1 className="text-5xl font-semibold leading-[1.04] tracking-tight sm:text-7xl">
+            <T>Learn to drive in Pune,</T>
+            <br />
+            <span className="inline-block rounded-2xl bg-accent px-3 pb-1 text-accent-foreground">
+              <RotatingWord />
+            </span>{" "}
+            <T>and stress free.</T>
           </h1>
+          <p className="inline-flex items-center rounded-full bg-accent px-4 py-1.5 text-sm font-semibold text-accent-foreground">
+            <T>Free trial lesson · no payment</T>
+          </p>
           <p className="max-w-xl text-lg text-muted-foreground">
             <T>Cars with a second brake for the instructor, scooters, checked instructors, and pickup from home.</T>{" "}
             <T>Start with one free trial lesson, no payment required.</T>
@@ -60,10 +72,12 @@ export default function HomePage() {
             <Link
               href="/enquire"
               data-guide="book-trial"
-              className="inline-flex h-12 items-center gap-2.5 rounded-full bg-primary px-7 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+              className="inline-flex items-center gap-3 rounded-full bg-primary py-3 pl-6 pr-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
             >
               <span><T>Book a free trial</T></span>
-              <ArrowRight className="size-4" />
+              <span className="inline-flex size-7 items-center justify-center rounded-full bg-white text-primary">
+                <ArrowUpRight className="size-4" />
+              </span>
             </Link>
             <Link
               href="/signup"
@@ -74,23 +88,30 @@ export default function HomePage() {
           </div>
         </section>
 
-        <section aria-label="Courses and prices" data-guide="courses" className="border-t pt-10">
-          <h2 className="text-2xl font-semibold tracking-tight"><T>Courses</T></h2>
-          <div className="mt-6 divide-y rounded-3xl border bg-card">
+        <section aria-label="Courses and prices" data-guide="courses" className="space-y-6 border-t pt-10">
+          <div className="space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-brand-olive"><T>Courses</T></p>
+            <h2 className="text-3xl font-semibold tracking-tight"><T>Pick the one that fits you.</T></h2>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
             {COURSES.map((course) => (
-              <div
+              <Link
                 key={course.name}
-                className="flex flex-wrap items-baseline justify-between gap-2 px-6 py-4"
+                href="/enquire"
+                className="group flex items-center justify-between gap-4 rounded-3xl border bg-card p-6 transition-colors hover:border-foreground/30"
               >
-                <div>
-                  <p className="font-medium">{course.name}</p>
+                <div className="space-y-1">
+                  <p className="text-lg font-semibold tracking-tight">{course.name}</p>
                   <p className="text-sm text-muted-foreground"><T>{course.detail}</T></p>
+                  <p className="pt-2 text-lg font-semibold tabular-nums">{course.price}</p>
                 </div>
-                <p className="text-base font-semibold tabular-nums">{course.price}</p>
-              </div>
+                <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-border transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                  <ArrowUpRight className="size-4" />
+                </span>
+              </Link>
             ))}
           </div>
-          <p className="mt-4 text-sm text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             <T>Open daily, 6 AM to 8 PM. Women instructors available on request.</T>
           </p>
         </section>

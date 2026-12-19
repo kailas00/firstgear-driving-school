@@ -1,5 +1,6 @@
 "use client";
 
+import { lostReasonLabel, sourceLabel, statusLabel } from "@/lib/labels";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { useLogActivity } from "@/lib/crm";
@@ -46,6 +47,14 @@ function formatDateTime(iso: string): string {
     hour: "2-digit",
     minute: "2-digit",
   }).format(d);
+}
+
+/** Server notes use codes ("Status changed from NEW to CONTACTED"); show them in plain words. */
+function plainSummary(text: string): string {
+  return text
+    .replace(/Status changed from ([A-Z_]+) to ([A-Z_]+)/, (_, a: string, b: string) => `Moved from "${statusLabel(a)}" to "${statusLabel(b)}"`)
+    .replace(/\(([A-Z_]{3,})\)$/, (_, r: string) => `(${lostReasonLabel(r)})`)
+    .replace(/via ([A-Z_]{3,})/, (_, src: string) => `via ${sourceLabel(src).toLowerCase()}`);
 }
 
 export function Timeline({
@@ -127,7 +136,7 @@ export function Timeline({
                 {KIND_LABELS[item.kind] ?? item.kind}
               </span>
               <div className="min-w-0 flex-1 space-y-0.5">
-                <p className="text-foreground">{item.summary}</p>
+                <p className="text-foreground">{plainSummary(item.summary)}</p>
                 <p className="text-xs text-muted-foreground">
                   {item.actor_name || "System"} · {formatDateTime(item.created_at)}
                 </p>

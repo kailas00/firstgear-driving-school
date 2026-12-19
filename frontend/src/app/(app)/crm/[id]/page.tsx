@@ -1,5 +1,6 @@
 "use client";
 
+import { lostReasonLabel, sourceLabel, statusLabel } from "@/lib/labels";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -95,24 +96,24 @@ function EnquiryDetailContent() {
               </h1>
               {enquiry.is_overdue && (
                 <Badge variant="destructive" className="rounded-full">
-                  Overdue
+                  Late reply
                 </Badge>
               )}
               {enquiry.status === "NEW" && !enquiry.is_overdue ? (
                 <span className="rounded-full bg-accent px-3 py-0.5 text-xs font-semibold text-accent-foreground">
-                  Waiting for reply
+                  Needs a reply
                 </span>
               ) : (
                 <Badge variant="secondary" className="rounded-full">
-                  {enquiry.status.replace(/_/g, " ")}
+                  {statusLabel(enquiry.status)}
                 </Badge>
               )}
             </div>
             <p className="text-sm text-muted-foreground">
-              {enquiry.phone} · {enquiry.source}
+              {enquiry.phone} · {sourceLabel(enquiry.source)}
               {enquiry.source_detail ? ` (${enquiry.source_detail})` : ""} ·{" "}
-              {enquiry.course_interest_name || "No course selected"} · Owner:{" "}
-              {enquiry.assigned_to_name || "Unassigned"}
+              {enquiry.course_interest_name || "No course selected"} · Handled by{" "}
+              {enquiry.assigned_to_name || "no one yet"}
             </p>
           </div>
         </div>
@@ -194,7 +195,7 @@ function EnquiryDetailContent() {
               </div>
               {enquiry.lost_reason && (
                 <div className="rounded-xl bg-destructive/10 p-2.5 text-destructive">
-                  Lost reason: {enquiry.lost_reason.replace(/_/g, " ")}
+                  Reason: {lostReasonLabel(enquiry.lost_reason)}
                   {enquiry.lost_note ? ` — ${enquiry.lost_note}` : ""}
                 </div>
               )}

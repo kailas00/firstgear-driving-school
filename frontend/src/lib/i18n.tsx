@@ -208,6 +208,13 @@ const DICT: Record<string, { hi: string; ml: string }> = {
   "Payments made": { hi: "किए गए भुगतान", ml: "അടച്ച തുകകൾ" },
   "No payments yet.": { hi: "अभी कोई भुगतान नहीं।", ml: "ഇതുവരെ പണമടച്ചിട്ടില്ല." },
   Language: { hi: "भाषा", ml: "ഭാഷ" },
+  "Learn to drive in Pune,": { hi: "पुणे में गाड़ी चलाना सीखें,", ml: "പുണെയിൽ ഡ്രൈവിംഗ് പഠിക്കൂ," },
+  "and stress free.": { hi: "और बिना तनाव के।", ml: "ടെൻഷനില്ലാതെ." },
+  "Driving school · Pune": { hi: "ड्राइविंग स्कूल · पुणे", ml: "ഡ്രൈവിംഗ് സ്കൂൾ · പുണെ" },
+  "Free trial lesson · no payment": { hi: "मुफ़्त ट्रायल क्लास · कोई पैसा नहीं", ml: "സൗജന്യ ട്രയൽ ക്ലാസ് · പണം വേണ്ട" },
+  "Pick the one that fits you.": { hi: "जो आपके लिए सही हो, चुनें।", ml: "നിങ്ങൾക്ക് പറ്റിയത് തിരഞ്ഞെടുക്കൂ." },
+  "Live map": { hi: "कार कहाँ है", ml: "കാർ എവിടെ" },
+  "Every day": { hi: "रोज़ का काम", ml: "ദിവസേന" },
 };
 
 const LangContext = createContext<{ lang: Lang; setLang: (l: Lang) => void }>({

@@ -53,7 +53,7 @@ const INBOX: NavItem = {
 };
 
 const CRM_REPORT: NavItem = {
-  label: "CRM report",
+  label: "Enquiry report",
   href: "/crm/report",
   description: "How many enquiries became learners, and why others did not.",
   icon: "report",
@@ -88,7 +88,7 @@ const SCHEDULE: NavItem = {
 };
 
 const BILLING: NavItem = {
-  label: "Billing",
+  label: "Fees",
   href: "/billing",
   description: "Fees: who has paid and who still owes.",
   icon: "billing",
@@ -116,14 +116,14 @@ const DOCUMENTS: NavItem = {
 };
 
 const TRACKING: NavItem = {
-  label: "Tracking",
+  label: "Live map",
   href: "/tracking",
   description: "See the pickup car on a map.",
   icon: "tracking",
 };
 
 const AUDIT: NavItem = {
-  label: "Audit log",
+  label: "Activity log",
   href: "/audit",
   description: "Owner-only security audit trail.",
   icon: "audit",
@@ -144,7 +144,7 @@ const COURSES: NavItem = {
 };
 
 const VEHICLES: NavItem = {
-  label: "Vehicles",
+  label: "Cars",
   href: "/vehicles",
   description: "View fleet status, registration, and odometer.",
   icon: "vehicles",
@@ -165,7 +165,7 @@ const MAINTENANCE: NavItem = {
 };
 
 const RECOVERY: NavItem = {
-  label: "Recovery",
+  label: "Breakdowns",
   href: "/recovery",
   description: "Draft and approved rescheduling plans.",
   icon: "recovery",
@@ -185,41 +185,31 @@ const GUARDIANS: NavItem = {
   icon: "guardians",
 };
 
-export const NAV_BY_ROLE: Record<Role, readonly NavItem[]> = {
+export interface NavGroup {
+  title: string | null;
+  items: readonly NavItem[];
+}
+
+/** Owner and staff have many screens, so the menu is split into short labelled groups. */
+const NAV_GROUPS_BY_ROLE: Partial<Record<Role, readonly NavGroup[]>> = {
   OWNER: [
-    DASHBOARD,
-    INBOX,
-    CRM_REPORT,
-    TRIAL_WINDOWS,
-    SCHEDULE,
-    LEARNERS,
-    COURSES,
-    VEHICLES,
-    MAINTENANCE,
-    RECOVERY,
-    LICENCES,
-    BILLING,
-    REPORTS,
-    DOCUMENTS,
-    TRACKING,
-    AUDIT,
-    INSTRUCTORS,
+    { title: "Every day", items: [DASHBOARD, INBOX, SCHEDULE, LEARNERS, BILLING] },
+    { title: "Cars", items: [VEHICLES, MAINTENANCE, RECOVERY, TRACKING] },
+    {
+      title: "Setup and reports",
+      items: [COURSES, INSTRUCTORS, TRIAL_WINDOWS, LICENCES, DOCUMENTS, CRM_REPORT, REPORTS, AUDIT],
+    },
   ],
   STAFF: [
-    DASHBOARD,
-    INBOX,
-    SCHEDULE,
-    LEARNERS,
-    COURSES,
-    VEHICLES,
-    MAINTENANCE,
-    RECOVERY,
-    LICENCES,
-    BILLING,
-    DOCUMENTS,
-    TRACKING,
-    INSTRUCTORS,
+    { title: "Every day", items: [DASHBOARD, INBOX, SCHEDULE, LEARNERS, BILLING] },
+    { title: "Cars", items: [VEHICLES, MAINTENANCE, RECOVERY, TRACKING] },
+    { title: "Setup", items: [COURSES, INSTRUCTORS, LICENCES, DOCUMENTS] },
   ],
+};
+
+export const NAV_BY_ROLE: Record<Role, readonly NavItem[]> = {
+  OWNER: NAV_GROUPS_BY_ROLE.OWNER!.flatMap((g) => g.items),
+  STAFF: NAV_GROUPS_BY_ROLE.STAFF!.flatMap((g) => g.items),
   INSTRUCTOR: [DASHBOARD, TODAY, MY_TRIALS, TRACKING, VEHICLES],
   MECHANIC: [DASHBOARD, VEHICLES, MAINTENANCE, RECOVERY],
   LEARNER: [DASHBOARD, SCHEDULE, PRACTICE, TRACKING, BILLING, LICENCES, DOCUMENTS, GUARDIANS],
@@ -228,4 +218,8 @@ export const NAV_BY_ROLE: Record<Role, readonly NavItem[]> = {
 
 export function getNavForRole(role: Role): readonly NavItem[] {
   return NAV_BY_ROLE[role];
+}
+
+export function getNavGroupsForRole(role: Role): readonly NavGroup[] {
+  return NAV_GROUPS_BY_ROLE[role] ?? [{ title: null, items: NAV_BY_ROLE[role] }];
 }

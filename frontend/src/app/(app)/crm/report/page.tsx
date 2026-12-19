@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Download } from "lucide-react";
 import { RequireRole } from "@/lib/auth";
 import { useCrmSummary } from "@/lib/crm";
+import { lostReasonLabel, sourceLabel } from "@/lib/labels";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -136,7 +137,7 @@ function CrmReportContent() {
                     <div key={row.source} className="space-y-1.5">
                       <div className="flex items-center justify-between text-sm">
                         <span className="font-medium">
-                          {row.source.replace(/_/g, " ")}
+                          {sourceLabel(row.source)}
                         </span>
                         <span className="text-xs text-muted-foreground tabular-nums">
                           {row.enrolled}/{row.enquiries} ({row.conversion_pct}%)
@@ -203,7 +204,7 @@ function CrmReportContent() {
                       key={item.reason}
                       className="inline-flex items-center gap-2 rounded-full border bg-background px-4 py-1.5 text-sm"
                     >
-                      <span>{item.reason.replace(/_/g, " ")}</span>
+                      <span>{lostReasonLabel(item.reason)}</span>
                       <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold tabular-nums">
                         {item.count}
                       </span>

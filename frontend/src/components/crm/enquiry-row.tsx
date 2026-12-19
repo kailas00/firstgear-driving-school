@@ -5,16 +5,7 @@ import { ArrowUpRight } from "lucide-react";
 import type { Enquiry } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-
-const SOURCE_LABELS: Record<string, string> = {
-  CALL: "Call",
-  MISSED_CALL: "Missed call",
-  WALK_IN: "Walk-in",
-  WHATSAPP: "WhatsApp",
-  WEBSITE: "Website",
-  GOOGLE: "Google",
-  REFERRAL: "Referral",
-};
+import { codeLabel, sourceLabel, statusLabel } from "@/lib/labels";
 
 function relativeTime(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
@@ -48,26 +39,26 @@ export function EnquiryRow({ enquiry }: { enquiry: Enquiry }) {
           </span>
           {enquiry.is_overdue && (
             <Badge variant="destructive" className="rounded-full text-[11px]">
-              Overdue
+              Late reply
             </Badge>
           )}
           {isWaiting && !enquiry.is_overdue && (
             <span className="inline-flex items-center rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-semibold text-accent-foreground">
-              Waiting
+              Needs a reply
             </span>
           )}
           {!isWaiting && (
             <Badge variant="secondary" className="rounded-full text-[11px]">
-              {enquiry.status.replace(/_/g, " ")}
+              {statusLabel(enquiry.status)}
             </Badge>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          <span>{SOURCE_LABELS[enquiry.source] ?? enquiry.source}</span>
+          <span>{sourceLabel(enquiry.source)}</span>
           <span>·</span>
           <span>{enquiry.course_interest_name || "No course selected"}</span>
           <span>·</span>
-          <span>{enquiry.assigned_to_name || "Unassigned"}</span>
+          <span>{enquiry.assigned_to_name || "No one yet"}</span>
           <span>·</span>
           <span className="tabular-nums">{relativeTime(enquiry.created_at)}</span>
         </div>
@@ -79,7 +70,7 @@ export function EnquiryRow({ enquiry }: { enquiry: Enquiry }) {
             key={tag}
             className="hidden rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground lg:inline-flex"
           >
-            {tag.replace(/_/g, " ").toLowerCase()}
+            {codeLabel(tag).toLowerCase()}
           </span>
         ))}
         <span className="inline-flex size-8 items-center justify-center rounded-full border border-border bg-background text-foreground transition-colors group-hover:bg-primary group-hover:text-primary-foreground">

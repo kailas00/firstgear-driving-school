@@ -31,41 +31,46 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { getNavForRole, type NavIconKey } from "@/config/nav";
+import { getNavGroupsForRole, type NavIconKey } from "@/config/nav";
 import { apiFetch } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { FirstVisitGuide, replayGuide } from "@/components/tutorial/first-visit-guide";
+import {
+  FirstVisitGuide,
+  replayGuide,
+} from "@/components/tutorial/first-visit-guide";
 import { ROLE_STEPS } from "@/components/tutorial/guide-steps";
 import { LanguageSwitcher, useT } from "@/lib/i18n";
 
-const ICON_MAP: Record<NavIconKey, React.ComponentType<{ className?: string }>> =
-  {
-    dashboard: LayoutDashboard,
-    inbox: Inbox,
-    report: BarChart3,
-    trialWindows: CalendarClock,
-    myTrials: ClipboardCheck,
-    today: Clock,
-    schedule: Calendar,
-    billing: ReceiptText,
-    licences: FileBadge2,
-    practice: GraduationCap,
-    documents: ShieldCheck,
-    tracking: MapPin,
-    audit: History,
-    learners: Users,
-    courses: BookOpen,
-    vehicles: Car,
-    instructors: UserCheck,
-    maintenance: Wrench,
-    recovery: RefreshCw,
-    reports: BarChart3,
-    guardians: Users,
-  };
+const ICON_MAP: Record<
+  NavIconKey,
+  React.ComponentType<{ className?: string }>
+> = {
+  dashboard: LayoutDashboard,
+  inbox: Inbox,
+  report: BarChart3,
+  trialWindows: CalendarClock,
+  myTrials: ClipboardCheck,
+  today: Clock,
+  schedule: Calendar,
+  billing: ReceiptText,
+  licences: FileBadge2,
+  practice: GraduationCap,
+  documents: ShieldCheck,
+  tracking: MapPin,
+  audit: History,
+  learners: Users,
+  courses: BookOpen,
+  vehicles: Car,
+  instructors: UserCheck,
+  maintenance: Wrench,
+  recovery: RefreshCw,
+  reports: BarChart3,
+  guardians: Users,
+};
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -76,7 +81,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const t = useT();
   const [loggingOut, setLoggingOut] = useState(false);
 
-  const navItems = me ? getNavForRole(me.role) : [];
+  const navGroups = me ? getNavGroupsForRole(me.role) : [];
   const fullName = me
     ? `${me.first_name} ${me.last_name}`.trim() || me.username
     : "";
@@ -118,38 +123,52 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <Separator />
 
-      <nav className="flex-1 space-y-1 p-3" aria-label="Main navigation">
-        {navItems.map((item) => {
-          const Icon = ICON_MAP[item.icon];
-          const isActive =
-            pathname === item.href ||
-            (item.href !== "/dashboard" &&
-              item.href !== "/crm" &&
-              pathname.startsWith(`${item.href}/`)) ||
-            (item.href === "/crm" &&
-              pathname.startsWith("/crm/") &&
-              !pathname.startsWith("/crm/report") &&
-              !pathname.startsWith("/crm/trial-windows") &&
-              !pathname.startsWith("/crm/my-trials"));
+      <nav
+        className="flex-1 space-y-4 overflow-y-auto p-3"
+        aria-label="Main navigation"
+      >
+        {navGroups.map((group) => (
+          <div key={group.title ?? "main"} className="space-y-1">
+            {group.title && (
+              <p className="px-3.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">
+                {t(group.title)}
+              </p>
+            )}
+            {group.items.map((item) => {
+              const Icon = ICON_MAP[item.icon];
+              const isActive =
+                pathname === item.href ||
+                (item.href !== "/dashboard" &&
+                  item.href !== "/crm" &&
+                  pathname.startsWith(`${item.href}/`)) ||
+                (item.href === "/crm" &&
+                  pathname.startsWith("/crm/") &&
+                  !pathname.startsWith("/crm/report") &&
+                  !pathname.startsWith("/crm/trial-windows") &&
+                  !pathname.startsWith("/crm/my-trials"));
 
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              data-nav-href={item.href}
-              onClick={() => setMobileOpen(false)}
-              className={cn(
-                "flex items-center gap-2.5 rounded-full px-3.5 py-2 text-sm font-medium transition-colors",
-                isActive
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
-              )}
-            >
-              <Icon className={cn("size-4 shrink-0", isActive && "text-accent")} />
-              <span>{t(item.label)}</span>
-            </Link>
-          );
-        })}
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  data-nav-href={item.href}
+                  onClick={() => setMobileOpen(false)}
+                  className={cn(
+                    "flex items-center gap-2.5 rounded-full px-3.5 py-2 text-sm font-medium transition-colors",
+                    isActive
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
+                >
+                  <Icon
+                    className={cn("size-4 shrink-0", isActive && "text-accent")}
+                  />
+                  <span>{t(item.label)}</span>
+                </Link>
+              );
+            })}
+          </div>
+        ))}
       </nav>
 
       <Separator />
@@ -159,7 +178,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {me && (
           <div className="space-y-1">
             <p className="truncate text-sm font-medium">{fullName}</p>
-            <Badge variant="secondary">{t(me.role.charAt(0) + me.role.slice(1).toLowerCase())}</Badge>
+            <Badge variant="secondary">
+              {t(me.role.charAt(0) + me.role.slice(1).toLowerCase())}
+            </Badge>
           </div>
         )}
         <Button
@@ -190,7 +211,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen bg-background">
-      {me && <FirstVisitGuide key={me.role} steps={ROLE_STEPS[me.role]} storageKey={`fg-guide-${me.role}`} />}
+      {me && (
+        <FirstVisitGuide
+          key={me.role}
+          steps={ROLE_STEPS[me.role]}
+          storageKey={`fg-guide-${me.role}`}
+        />
+      )}
       {/* Desktop sidebar */}
       <aside className="hidden w-64 shrink-0 border-r bg-card md:block">
         <div className="sticky top-0 h-screen">{sidebarContent}</div>
@@ -230,9 +257,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Link>
         </header>
 
-        <main className="flex-1 p-4 md:p-6 lg:p-8">
-          {children}
-        </main>
+        <main className="flex-1 p-4 md:p-6 lg:p-8">{children}</main>
       </div>
     </div>
   );
