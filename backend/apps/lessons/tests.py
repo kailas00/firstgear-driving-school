@@ -1,21 +1,39 @@
-from datetime import timedelta
+from datetime import date, timedelta
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
+from rest_framework import status
+from rest_framework.test import APIClient
 
-from apps.accounts.models import User
+from apps.accounts.models import InstructorProfile, User
+from apps.courses.models import Course
 from apps.crm.intake import intake
 from apps.crm.models import Enquiry
 from apps.fleet.models import Vehicle
-from apps.learners.models import Learner
+from apps.learners.models import Enrollment, Learner
+from apps.lessons.booking import (
+    EXTRA_LESSON_FEE_PAISE,
+    BookingError,
+    SlotTaken,
+    book_lesson,
+    cancel_lesson,
+)
+from apps.lessons.slots import lesson_duration_minutes
 
 from .models import Lesson, LessonReport, SkillRating
 
 
+class LessonDurationTests(SimpleTestCase):
+    def test_car_45_scooter_30_minutes(self):
+        self.assertEqual(lesson_duration_minutes(Vehicle.VehicleType.CAR), 45)
+        self.assertEqual(lesson_duration_minutes(Vehicle.VehicleType.SCOOTER), 30)
+
+
 class LessonConstraintTests(TestCase):
     def setUp(self):
+        self.client = APIClient()
         self.learner_user = User.objects.create_user(
             username="learner_lsn",
             password="TestPassword!123",
@@ -29,8 +47,53 @@ class LessonConstraintTests(TestCase):
             email="instructor_lsn@test.local",
             phone="+919933000002",
             role=User.Role.INSTRUCTOR,
+            gender=User.Gender.MALE,
+        )
+        self.other_instructor = User.objects.create_user(
+            username="instructor_lsn2",
+            password="TestPassword!123",
+            email="instructor_lsn2@test.local",
+            phone="+919933000003",
+            role=User.Role.INSTRUCTOR,
+            gender=User.Gender.FEMALE,
+        )
+        InstructorProfile.objects.create(
+            user=self.instructor,
+            shift=InstructorProfile.Shift.BOTH,
+            teaches_car=True,
+            teaches_scooter=True,
+        )
+        InstructorProfile.objects.create(
+            user=self.other_instructor,
+            shift=InstructorProfile.Shift.BOTH,
+            teaches_car=True,
+            teaches_scooter=True,
+        )
+        self.parent_other = User.objects.create_user(
+            username="parent_unlinked",
+            password="TestPassword!123",
+            email="pu@test.local",
+            phone="+919933000004",
+            role=User.Role.PARENT,
         )
         self.learner = Learner.objects.create(user=self.learner_user)
+        self.course = Course.objects.create(
+            code=Course.Code.CAR_LEARNER,
+            name="Car Learner",
+            vehicle_type=Course.VehicleType.CAR,
+            price_paise=750000,
+            pricing=Course.Pricing.PER_COURSE,
+            lesson_count=1,
+            lesson_minutes=45,
+            extra_lesson_price_paise=45000,
+        )
+        self.enrollment = Enrollment.objects.create(
+            learner=self.learner,
+            course=self.course,
+            lessons_total=1,
+            start_date=date.today(),
+            price_paise=750000,
+        )
         self.vehicle = Vehicle.objects.create(
             name="Car Lesson Test",
             registration_number="MH12FG9901",
@@ -38,6 +101,14 @@ class LessonConstraintTests(TestCase):
             make_model="Maruti Suzuki Swift",
             is_dual_control=True,
             odometer_km=12000,
+        )
+        self.vehicle2 = Vehicle.objects.create(
+            name="Car Lesson Test 2",
+            registration_number="MH12FG9902",
+            vehicle_type=Vehicle.VehicleType.CAR,
+            make_model="Hyundai i20",
+            is_dual_control=True,
+            odometer_km=8000,
         )
 
     def test_lesson_end_before_start_rejected_by_db(self):
@@ -66,22 +137,12 @@ class LessonConstraintTests(TestCase):
             notes="Good progress",
             written_by=self.instructor,
         )
-
-        rating = SkillRating(
-            report=report,
-            skill=SkillRating.Skill.STEERING,
-            score=6,
-        )
+        rating = SkillRating(report=report, skill=SkillRating.Skill.STEERING, score=6)
         with self.assertRaises(ValidationError):
             rating.full_clean()
-
         with self.assertRaises(IntegrityError):
             with transaction.atomic():
-                SkillRating.objects.create(
-                    report=report,
-                    skill=SkillRating.Skill.STEERING,
-                    score=6,
-                )
+                SkillRating.objects.create(report=report, skill=SkillRating.Skill.STEERING, score=6)
 
     def test_skill_rating_unique_per_report_and_skill(self):
         now = timezone.now()
@@ -92,31 +153,15 @@ class LessonConstraintTests(TestCase):
             start=now,
             end=now + timedelta(minutes=45),
         )
-        report = LessonReport.objects.create(
-            lesson=lesson,
-            written_by=self.instructor,
-        )
-        SkillRating.objects.create(
-            report=report,
-            skill=SkillRating.Skill.BRAKING,
-            score=4,
-        )
+        report = LessonReport.objects.create(lesson=lesson, written_by=self.instructor)
+        SkillRating.objects.create(report=report, skill=SkillRating.Skill.BRAKING, score=4)
         with self.assertRaises(IntegrityError):
             with transaction.atomic():
-                SkillRating.objects.create(
-                    report=report,
-                    skill=SkillRating.Skill.BRAKING,
-                    score=5,
-                )
+                SkillRating.objects.create(report=report, skill=SkillRating.Skill.BRAKING, score=5)
 
     def test_lesson_needs_learner_or_enquiry(self):
         now = timezone.now()
-        enquiry, _ = intake(
-            phone="9876500999",
-            name="Trial Person",
-            source=Enquiry.Source.CALL,
-        )
-        # Neither -> rejected
+        enquiry, _ = intake(phone="9876500999", name="Trial Person", source=Enquiry.Source.CALL)
         with self.assertRaises(IntegrityError):
             with transaction.atomic():
                 Lesson.objects.create(
@@ -126,7 +171,6 @@ class LessonConstraintTests(TestCase):
                     end=now + timedelta(minutes=45),
                     kind=Lesson.Kind.TRIAL,
                 )
-        # Both -> rejected
         with self.assertRaises(IntegrityError):
             with transaction.atomic():
                 Lesson.objects.create(
@@ -138,7 +182,6 @@ class LessonConstraintTests(TestCase):
                     end=now + timedelta(minutes=45),
                     kind=Lesson.Kind.TRIAL,
                 )
-        # Enquiry only -> saves
         trial = Lesson.objects.create(
             enquiry=enquiry,
             instructor=self.instructor,
@@ -149,3 +192,127 @@ class LessonConstraintTests(TestCase):
         )
         self.assertEqual(trial.enquiry_id, enquiry.id)
         self.assertIsNone(trial.learner_id)
+
+    def test_overlap_constraints_and_back_to_back_allowed(self):
+        base = timezone.now() + timedelta(days=1)
+        first = Lesson.objects.create(
+            learner=self.learner,
+            instructor=self.instructor,
+            vehicle=self.vehicle,
+            start=base,
+            end=base + timedelta(minutes=45),
+            status=Lesson.Status.SCHEDULED,
+        )
+        # Overlapping instructor -> IntegrityError
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Lesson.objects.create(
+                    learner=self.learner,
+                    instructor=self.instructor,
+                    vehicle=self.vehicle2,
+                    start=base + timedelta(minutes=15),
+                    end=base + timedelta(minutes=60),
+                    status=Lesson.Status.SCHEDULED,
+                )
+        # Overlapping vehicle -> IntegrityError
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Lesson.objects.create(
+                    learner=self.learner,
+                    instructor=self.other_instructor,
+                    vehicle=self.vehicle,
+                    start=base + timedelta(minutes=15),
+                    end=base + timedelta(minutes=60),
+                    status=Lesson.Status.SCHEDULED,
+                )
+        # Back-to-back allowed
+        Lesson.objects.create(
+            learner=self.learner,
+            instructor=self.instructor,
+            vehicle=self.vehicle,
+            start=base + timedelta(minutes=45),
+            end=base + timedelta(minutes=90),
+            status=Lesson.Status.SCHEDULED,
+        )
+        # Cancelled lesson does not block
+        first.status = Lesson.Status.CANCELLED
+        first.save(update_fields=["status"])
+        Lesson.objects.create(
+            learner=self.learner,
+            instructor=self.instructor,
+            vehicle=self.vehicle,
+            start=base,
+            end=base + timedelta(minutes=45),
+            status=Lesson.Status.SCHEDULED,
+        )
+
+    def test_late_cancel_counts_and_extra_requires_fee(self):
+        soon = timezone.now() + timedelta(hours=1)
+        lesson = book_lesson(
+            self.learner,
+            soon,
+            Vehicle.VehicleType.CAR,
+            instructor=self.instructor,
+            vehicle=self.vehicle,
+            enrollment=self.enrollment,
+        )
+        cancel_lesson(lesson)
+        lesson.refresh_from_db()
+        self.assertEqual(lesson.status, Lesson.Status.LATE_CANCELLED)
+        self.enrollment.refresh_from_db()
+        self.assertEqual(self.enrollment.lessons_used, 1)
+
+        later = timezone.now() + timedelta(days=2)
+        with self.assertRaises(BookingError):
+            book_lesson(
+                self.learner,
+                later,
+                Vehicle.VehicleType.CAR,
+                instructor=self.instructor,
+                vehicle=self.vehicle,
+                kind=Lesson.Kind.REGULAR,
+                enrollment=self.enrollment,
+            )
+        extra = book_lesson(
+            self.learner,
+            later,
+            Vehicle.VehicleType.CAR,
+            instructor=self.instructor,
+            vehicle=self.vehicle,
+            kind=Lesson.Kind.EXTRA,
+            enrollment=self.enrollment,
+        )
+        self.assertEqual(extra.extra_fee_paise, EXTRA_LESSON_FEE_PAISE)
+
+    def test_double_booking_raises_slot_taken_and_permissions(self):
+        when = timezone.now() + timedelta(days=1)
+        lesson = book_lesson(
+            self.learner,
+            when,
+            Vehicle.VehicleType.CAR,
+            instructor=self.instructor,
+            vehicle=self.vehicle,
+            kind=Lesson.Kind.EXTRA,
+            enrollment=self.enrollment,
+        )
+        with self.assertRaises(SlotTaken):
+            book_lesson(
+                self.learner,
+                when,
+                Vehicle.VehicleType.CAR,
+                instructor=self.instructor,
+                vehicle=self.vehicle2,
+                kind=Lesson.Kind.EXTRA,
+                enrollment=self.enrollment,
+            )
+
+        self.client.force_authenticate(user=self.other_instructor)
+        self.assertEqual(
+            self.client.post(f"/api/lessons/{lesson.id}/report", {"notes": "x"}, format="json").status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.client.force_authenticate(user=self.parent_other)
+        self.assertEqual(
+            self.client.get(f"/api/learners/{self.learner.id}/progress").status_code,
+            status.HTTP_403_FORBIDDEN,
+        )

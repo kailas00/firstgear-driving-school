@@ -1,0 +1,150 @@
+from datetime import date, datetime, time, timedelta
+
+from django.utils import timezone
+
+from apps.accounts.models import InstructorProfile, User
+from apps.fleet.models import Breakdown, Vehicle
+
+from .models import Lesson
+
+DAY_START = time(6, 0)
+DAY_END = time(20, 0)
+MIDDAY = time(13, 0)
+GRID_MINUTES = 15
+
+DURATION_MINUTES = {
+    Vehicle.VehicleType.CAR: 45,
+    Vehicle.VehicleType.SCOOTER: 30,
+}
+
+
+def lesson_duration_minutes(vehicle_type: str) -> int:
+    return DURATION_MINUTES.get(vehicle_type, 45)
+
+
+def _shift_bounds(shift: str, on_date: date, tz):
+    if shift == InstructorProfile.Shift.MORNING:
+        return (
+            timezone.make_aware(datetime.combine(on_date, DAY_START), tz),
+            timezone.make_aware(datetime.combine(on_date, MIDDAY), tz),
+        )
+    if shift == InstructorProfile.Shift.EVENING:
+        return (
+            timezone.make_aware(datetime.combine(on_date, MIDDAY), tz),
+            timezone.make_aware(datetime.combine(on_date, DAY_END), tz),
+        )
+    return (
+        timezone.make_aware(datetime.combine(on_date, DAY_START), tz),
+        timezone.make_aware(datetime.combine(on_date, DAY_END), tz),
+    )
+
+
+def _overlaps(start_a, end_a, start_b, end_b) -> bool:
+    return start_a < end_b and end_a > start_b
+
+
+def eligible_instructors(vehicle_type: str, learner=None):
+    qs = InstructorProfile.objects.select_related("user").filter(
+        is_active=True,
+        user__is_active=True,
+    )
+    if vehicle_type == Vehicle.VehicleType.CAR:
+        qs = qs.filter(teaches_car=True)
+    elif vehicle_type == Vehicle.VehicleType.SCOOTER:
+        qs = qs.filter(teaches_scooter=True)
+    if learner is not None and learner.prefers_female_instructor:
+        qs = qs.filter(user__gender=User.Gender.FEMALE)
+    return list(qs.order_by("user__username"))
+
+
+def available_vehicles(vehicle_type: str):
+    broken_vehicle_ids = set(
+        Breakdown.objects.filter(
+            status__in=[Breakdown.Status.OPEN, Breakdown.Status.IN_PROGRESS]
+        ).values_list("vehicle_id", flat=True)
+    )
+    return list(
+        Vehicle.objects.filter(
+            vehicle_type=vehicle_type,
+            status=Vehicle.Status.AVAILABLE,
+        )
+        .exclude(id__in=broken_vehicle_ids)
+        .order_by("name")
+    )
+
+
+def find_slots(
+    on_date: date,
+    vehicle_type: str,
+    learner=None,
+    *,
+    now=None,
+) -> list[dict]:
+    if now is None:
+        now = timezone.now()
+    tz = timezone.get_current_timezone()
+    duration = timedelta(minutes=lesson_duration_minutes(vehicle_type))
+
+    instructors = eligible_instructors(vehicle_type, learner=learner)
+    vehicles = available_vehicles(vehicle_type)
+    if not instructors or not vehicles:
+        return []
+
+    day_start = timezone.make_aware(datetime.combine(on_date, DAY_START), tz)
+    day_end = timezone.make_aware(datetime.combine(on_date, DAY_END), tz)
+
+    scheduled = list(
+        Lesson.objects.filter(
+            status=Lesson.Status.SCHEDULED,
+            start__lt=day_end,
+            end__gt=day_start,
+        ).values("instructor_id", "vehicle_id", "start", "end")
+    )
+
+    inst_busy: dict = {}
+    veh_busy: dict = {}
+    for row in scheduled:
+        inst_busy.setdefault(row["instructor_id"], []).append((row["start"], row["end"]))
+        veh_busy.setdefault(row["vehicle_id"], []).append((row["start"], row["end"]))
+
+    inst_shifts = {
+        p.user_id: _shift_bounds(p.shift, on_date, tz)
+        for p in instructors
+    }
+
+    slots: list[dict] = []
+    cursor = day_start
+    step = timedelta(minutes=GRID_MINUTES)
+    while cursor + duration <= day_end:
+        slot_end = cursor + duration
+        if cursor > now:
+            chosen_inst = None
+            for prof in instructors:
+                s_start, s_end = inst_shifts[prof.user_id]
+                if cursor < s_start or slot_end > s_end:
+                    continue
+                if any(_overlaps(cursor, slot_end, b0, b1) for b0, b1 in inst_busy.get(prof.user_id, ())):
+                    continue
+                chosen_inst = prof.user_id
+                break
+
+            chosen_veh = None
+            if chosen_inst is not None:
+                for veh in vehicles:
+                    if any(_overlaps(cursor, slot_end, b0, b1) for b0, b1 in veh_busy.get(veh.id, ())):
+                        continue
+                    chosen_veh = veh.id
+                    break
+
+            if chosen_inst is not None and chosen_veh is not None:
+                slots.append(
+                    {
+                        "start": cursor.isoformat(),
+                        "end": slot_end.isoformat(),
+                        "instructor_id": str(chosen_inst),
+                        "vehicle_id": str(chosen_veh),
+                    }
+                )
+        cursor += step
+
+    return slots

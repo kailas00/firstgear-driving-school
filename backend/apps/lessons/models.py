@@ -1,13 +1,14 @@
 from django.conf import settings
+from django.contrib.postgres.constraints import ExclusionConstraint
+from django.contrib.postgres.fields import RangeOperators
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
-from django.db.models import F, Q
+from django.db.models import F, Func, Q, Value
 
 from apps.core.models import BaseModel
 
 
 class Lesson(BaseModel):
-    # TODO(core): PostgreSQL exclusion constraints for instructor and vehicle overlap
     class Kind(models.TextChoices):
         TRIAL = "TRIAL", "Trial"
         REGULAR = "REGULAR", "Regular"
@@ -66,6 +67,8 @@ class Lesson(BaseModel):
         choices=Status.choices,
         default=Status.SCHEDULED,
     )
+    extra_fee_paise = models.PositiveIntegerField(default=0)
+    started_at = models.DateTimeField(null=True, blank=True)
     pickup_required = models.BooleanField(default=False)
     pickup_address = models.TextField(blank=True)
 
@@ -82,6 +85,28 @@ class Lesson(BaseModel):
                     | (Q(learner__isnull=True) & Q(enquiry__isnull=False))
                 ),
                 name="lesson_learner_xor_enquiry",
+            ),
+            ExclusionConstraint(
+                name="exclude_overlapping_instructor_lessons",
+                expressions=[
+                    ("instructor", RangeOperators.EQUAL),
+                    (
+                        Func(F("start"), F("end"), Value("[)"), function="tstzrange"),
+                        RangeOperators.OVERLAPS,
+                    ),
+                ],
+                condition=Q(status="SCHEDULED"),
+            ),
+            ExclusionConstraint(
+                name="exclude_overlapping_vehicle_lessons",
+                expressions=[
+                    ("vehicle", RangeOperators.EQUAL),
+                    (
+                        Func(F("start"), F("end"), Value("[)"), function="tstzrange"),
+                        RangeOperators.OVERLAPS,
+                    ),
+                ],
+                condition=Q(status="SCHEDULED"),
             ),
         ]
 

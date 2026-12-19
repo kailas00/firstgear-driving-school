@@ -1,0 +1,225 @@
+from datetime import timedelta
+
+from django.db import IntegrityError, transaction
+from django.db.models import Avg
+from django.utils import timezone
+
+from apps.accounts.models import User
+from apps.fleet.models import Breakdown, Vehicle
+from apps.learners.models import Enrollment
+
+from .models import Lesson, LessonReport, SkillRating
+from .slots import available_vehicles, eligible_instructors, lesson_duration_minutes
+
+EXTRA_LESSON_FEE_PAISE = 45000  # Rs. 450
+LATE_CANCEL_WINDOW = timedelta(hours=3)
+COUNTED_STATUSES = (
+    Lesson.Status.COMPLETED,
+    Lesson.Status.NO_SHOW,
+    Lesson.Status.LATE_CANCELLED,
+)
+
+
+class SlotTaken(ValueError):
+    """Raised when the database rejects a lesson due to instructor or vehicle overlap."""
+
+
+class BookingError(ValueError):
+    """Raised when booking, cancellation, or reporting violates domain rules."""
+
+
+def sync_enrollment_used(enrollment: Enrollment) -> int:
+    used = Lesson.objects.filter(
+        enrollment=enrollment,
+        status__in=COUNTED_STATUSES,
+    ).count()
+    if enrollment.lessons_used != used:
+        enrollment.lessons_used = used
+        enrollment.save(update_fields=["lessons_used", "updated_at"])
+    return used
+
+
+def _resolve_enrollment(learner, kind: str, explicit_enrollment=None) -> tuple[Enrollment | None, int]:
+    enrollment = explicit_enrollment or (
+        Enrollment.objects.filter(learner=learner, status=Enrollment.Status.ACTIVE)
+        .order_by("-start_date")
+        .first()
+    )
+    if kind == Lesson.Kind.REGULAR:
+        if enrollment is None:
+            raise BookingError("No active enrollment found for this learner.")
+        used = sync_enrollment_used(enrollment)
+        if used >= enrollment.lessons_total:
+            raise BookingError(
+                "All regular lessons are used up. Book an EXTRA lesson (Rs. 450)."
+            )
+        return enrollment, 0
+    if kind == Lesson.Kind.EXTRA:
+        return enrollment, EXTRA_LESSON_FEE_PAISE
+    return enrollment, 0
+
+
+def book_lesson(
+    learner,
+    start,
+    vehicle_type: str,
+    *,
+    actor=None,
+    instructor=None,
+    vehicle=None,
+    kind: str = Lesson.Kind.REGULAR,
+    enrollment=None,
+    pickup_required: bool = False,
+    pickup_address: str = "",
+    now=None,
+) -> Lesson:
+    if now is None:
+        now = timezone.now()
+    if start <= now:
+        raise BookingError("Cannot book a lesson in the past.")
+
+    end = start + timedelta(minutes=lesson_duration_minutes(vehicle_type))
+    resolved_enrollment, extra_fee = _resolve_enrollment(learner, kind, enrollment)
+
+    if instructor is None:
+        candidates = eligible_instructors(vehicle_type, learner=learner)
+        for prof in candidates:
+            busy = Lesson.objects.filter(
+                instructor=prof.user,
+                status=Lesson.Status.SCHEDULED,
+                start__lt=end,
+                end__gt=start,
+            ).exists()
+            if not busy:
+                instructor = prof.user
+                break
+        if instructor is None:
+            raise SlotTaken("No free instructor available for that slot.")
+    elif learner.prefers_female_instructor and instructor.gender != User.Gender.FEMALE:
+        raise BookingError("This learner prefers a female instructor.")
+
+    if vehicle is None:
+        veh_candidates = available_vehicles(vehicle_type)
+        for veh in veh_candidates:
+            busy = Lesson.objects.filter(
+                vehicle=veh,
+                status=Lesson.Status.SCHEDULED,
+                start__lt=end,
+                end__gt=start,
+            ).exists()
+            if not busy:
+                vehicle = veh
+                break
+        if vehicle is None:
+            raise SlotTaken("No available vehicle for that slot.")
+    else:
+        if vehicle.status != Vehicle.Status.AVAILABLE or Breakdown.objects.filter(
+            vehicle=vehicle,
+            status__in=[Breakdown.Status.OPEN, Breakdown.Status.IN_PROGRESS],
+        ).exists():
+            raise BookingError("Selected vehicle is not available.")
+
+    try:
+        with transaction.atomic():
+            return Lesson.objects.create(
+                learner=learner,
+                enrollment=resolved_enrollment,
+                instructor=instructor,
+                vehicle=vehicle,
+                start=start,
+                end=end,
+                kind=kind,
+                status=Lesson.Status.SCHEDULED,
+                extra_fee_paise=extra_fee,
+                pickup_required=pickup_required,
+                pickup_address=pickup_address or learner.pickup_address,
+            )
+    except IntegrityError as exc:
+        raise SlotTaken("That slot is already taken.") from exc
+
+
+def cancel_lesson(lesson: Lesson, *, actor=None, now=None) -> Lesson:
+    if now is None:
+        now = timezone.now()
+    if lesson.status != Lesson.Status.SCHEDULED:
+        raise BookingError("Only scheduled lessons can be cancelled.")
+
+    is_late = (lesson.start - now) < LATE_CANCEL_WINDOW
+    lesson.status = Lesson.Status.LATE_CANCELLED if is_late else Lesson.Status.CANCELLED
+    lesson.save(update_fields=["status", "updated_at"])
+    if lesson.enrollment is not None:
+        sync_enrollment_used(lesson.enrollment)
+    return lesson
+
+
+def start_lesson(lesson: Lesson, *, actor, now=None) -> Lesson:
+    if now is None:
+        now = timezone.now()
+    if lesson.instructor_id != actor.id:
+        raise PermissionError("Only the assigned instructor can start this lesson.")
+    if lesson.status != Lesson.Status.SCHEDULED:
+        raise BookingError("Only scheduled lessons can be started.")
+    lesson.started_at = now
+    lesson.save(update_fields=["started_at", "updated_at"])
+    return lesson
+
+
+def submit_report(
+    lesson: Lesson,
+    *,
+    written_by,
+    notes: str = "",
+    ratings: list[dict] | None = None,
+    today=None,
+) -> LessonReport:
+    if today is None:
+        today = timezone.localdate()
+    if lesson.instructor_id != written_by.id:
+        raise PermissionError("Only the assigned instructor can report this lesson.")
+    if timezone.localtime(lesson.start).date() > today:
+        raise BookingError("Cannot submit a report for a future lesson.")
+    if LessonReport.objects.filter(lesson=lesson).exists():
+        raise BookingError("A report has already been submitted for this lesson.")
+
+    with transaction.atomic():
+        report = LessonReport.objects.create(
+            lesson=lesson,
+            notes=notes,
+            written_by=written_by,
+        )
+        for item in ratings or []:
+            skill = item["skill"]
+            score = int(item["score"])
+            if score < 1 or score > 5:
+                raise BookingError("Skill rating score must be between 1 and 5.")
+            SkillRating.objects.create(report=report, skill=skill, score=score)
+        lesson.status = Lesson.Status.COMPLETED
+        lesson.save(update_fields=["status", "updated_at"])
+        if lesson.enrollment is not None:
+            sync_enrollment_used(lesson.enrollment)
+        return report
+
+
+def learner_progress(learner) -> dict:
+    averages = list(
+        SkillRating.objects.filter(report__lesson__learner=learner)
+        .values("skill")
+        .annotate(avg_score=Avg("score"))
+        .order_by("skill")
+    )
+    enrollment = (
+        Enrollment.objects.filter(learner=learner, status=Enrollment.Status.ACTIVE)
+        .order_by("-start_date")
+        .first()
+    )
+    lessons_used = sync_enrollment_used(enrollment) if enrollment is not None else 0
+    lessons_total = enrollment.lessons_total if enrollment is not None else 0
+    return {
+        "learner_id": str(learner.id),
+        "lessons_used": lessons_used,
+        "lessons_total": lessons_total,
+        "skills": [
+            {"skill": row["skill"], "avg_score": round(float(row["avg_score"]), 2)}
+            for row in averages
+        ],
+    }
