@@ -1,0 +1,182 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  BookOpen,
+  Car,
+  CarFront,
+  ClipboardList,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  UserCheck,
+  Users,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
+import { getNavForRole, type NavIconKey } from "@/config/nav";
+import { apiFetch } from "@/lib/api";
+import { useMe } from "@/lib/auth";
+import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+
+const ICON_MAP: Record<NavIconKey, React.ComponentType<{ className?: string }>> =
+  {
+    dashboard: LayoutDashboard,
+    enquiries: ClipboardList,
+    learners: Users,
+    courses: BookOpen,
+    vehicles: Car,
+    instructors: UserCheck,
+  };
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const { data: me } = useMe();
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const navItems = me ? getNavForRole(me.role) : [];
+  const fullName = me
+    ? `${me.first_name} ${me.last_name}`.trim() || me.username
+    : "";
+
+  async function handleLogout() {
+    setLoggingOut(true);
+    try {
+      await apiFetch("/api/auth/logout", { method: "POST" });
+    } catch {
+      toast.error("Logout request failed; clearing local session.");
+    } finally {
+      queryClient.clear();
+      setLoggingOut(false);
+      router.replace("/login");
+    }
+  }
+
+  const sidebarContent = (
+    <div className="flex h-full flex-col">
+      <div className="flex h-14 items-center justify-between px-4">
+        <Link
+          href="/dashboard"
+          className="flex items-center gap-2 font-semibold tracking-tight"
+          onClick={() => setMobileOpen(false)}
+        >
+          <CarFront className="size-5 text-primary" />
+          <span>FirstGear</span>
+        </Link>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="md:hidden"
+          onClick={() => setMobileOpen(false)}
+          aria-label="Close navigation menu"
+        >
+          <X className="size-4" />
+        </Button>
+      </div>
+
+      <Separator />
+
+      <nav className="flex-1 space-y-1 p-3" aria-label="Main navigation">
+        {navItems.map((item) => {
+          const Icon = ICON_MAP[item.icon];
+          const isActive =
+            pathname === item.href ||
+            (item.href !== "/dashboard" && pathname.startsWith(`${item.href}/`));
+
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={() => setMobileOpen(false)}
+              className={cn(
+                "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                isActive
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              )}
+            >
+              <Icon className="size-4 shrink-0" />
+              <span>{item.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+
+      <Separator />
+
+      <div className="space-y-3 p-4">
+        {me && (
+          <div className="space-y-1">
+            <p className="truncate text-sm font-medium">{fullName}</p>
+            <Badge variant="secondary">{me.role}</Badge>
+          </div>
+        )}
+        <Button
+          variant="outline"
+          size="sm"
+          className="w-full justify-start gap-2"
+          onClick={handleLogout}
+          disabled={loggingOut}
+        >
+          <LogOut className="size-4" />
+          <span>{loggingOut ? "Logging out..." : "Logout"}</span>
+        </Button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex min-h-screen bg-background">
+      {/* Desktop sidebar */}
+      <aside className="hidden w-64 shrink-0 border-r bg-card md:block">
+        <div className="sticky top-0 h-screen">{sidebarContent}</div>
+      </aside>
+
+      {/* Mobile overlay drawer */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 flex md:hidden">
+          <div
+            className="fixed inset-0 bg-black/40"
+            onClick={() => setMobileOpen(false)}
+            aria-hidden="true"
+          />
+          <aside className="relative z-10 w-64 max-w-[80vw] border-r bg-card shadow-lg">
+            {sidebarContent}
+          </aside>
+        </div>
+      )}
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Mobile header */}
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-card px-4 md:hidden">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => setMobileOpen(true)}
+            aria-label="Open navigation menu"
+          >
+            <Menu className="size-5" />
+          </Button>
+          <Link
+            href="/dashboard"
+            className="flex items-center gap-2 font-semibold tracking-tight"
+          >
+            <CarFront className="size-5 text-primary" />
+            <span>FirstGear</span>
+          </Link>
+        </header>
+
+        <main className="flex-1 p-4 md:p-6 lg:p-8">{children}</main>
+      </div>
+    </div>
+  );
+}
