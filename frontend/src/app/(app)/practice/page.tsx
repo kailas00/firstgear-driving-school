@@ -55,7 +55,7 @@ function PracticeContent() {
   const qc = useQueryClient();
   const isLearner = me?.role === "LEARNER";
 
-  const [tab, setTab] = useState<"mock" | "driveiq">("mock");
+  const [tab, setTab] = useState<"driveiq" | "mock">("driveiq");
   const [session, setSession] = useState<SessionStart | null>(null);
   const [idx, setIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<string, number>>({});
@@ -112,35 +112,87 @@ function PracticeContent() {
 
   return (
     <div className={tab === "driveiq" ? "mx-auto max-w-5xl space-y-6" : "mx-auto max-w-2xl space-y-6"}>
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="space-y-4">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight">Practice</h1>
           <p className="text-sm text-muted-foreground">
-            Take a timed RTO mock test or practice with interactive Indian road scenarios.
+            Start with the interactive road-scenario quiz, or switch to the timed RTO mock test.
           </p>
         </div>
-        <div className="inline-flex rounded-full border bg-muted p-1">
-          <button
-            type="button"
-            onClick={() => setTab("mock")}
-            className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
-              tab === "mock"
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            RTO Mock Test
-          </button>
+
+        <div className="grid gap-3 sm:grid-cols-2">
           <button
             type="button"
             onClick={() => setTab("driveiq")}
-            className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
+            className={`group flex items-center gap-4 rounded-3xl border p-4 text-left transition-all ${
               tab === "driveiq"
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:text-foreground"
+                ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                : "border-border bg-card hover:border-foreground/30"
             }`}
           >
-            Interactive Road Quiz
+            <div className="relative h-16 w-24 shrink-0 overflow-hidden rounded-2xl border bg-[#dff5ff]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/driveiq/street.svg"
+                alt=""
+                className="h-full w-full object-cover"
+              />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/driveiq/car.svg"
+                alt=""
+                className="absolute bottom-1 left-4 h-7 w-auto"
+              />
+            </div>
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex items-center gap-2">
+                <span className="font-semibold tracking-tight">Interactive Road Quiz</span>
+                <span className="rounded-full bg-accent px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent-foreground">
+                  Featured
+                </span>
+              </div>
+              <p
+                className={`text-xs ${
+                  tab === "driveiq" ? "text-primary-foreground/80" : "text-muted-foreground"
+                }`}
+              >
+                Animated Indian road scenarios &amp; decision cues
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTab("mock")}
+            className={`group flex items-center gap-4 rounded-3xl border p-4 text-left transition-all ${
+              tab === "mock"
+                ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                : "border-border bg-card hover:border-foreground/30"
+            }`}
+          >
+            <div className="flex h-16 w-24 shrink-0 items-center justify-center rounded-2xl border bg-accent/50 text-foreground">
+              <svg viewBox="0 0 64 48" className="h-12 w-16" aria-hidden="true">
+                <polygon
+                  points="32,4 56,42 8,42"
+                  fill="#ffffff"
+                  stroke="#dc2626"
+                  strokeWidth="4"
+                  strokeLinejoin="round"
+                />
+                <rect x="30" y="18" width="4" height="12" rx="2" fill="#111827" />
+                <circle cx="32" cy="35" r="2.2" fill="#111827" />
+              </svg>
+            </div>
+            <div className="min-w-0 flex-1 space-y-1">
+              <span className="block font-semibold tracking-tight">RTO Mock Test</span>
+              <p
+                className={`text-xs ${
+                  tab === "mock" ? "text-primary-foreground/80" : "text-muted-foreground"
+                }`}
+              >
+                Timed 20-question licence &amp; traffic rules test
+              </p>
+            </div>
           </button>
         </div>
       </div>
