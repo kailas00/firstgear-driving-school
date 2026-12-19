@@ -1,12 +1,20 @@
 import { useState } from "react";
-import { scenarios } from "@/driveiq/data/scenarios";
-import { disclaimer, maximum, performanceMessage, type Result } from "./quiz";
+import type { Scenario } from "@/driveiq/data/scenarios";
+import { disclaimer, performanceMessage, type Result } from "./quiz";
 
-type Props = { answers: number[]; result: Result; onReset: () => void };
+type Props = {
+  batch: Scenario[];
+  answers: number[];
+  result: Result;
+  onReset: () => void;
+};
 
-export default function ResultsScreen({ answers, result, onReset }: Props) {
+export default function ResultsScreen({ batch, answers, result, onReset }: Props) {
   const [open, setOpen] = useState(false);
-  const missed = scenarios.filter((scenario, i) => answers[i] !== scenario.correctIndex);
+  const maximum = batch.length * 100;
+  const missed = batch
+    .map((scenario, index) => ({ scenario, index }))
+    .filter(({ scenario, index }) => answers[index] !== scenario.correctIndex);
 
   return (
     <section className="results">
@@ -30,10 +38,10 @@ export default function ResultsScreen({ answers, result, onReset }: Props) {
         </div>
         <div id="review" hidden={!open}>
           {!missed.length && <p>You got every question right!</p>}
-          {missed.map(scenario => (
+          {missed.map(({ scenario, index }) => (
             <article key={scenario.id}>
-              <h2>{scenario.id}. {scenario.question}</h2>
-              <p><b>Your answer</b> {scenario.options[answers[scenario.id - 1]]}</p>
+              <h2>{index + 1}. {scenario.question}</h2>
+              <p><b>Your answer</b> {scenario.options[answers[index]]}</p>
               <p><b>Correct answer</b> {scenario.options[scenario.correctIndex]}</p>
               <p>{scenario.explanation}</p>
               <small>{scenario.ruleReference}</small>
