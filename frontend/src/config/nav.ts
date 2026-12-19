@@ -6,6 +6,11 @@ export type NavIconKey =
   | "report"
   | "trialWindows"
   | "myTrials"
+  | "today"
+  | "schedule"
+  | "billing"
+  | "licences"
+  | "documents"
   | "learners"
   | "courses"
   | "vehicles"
@@ -53,6 +58,41 @@ const MY_TRIALS: NavItem = {
   icon: "myTrials",
 };
 
+const TODAY: NavItem = {
+  label: "Today",
+  href: "/today",
+  description: "Today's lessons and skill reports.",
+  icon: "today",
+};
+
+const SCHEDULE: NavItem = {
+  label: "Schedule",
+  href: "/schedule",
+  description: "Book and manage conflict-free driving lessons.",
+  icon: "schedule",
+};
+
+const BILLING: NavItem = {
+  label: "Billing",
+  href: "/billing",
+  description: "GST invoices, instalments, UPI links and receipts.",
+  icon: "billing",
+};
+
+const LICENCES: NavItem = {
+  label: "Licences",
+  href: "/licences",
+  description: "30-day wait and 6-month LL expiry board.",
+  icon: "licences",
+};
+
+const DOCUMENTS: NavItem = {
+  label: "Documents",
+  href: "/documents",
+  description: "Post-quantum encrypted document vault.",
+  icon: "documents",
+};
+
 const LEARNERS: NavItem = {
   label: "Learners",
   href: "/learners",
@@ -87,16 +127,31 @@ export const NAV_BY_ROLE: Record<Role, readonly NavItem[]> = {
     INBOX,
     CRM_REPORT,
     TRIAL_WINDOWS,
+    SCHEDULE,
     LEARNERS,
     COURSES,
     VEHICLES,
+    LICENCES,
+    BILLING,
+    DOCUMENTS,
     INSTRUCTORS,
   ],
-  STAFF: [DASHBOARD, INBOX, LEARNERS, COURSES, VEHICLES, INSTRUCTORS],
-  INSTRUCTOR: [DASHBOARD, MY_TRIALS, VEHICLES],
+  STAFF: [
+    DASHBOARD,
+    INBOX,
+    SCHEDULE,
+    LEARNERS,
+    COURSES,
+    VEHICLES,
+    LICENCES,
+    BILLING,
+    DOCUMENTS,
+    INSTRUCTORS,
+  ],
+  INSTRUCTOR: [DASHBOARD, TODAY, MY_TRIALS, VEHICLES],
   MECHANIC: [DASHBOARD, VEHICLES],
-  LEARNER: [DASHBOARD],
-  PARENT: [DASHBOARD],
+  LEARNER: [DASHBOARD, SCHEDULE, BILLING, LICENCES, DOCUMENTS],
+  PARENT: [DASHBOARD, SCHEDULE, BILLING, LICENCES, DOCUMENTS],
 };
 
 export function getNavForRole(role: Role): readonly NavItem[] {
