@@ -8,23 +8,23 @@ import { PUBLIC_STEPS } from "@/components/tutorial/guide-steps";
 const COURSES = [
   {
     name: "Two-Wheeler",
-    detail: "10 rides, 30 min each",
+    detail: "10 hours of riding, book 1 to 3 hours at a time",
     price: "₹3,500",
   },
   {
     name: "Car Learner",
-    detail: "20 lessons, 45 min, home pickup, 4 simulator runs",
+    detail: "20 hours of driving, home pickup, 4 simulator runs",
     price: "₹7,500",
   },
   {
     name: "Car + Licence",
-    detail: "Car Learner, plus help with licence office paperwork",
+    detail: "Car Learner (20 hours), plus help with licence office paperwork",
     price: "₹10,500",
   },
   {
     name: "Refresher",
-    detail: "1-hour traffic and parking lessons",
-    price: "₹700 / lesson",
+    detail: "Traffic and parking practice, by the hour",
+    price: "₹700 / hour",
   },
 ];
 

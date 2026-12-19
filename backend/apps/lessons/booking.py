@@ -9,9 +9,9 @@ from apps.fleet.models import Breakdown, Vehicle
 from apps.learners.models import Enrollment
 
 from .models import Lesson, LessonReport, SkillRating
-from .slots import available_vehicles, eligible_instructors, lesson_duration_minutes
+from .slots import MAX_HOURS, MIN_HOURS, available_vehicles, eligible_instructors, lesson_hours
 
-EXTRA_LESSON_FEE_PAISE = 45000  # Rs. 450
+EXTRA_LESSON_FEE_PAISE = 45000  # Rs. 450 per extra hour
 LATE_CANCEL_WINDOW = timedelta(hours=3)
 COUNTED_STATUSES = (
     Lesson.Status.COMPLETED,
@@ -28,18 +28,27 @@ class BookingError(ValueError):
     """Raised when booking, cancellation, or reporting violates domain rules."""
 
 
+def hours_used(enrollment: Enrollment, statuses=COUNTED_STATUSES) -> int:
+    return sum(
+        lesson_hours(start, end)
+        for start, end in Lesson.objects.filter(enrollment=enrollment, status__in=statuses)
+        .exclude(kind=Lesson.Kind.EXTRA)
+        .values_list("start", "end")
+    )
+
+
 def sync_enrollment_used(enrollment: Enrollment) -> int:
-    used = Lesson.objects.filter(
-        enrollment=enrollment,
-        status__in=COUNTED_STATUSES,
-    ).count()
+    """Course hours used up (done, missed or cancelled late). Stored in lessons_used."""
+    used = hours_used(enrollment)
     if enrollment.lessons_used != used:
         enrollment.lessons_used = used
         enrollment.save(update_fields=["lessons_used", "updated_at"])
     return used
 
 
-def _resolve_enrollment(learner, kind: str, explicit_enrollment=None) -> tuple[Enrollment | None, int]:
+def _resolve_enrollment(
+    learner, kind: str, explicit_enrollment=None, hours: int = MIN_HOURS
+) -> tuple[Enrollment | None, int]:
     enrollment = explicit_enrollment or (
         Enrollment.objects.filter(learner=learner, status=Enrollment.Status.ACTIVE)
         .order_by("-start_date")
@@ -48,14 +57,16 @@ def _resolve_enrollment(learner, kind: str, explicit_enrollment=None) -> tuple[E
     if kind == Lesson.Kind.REGULAR:
         if enrollment is None:
             raise BookingError("No active enrollment found for this learner.")
-        used = sync_enrollment_used(enrollment)
-        if used >= enrollment.lessons_total:
-            raise BookingError(
-                "All regular lessons are used up. Book an EXTRA lesson (Rs. 450)."
-            )
+        sync_enrollment_used(enrollment)
+        booked = hours_used(enrollment, statuses=COUNTED_STATUSES + (Lesson.Status.SCHEDULED,))
+        left = enrollment.lessons_total - booked
+        if left <= 0:
+            raise BookingError("All course hours are used up. Book extra hours (Rs. 450 an hour).")
+        if hours > left:
+            raise BookingError(f"Only {left} course hour{'s' if left != 1 else ''} left. Pick a shorter session.")
         return enrollment, 0
     if kind == Lesson.Kind.EXTRA:
-        return enrollment, EXTRA_LESSON_FEE_PAISE
+        return enrollment, EXTRA_LESSON_FEE_PAISE * hours
     return enrollment, 0
 
 
@@ -71,15 +82,18 @@ def book_lesson(
     enrollment=None,
     pickup_required: bool = False,
     pickup_address: str = "",
+    hours: int = MIN_HOURS,
     now=None,
 ) -> Lesson:
     if now is None:
         now = timezone.now()
     if start <= now:
         raise BookingError("Cannot book a lesson in the past.")
+    if not MIN_HOURS <= hours <= MAX_HOURS:
+        raise BookingError(f"A session can be {MIN_HOURS} to {MAX_HOURS} hours long.")
 
-    end = start + timedelta(minutes=lesson_duration_minutes(vehicle_type))
-    resolved_enrollment, extra_fee = _resolve_enrollment(learner, kind, enrollment)
+    end = start + timedelta(hours=hours)
+    resolved_enrollment, extra_fee = _resolve_enrollment(learner, kind, enrollment, hours)
 
     if instructor is None:
         candidates = eligible_instructors(vehicle_type, learner=learner)

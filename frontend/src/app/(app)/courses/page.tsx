@@ -83,8 +83,8 @@ function CoursesContent() {
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
                     {course.lesson_count !== null
-                      ? `${course.lesson_count} × ${course.lesson_minutes} min`
-                      : `${course.lesson_minutes} min`}
+                      ? `${course.lesson_count} hours`
+                      : "By the hour"}
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
                     {formatPaise(course.extra_lesson_price_paise)}

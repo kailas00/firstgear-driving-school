@@ -1,6 +1,12 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useSyncExternalStore } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useSyncExternalStore,
+} from "react";
 
 export type Lang = "en" | "hi" | "ml";
 
@@ -20,33 +26,40 @@ const DICT: Record<string, { hi: string; ml: string }> = {
     hi: "पुणे में बिना तनाव के गाड़ी चलाना सीखें।",
     ml: "പൂനെയിൽ ടെൻഷനില്ലാതെ ഡ്രൈവിംഗ് പഠിക്കൂ.",
   },
-  "Cars with a second brake for the instructor, scooters, checked instructors, and pickup from home.": {
-    hi: "इंस्ट्रक्टर के लिए दूसरे ब्रेक वाली कारें, स्कूटर, जाँचे हुए इंस्ट्रक्टर और घर से पिकअप।",
-    ml: "ഇൻസ്ട്രക്ടർക്ക് രണ്ടാം ബ്രേക്കുള്ള കാറുകൾ, സ്കൂട്ടറുകൾ, പരിശോധിച്ച ഇൻസ്ട്രക്ടർമാർ, വീട്ടിൽ നിന്ന് പിക്കപ്പ്.",
-  },
+  "Cars with a second brake for the instructor, scooters, checked instructors, and pickup from home.":
+    {
+      hi: "इंस्ट्रक्टर के लिए दूसरे ब्रेक वाली कारें, स्कूटर, जाँचे हुए इंस्ट्रक्टर और घर से पिकअप।",
+      ml: "ഇൻസ്ട്രക്ടർക്ക് രണ്ടാം ബ്രേക്കുള്ള കാറുകൾ, സ്കൂട്ടറുകൾ, പരിശോധിച്ച ഇൻസ്ട്രക്ടർമാർ, വീട്ടിൽ നിന്ന് പിക്കപ്പ്.",
+    },
   "Start with one free trial lesson, no payment required.": {
     hi: "एक मुफ़्त ट्रायल क्लास से शुरू करें, कोई पैसा नहीं।",
     ml: "ഒരു സൗജന്യ ട്രയൽ ക്ലാസിൽ തുടങ്ങൂ, പണം വേണ്ട.",
   },
   "Book a free trial": { hi: "मुफ़्त ट्रायल बुक करें", ml: "സൗജന്യ ട്രയൽ ബുക്ക് ചെയ്യൂ" },
-  "Already decided? Create account": { hi: "तय कर लिया? खाता बनाएँ", ml: "തീരുമാനിച്ചോ? അക്കൗണ്ട് ഉണ്ടാക്കൂ" },
+  "Already decided? Create account": {
+    hi: "तय कर लिया? खाता बनाएँ",
+    ml: "തീരുമാനിച്ചോ? അക്കൗണ്ട് ഉണ്ടാക്കൂ",
+  },
   Courses: { hi: "कोर्स", ml: "കോഴ്സുകൾ" },
   "Open daily, 6 AM to 8 PM. Women instructors available on request.": {
     hi: "रोज़ खुला, सुबह 6 से रात 8 बजे तक। माँगने पर महिला इंस्ट्रक्टर उपलब्ध।",
     ml: "എല്ലാ ദിവസവും രാവിലെ 6 മുതൽ രാത്രി 8 വരെ. ആവശ്യപ്പെട്ടാൽ വനിതാ ഇൻസ്ട്രക്ടർ ലഭ്യം.",
   },
-  "10 rides, 30 min each": { hi: "10 राइड, हर एक 30 मिनट", ml: "10 റൈഡ്, ഓരോന്നും 30 മിനിറ്റ്" },
-  "20 lessons, 45 min, home pickup, 4 simulator runs": {
-    hi: "20 क्लास, 45 मिनट, घर से पिकअप, 4 सिम्युलेटर अभ्यास",
-    ml: "20 ക്ലാസ്, 45 മിനിറ്റ്, വീട്ടിൽ നിന്ന് പിക്കപ്പ്, 4 സിമുലേറ്റർ പരിശീലനം",
+  "10 hours of riding, book 1 to 3 hours at a time": {
+    hi: "10 घंटे की राइडिंग, एक बार में 1 से 3 घंटे बुक करें",
+    ml: "10 മണിക്കൂർ റൈഡിംഗ്, ഒരു തവണ 1 മുതൽ 3 മണിക്കൂർ വരെ ബുക്ക് ചെയ്യാം",
   },
-  "Car Learner, plus help with licence office paperwork": {
-    hi: "कार लर्नर, साथ में लाइसेंस ऑफ़िस के कागज़ों में मदद",
-    ml: "കാർ ലേണർ, ഒപ്പം ലൈസൻസ് ഓഫീസ് പേപ്പർ ജോലികളിൽ സഹായം",
+  "20 hours of driving, home pickup, 4 simulator runs": {
+    hi: "20 घंटे की ड्राइविंग, घर से पिकअप, 4 सिम्युलेटर अभ्यास",
+    ml: "20 മണിക്കൂർ ഡ്രൈവിംഗ്, വീട്ടിൽ നിന്ന് പിക്കപ്പ്, 4 സിമുലേറ്റർ പരിശീലനം",
   },
-  "1-hour traffic and parking lessons": {
-    hi: "1 घंटे की ट्रैफ़िक और पार्किंग क्लास",
-    ml: "1 മണിക്കൂർ ട്രാഫിക്, പാർക്കിംഗ് ക്ലാസുകൾ",
+  "Car Learner (20 hours), plus help with licence office paperwork": {
+    hi: "कार लर्नर (20 घंटे), साथ में लाइसेंस ऑफ़िस के कागज़ों में मदद",
+    ml: "കാർ ലേണർ (20 മണിക്കൂർ), ഒപ്പം ലൈസൻസ് ഓഫീസ് പേപ്പർ ജോലികളിൽ സഹായം",
+  },
+  "Traffic and parking practice, by the hour": {
+    hi: "ट्रैफ़िक और पार्किंग अभ्यास, घंटे के हिसाब से",
+    ml: "ട്രാഫിക്, പാർക്കിംഗ് പരിശീലനം, മണിക്കൂർ അടിസ്ഥാനത്തിൽ",
   },
   "/ lesson": { hi: "/ क्लास", ml: "/ ക്ലാസ്" },
 
@@ -62,7 +75,10 @@ const DICT: Record<string, { hi: string; ml: string }> = {
   "Forgot password?": { hi: "पासवर्ड भूल गए?", ml: "പാസ്‌വേഡ് മറന്നോ?" },
   or: { hi: "या", ml: "അല്ലെങ്കിൽ" },
   "Continue with Google": { hi: "Google से जारी रखें", ml: "Google ഉപയോഗിച്ച് തുടരൂ" },
-  "Use WhatsApp code instead": { hi: "इसके बजाय WhatsApp कोड इस्तेमाल करें", ml: "പകരം WhatsApp കോഡ് ഉപയോഗിക്കൂ" },
+  "Use WhatsApp code instead": {
+    hi: "इसके बजाय WhatsApp कोड इस्तेमाल करें",
+    ml: "പകരം WhatsApp കോഡ് ഉപയോഗിക്കൂ",
+  },
   "Create account": { hi: "खाता बनाएँ", ml: "അക്കൗണ്ട് ഉണ്ടാക്കൂ" },
   "Try it as…": { hi: "इस रूप में आज़माएँ…", ml: "ഇങ്ങനെ പരീക്ഷിക്കൂ…" },
   "One click logs you in as a sample person. No password needed.": {
@@ -74,7 +90,10 @@ const DICT: Record<string, { hi: string; ml: string }> = {
   "Mobile number": { hi: "मोबाइल नंबर", ml: "മൊബൈൽ നമ്പർ" },
   "Email (optional)": { hi: "ईमेल (ज़रूरी नहीं)", ml: "ഇമെയിൽ (നിർബന്ധമില്ല)" },
   "Send WhatsApp code": { hi: "WhatsApp कोड भेजें", ml: "WhatsApp കോഡ് അയയ്ക്കൂ" },
-  "Already have an account?": { hi: "पहले से खाता है?", ml: "ഇതിനകം അക്കൗണ്ട് ഉണ്ടോ?" },
+  "Already have an account?": {
+    hi: "पहले से खाता है?",
+    ml: "ഇതിനകം അക്കൗണ്ട് ഉണ്ടോ?",
+  },
 
   // Roles
   Owner: { hi: "मालिक", ml: "ഉടമ" },
@@ -113,7 +132,10 @@ const DICT: Record<string, { hi: string; ml: string }> = {
     hi: "हर कोर्स और उसका दाम, एक ही सूची में।",
     ml: "എല്ലാ കോഴ്സുകളും അവയുടെ നിരക്കും ഒരു ലിസ്റ്റിൽ.",
   },
-  "Already learning with us?": { hi: "पहले से हमारे साथ सीख रहे हैं?", ml: "ഇതിനകം ഞങ്ങളോടൊപ്പം പഠിക്കുന്നുണ്ടോ?" },
+  "Already learning with us?": {
+    hi: "पहले से हमारे साथ सीख रहे हैं?",
+    ml: "ഇതിനകം ഞങ്ങളോടൊപ്പം പഠിക്കുന്നുണ്ടോ?",
+  },
   "Log in here to see your lessons, fees and test dates.": {
     hi: "अपनी क्लास, फ़ीस और टेस्ट की तारीख़ देखने के लिए यहाँ लॉग इन करें।",
     ml: "ക്ലാസുകൾ, ഫീസ്, ടെസ്റ്റ് തീയതികൾ കാണാൻ ഇവിടെ ലോഗിൻ ചെയ്യൂ.",
@@ -159,31 +181,67 @@ const DICT: Record<string, { hi: string; ml: string }> = {
   },
 
   // Learner home
-  "What would you like to do?": { hi: "आप क्या करना चाहेंगे?", ml: "നിങ്ങൾക്ക് എന്താണ് ചെയ്യേണ്ടത്?" },
-  "Book or cancel a lesson": { hi: "क्लास बुक या रद्द करें", ml: "ക്ലാസ് ബുക്ക് ചെയ്യൂ അല്ലെങ്കിൽ റദ്ദാക്കൂ" },
+  "What would you like to do?": {
+    hi: "आप क्या करना चाहेंगे?",
+    ml: "നിങ്ങൾക്ക് എന്താണ് ചെയ്യേണ്ടത്?",
+  },
+  "Book or cancel a lesson": {
+    hi: "क्लास बुक या रद्द करें",
+    ml: "ക്ലാസ് ബുക്ക് ചെയ്യൂ അല്ലെങ്കിൽ റദ്ദാക്കൂ",
+  },
   "Pay your fees": { hi: "फ़ीस भरें", ml: "ഫീസ് അടയ്ക്കൂ" },
-  "Practise for the licence test": { hi: "लाइसेंस टेस्ट का अभ्यास करें", ml: "ലൈസൻസ് ടെസ്റ്റിന് പരിശീലിക്കൂ" },
-  "See where the pickup car is": { hi: "देखें पिकअप कार कहाँ है", ml: "പിക്കപ്പ് കാർ എവിടെയെന്ന് കാണൂ" },
-  "Your licence steps and test dates": { hi: "आपके लाइसेंस के कदम और टेस्ट की तारीख़", ml: "ലൈസൻസ് ഘട്ടങ്ങളും ടെസ്റ്റ് തീയതികളും" },
-  "Upload your ID and photos": { hi: "पहचान पत्र और फ़ोटो अपलोड करें", ml: "തിരിച്ചറിയൽ രേഖയും ഫോട്ടോയും അപ്‌ലോഡ് ചെയ്യൂ" },
-  "Choose what a parent can see": { hi: "चुनें कि माता-पिता क्या देख सकते हैं", ml: "രക്ഷിതാവിന് എന്ത് കാണാമെന്ന് തിരഞ്ഞെടുക്കൂ" },
+  "Practise for the licence test": {
+    hi: "लाइसेंस टेस्ट का अभ्यास करें",
+    ml: "ലൈസൻസ് ടെസ്റ്റിന് പരിശീലിക്കൂ",
+  },
+  "See where the pickup car is": {
+    hi: "देखें पिकअप कार कहाँ है",
+    ml: "പിക്കപ്പ് കാർ എവിടെയെന്ന് കാണൂ",
+  },
+  "Your licence steps and test dates": {
+    hi: "आपके लाइसेंस के कदम और टेस्ट की तारीख़",
+    ml: "ലൈസൻസ് ഘട്ടങ്ങളും ടെസ്റ്റ് തീയതികളും",
+  },
+  "Upload your ID and photos": {
+    hi: "पहचान पत्र और फ़ोटो अपलोड करें",
+    ml: "തിരിച്ചറിയൽ രേഖയും ഫോട്ടോയും അപ്‌ലോഡ് ചെയ്യൂ",
+  },
+  "Choose what a parent can see": {
+    hi: "चुनें कि माता-पिता क्या देख सकते हैं",
+    ml: "രക്ഷിതാവിന് എന്ത് കാണാമെന്ന് തിരഞ്ഞെടുക്കൂ",
+  },
   "Your next lesson": { hi: "आपकी अगली क्लास", ml: "നിങ്ങളുടെ അടുത്ത ക്ലാസ്" },
-  "No lesson booked yet": { hi: "अभी कोई क्लास बुक नहीं", ml: "ഇതുവരെ ക്ലാസ് ബുക്ക് ചെയ്തിട്ടില്ല" },
+  "No lesson booked yet": {
+    hi: "अभी कोई क्लास बुक नहीं",
+    ml: "ഇതുവരെ ക്ലാസ് ബുക്ക് ചെയ്തിട്ടില്ല",
+  },
   "Book one now": { hi: "अभी बुक करें", ml: "ഇപ്പോൾ ബുക്ക് ചെയ്യൂ" },
   "Fees to pay": { hi: "भरने वाली फ़ीस", ml: "അടയ്ക്കാനുള്ള ഫീസ്" },
   "Pay now": { hi: "अभी भुगतान करें", ml: "ഇപ്പോൾ അടയ്ക്കൂ" },
   "Nothing to pay": { hi: "कुछ भी बाकी नहीं", ml: "ഒന്നും അടയ്ക്കാനില്ല" },
-  "Lesson booked. You can see it in the list.": { hi: "क्लास बुक हो गई। आप इसे सूची में देख सकते हैं।", ml: "ക്ലാസ് ബുക്ക് ചെയ്തു. ലിസ്റ്റിൽ കാണാം." },
+  "Lesson booked. You can see it in the list.": {
+    hi: "क्लास बुक हो गई। आप इसे सूची में देख सकते हैं।",
+    ml: "ക്ലാസ് ബുക്ക് ചെയ്തു. ലിസ്റ്റിൽ കാണാം.",
+  },
   Skills: { hi: "कौशल", ml: "കഴിവുകൾ" },
   "lessons done": { hi: "क्लास पूरी", ml: "ക്ലാസുകൾ കഴിഞ്ഞു" },
   "Pick a time": { hi: "समय चुनें", ml: "സമയം തിരഞ്ഞെടുക്കൂ" },
-  "Choose a learner first.": { hi: "पहले लर्नर चुनें।", ml: "ആദ്യം പഠിതാവിനെ തിരഞ്ഞെടുക്കൂ." },
-  "No free times on this day. Try another date.": { hi: "इस दिन कोई समय खाली नहीं। दूसरी तारीख़ आज़माएँ।", ml: "ഈ ദിവസം ഒഴിവുള്ള സമയമില്ല. മറ്റൊരു തീയതി നോക്കൂ." },
+  "Choose a learner first.": {
+    hi: "पहले लर्नर चुनें।",
+    ml: "ആദ്യം പഠിതാവിനെ തിരഞ്ഞെടുക്കൂ.",
+  },
+  "No free times on this day. Try another date.": {
+    hi: "इस दिन कोई समय खाली नहीं। दूसरी तारीख़ आज़माएँ।",
+    ml: "ഈ ദിവസം ഒഴിവുള്ള സമയമില്ല. മറ്റൊരു തീയതി നോക്കൂ.",
+  },
   "Booking...": { hi: "बुक हो रहा है...", ml: "ബുക്ക് ചെയ്യുന്നു..." },
   "Book this lesson": { hi: "यह क्लास बुक करें", ml: "ഈ ക്ലാസ് ബുക്ക് ചെയ്യൂ" },
   Cancel: { hi: "रद्द करें", ml: "റദ്ദാക്കൂ" },
   "Book a lesson": { hi: "क्लास बुक करें", ml: "ക്ലാസ് ബുക്ക് ചെയ്യൂ" },
-  "Tap a bill to see details or pay.": { hi: "विवरण देखने या भुगतान करने के लिए बिल पर टैप करें।", ml: "വിവരങ്ങൾ കാണാനോ അടയ്ക്കാനോ ബില്ലിൽ ടാപ്പ് ചെയ്യൂ." },
+  "Tap a bill to see details or pay.": {
+    hi: "विवरण देखने या भुगतान करने के लिए बिल पर टैप करें।",
+    ml: "വിവരങ്ങൾ കാണാനോ അടയ്ക്കാനോ ബില്ലിൽ ടാപ്പ് ചെയ്യൂ.",
+  },
   "No bills yet.": { hi: "अभी कोई बिल नहीं।", ml: "ഇതുവരെ ബില്ലുകളില്ല." },
   "Draft bill": { hi: "ड्राफ़्ट बिल", ml: "ഡ്രാഫ്റ്റ് ബിൽ" },
   Paid: { hi: "भुगतान हुआ", ml: "അടച്ചു" },
@@ -208,10 +266,56 @@ const DICT: Record<string, { hi: string; ml: string }> = {
   "Payments made": { hi: "किए गए भुगतान", ml: "അടച്ച തുകകൾ" },
   "No payments yet.": { hi: "अभी कोई भुगतान नहीं।", ml: "ഇതുവരെ പണമടച്ചിട്ടില്ല." },
   Language: { hi: "भाषा", ml: "ഭാഷ" },
+  "Book a session": { hi: "सेशन बुक करें", ml: "സെഷൻ ബുക്ക് ചെയ്യുക" },
+  "Book a session from one hour to another. Each hour uses one of your course hours.":
+    {
+      hi: "एक घंटे से दूसरे घंटे तक सेशन बुक करें। हर घंटा आपके कोर्स का एक घंटा लेता है।",
+      ml: "ഒരു മണിക്കൂർ മുതൽ മറ്റൊന്ന് വരെ സെഷൻ ബുക്ക് ചെയ്യുക. ഓരോ മണിക്കൂറും നിങ്ങളുടെ കോഴ്‌സിലെ ഒരു മണിക്കൂർ എടുക്കും.",
+    },
+  "Which day?": { hi: "कौन सा दिन?", ml: "ഏത് ദിവസം?" },
+  "How long?": { hi: "कितनी देर?", ml: "എത്ര നേരം?" },
+  "Pick a free time": { hi: "खाली समय चुनें", ml: "ഒഴിവുള്ള സമയം തിരഞ്ഞെടുക്കുക" },
+  "Book this session": { hi: "यह सेशन बुक करें", ml: "ഈ സെഷൻ ബുക്ക് ചെയ്യുക" },
+  "No free time that day for this length. Try another day or a shorter session.":
+    {
+      hi: "उस दिन इतनी देर का खाली समय नहीं है। दूसरा दिन या छोटा सेशन चुनें।",
+      ml: "ആ ദിവസം ഇത്ര നേരത്തേക്ക് ഒഴിവില്ല. മറ്റൊരു ദിവസമോ ചെറിയ സെഷനോ നോക്കൂ.",
+    },
+  "Cancelled. Less than 3 hours' notice, so the hours still count.": {
+    hi: "रद्द हुआ। 3 घंटे से कम पहले बताया, इसलिए घंटे गिने जाएंगे।",
+    ml: "റദ്ദാക്കി. 3 മണിക്കൂറിൽ താഴെ മുൻപ് അറിയിച്ചതിനാൽ മണിക്കൂറുകൾ കണക്കാക്കും.",
+  },
+  "Cancelled. The hours are back.": {
+    hi: "रद्द हुआ। घंटे वापस मिल गए।",
+    ml: "റദ്ദാക്കി. മണിക്കൂറുകൾ തിരികെ കിട്ടി.",
+  },
+  "Coming up": { hi: "आने वाले", ml: "വരാനിരിക്കുന്നത്" },
+  "Nothing booked yet. Pick a day and time above.": {
+    hi: "अभी कुछ बुक नहीं है। ऊपर दिन और समय चुनें।",
+    ml: "ഇതുവരെ ഒന്നും ബുക്ക് ചെയ്തിട്ടില്ല. മുകളിൽ ദിവസവും സമയവും തിരഞ്ഞെടുക്കൂ.",
+  },
+  Today: { hi: "आज", ml: "ഇന്ന്" },
+  Tomorrow: { hi: "कल", ml: "നാളെ" },
+  hour: { hi: "घंटा", ml: "മണിക്കൂർ" },
+  hours: { hi: "घंटे", ml: "മണിക്കൂർ" },
+  "hours done": { hi: "घंटे पूरे", ml: "മണിക്കൂർ കഴിഞ്ഞു" },
+  "hours booked": { hi: "घंटे बुक", ml: "മണിക്കൂർ ബുക്ക് ചെയ്തു" },
+  "hours left": { hi: "घंटे बाकी", ml: "മണിക്കൂർ ബാക്കി" },
+  "No course hours left · extra hours ₹450 each": {
+    hi: "कोर्स के घंटे खत्म · अतिरिक्त घंटा ₹450",
+    ml: "കോഴ്‌സ് മണിക്കൂറുകൾ തീർന്നു · അധിക മണിക്കൂർ ₹450",
+  },
+  extra: { hi: "अतिरिक्त", ml: "അധികം" },
+  Receipt: { hi: "रसीद", ml: "രസീത്" },
+  "Cancel session": { hi: "सेशन रद्द करें", ml: "സെഷൻ റദ്ദാക്കുക" },
+  Close: { hi: "बंद करें", ml: "അടയ്ക്കുക" },
   "Your FirstGear ID": { hi: "आपकी FirstGear ID", ml: "നിങ്ങളുടെ FirstGear ID" },
   "FirstGear ID": { hi: "FirstGear ID", ml: "FirstGear ID" },
   "View my ID": { hi: "मेरी ID देखें", ml: "എന്റെ ID കാണുക" },
-  "Show this at the school office or to your instructor.": { hi: "इसे स्कूल ऑफ़िस या अपने इंस्ट्रक्टर को दिखाएँ।", ml: "ഇത് സ്കൂൾ ഓഫീസിലോ ഇൻസ്ട്രക്ടറെയോ കാണിക്കൂ." },
+  "Show this at the school office or to your instructor.": {
+    hi: "इसे स्कूल ऑफ़िस या अपने इंस्ट्रक्टर को दिखाएँ।",
+    ml: "ഇത് സ്കൂൾ ഓഫീസിലോ ഇൻസ്ട്രക്ടറെയോ കാണിക്കൂ.",
+  },
   "Member since": { hi: "कब से सदस्य", ml: "അംഗമായത്" },
   "Copy ID": { hi: "ID कॉपी करें", ml: "ID കോപ്പി ചെയ്യൂ" },
   "ID copied": { hi: "ID कॉपी हो गई", ml: "ID കോപ്പി ആയി" },
@@ -219,15 +323,30 @@ const DICT: Record<string, { hi: string; ml: string }> = {
   Phone: { hi: "फ़ोन", ml: "ഫോൺ" },
   Email: { hi: "ईमेल", ml: "ഇമെയിൽ" },
   "See all bills": { hi: "सारे बिल देखें", ml: "എല്ലാ ബില്ലുകളും" },
-  "All paid. Nothing to pay right now.": { hi: "सब भर दिया। अभी कुछ नहीं देना है।", ml: "എല്ലാം അടച്ചു. ഇപ്പോൾ ഒന്നും അടയ്ക്കാനില്ല." },
+  "All paid. Nothing to pay right now.": {
+    hi: "सब भर दिया। अभी कुछ नहीं देना है।",
+    ml: "എല്ലാം അടച്ചു. ഇപ്പോൾ ഒന്നും അടയ്ക്കാനില്ല.",
+  },
   "paid bills": { hi: "भरे हुए बिल", ml: "അടച്ച ബില്ലുകൾ" },
-  "Payment page opened in a new tab.": { hi: "पेमेंट पेज नए टैब में खुला।", ml: "പേയ്മെന്റ് പേജ് പുതിയ ടാബിൽ തുറന്നു." },
+  "Payment page opened in a new tab.": {
+    hi: "पेमेंट पेज नए टैब में खुला।",
+    ml: "പേയ്മെന്റ് പേജ് പുതിയ ടാബിൽ തുറന്നു.",
+  },
   Bill: { hi: "बिल", ml: "ബിൽ" },
-  "Learn to drive in Pune,": { hi: "पुणे में गाड़ी चलाना सीखें,", ml: "പുണെയിൽ ഡ്രൈവിംഗ് പഠിക്കൂ," },
+  "Learn to drive in Pune,": {
+    hi: "पुणे में गाड़ी चलाना सीखें,",
+    ml: "പുണെയിൽ ഡ്രൈവിംഗ് പഠിക്കൂ,",
+  },
   "and stress free.": { hi: "और बिना तनाव के।", ml: "ടെൻഷനില്ലാതെ." },
   "Driving school · Pune": { hi: "ड्राइविंग स्कूल · पुणे", ml: "ഡ്രൈവിംഗ് സ്കൂൾ · പുണെ" },
-  "Free trial lesson · no payment": { hi: "मुफ़्त ट्रायल क्लास · कोई पैसा नहीं", ml: "സൗജന്യ ട്രയൽ ക്ലാസ് · പണം വേണ്ട" },
-  "Pick the one that fits you.": { hi: "जो आपके लिए सही हो, चुनें।", ml: "നിങ്ങൾക്ക് പറ്റിയത് തിരഞ്ഞെടുക്കൂ." },
+  "Free trial lesson · no payment": {
+    hi: "मुफ़्त ट्रायल क्लास · कोई पैसा नहीं",
+    ml: "സൗജന്യ ട്രയൽ ക്ലാസ് · പണം വേണ്ട",
+  },
+  "Pick the one that fits you.": {
+    hi: "जो आपके लिए सही हो, चुनें।",
+    ml: "നിങ്ങൾക്ക് പറ്റിയത് തിരഞ്ഞെടുക്കൂ.",
+  },
   "Live map": { hi: "कार कहाँ है", ml: "കാർ എവിടെ" },
   "Every day": { hi: "रोज़ का काम", ml: "ദിവസേന" },
 };
@@ -268,7 +387,11 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     window.dispatchEvent(new Event(CHANGE_EVENT));
   }, []);
 
-  return <LangContext.Provider value={{ lang, setLang }}>{children}</LangContext.Provider>;
+  return (
+    <LangContext.Provider value={{ lang, setLang }}>
+      {children}
+    </LangContext.Provider>
+  );
 }
 
 export function useLang() {
@@ -283,7 +406,7 @@ export function useT() {
       if (lang === "en") return text;
       return DICT[text]?.[lang] ?? text;
     },
-    [lang]
+    [lang],
   );
 }
 
@@ -309,7 +432,9 @@ export function LanguageSwitcher({ className = "" }: { className?: string }) {
           aria-pressed={lang === l.code}
           title={l.name}
           className={`rounded-full px-2.5 py-1 text-xs font-semibold transition-colors ${
-            lang === l.code ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+            lang === l.code
+              ? "bg-primary text-primary-foreground"
+              : "text-muted-foreground hover:text-foreground"
           }`}
         >
           {l.label}

@@ -6,11 +6,12 @@ from .guardian_views import (
     MyGuardianDetailView,
     MyGuardiansView,
 )
-from .views import LearnerViewSet
+from .views import LearnerOverviewView, LearnerViewSet
 
 router = DefaultRouter(trailing_slash=False)
 router.register("learners", LearnerViewSet, basename="learner")
 urlpatterns = [
+    path("learners/overview", LearnerOverviewView.as_view(), name="learner-overview"),
     path("learners/me/guardians", MyGuardiansView.as_view(), name="my-guardians"),
     path(
         "learners/me/guardians/<uuid:link_id>",

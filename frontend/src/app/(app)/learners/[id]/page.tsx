@@ -167,7 +167,7 @@ function Learner360Content() {
                 <div key={e.id}>
                   <p className="text-xs text-muted-foreground">{e.course_name}</p>
                   <p className="font-medium tabular-nums">
-                    {e.lessons_used}/{e.lessons_total} lessons used · {e.status}
+                    {e.lessons_used}/{e.lessons_total} hours used · {e.status}
                   </p>
                 </div>
               ))}

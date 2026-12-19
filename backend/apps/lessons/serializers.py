@@ -80,6 +80,7 @@ class BookLessonSerializer(serializers.Serializer):
     )
     pickup_required = serializers.BooleanField(required=False, default=False)
     pickup_address = serializers.CharField(required=False, allow_blank=True, default="")
+    hours = serializers.IntegerField(required=False, default=1, min_value=1, max_value=4)
 
 
 class RatingInputSerializer(serializers.Serializer):

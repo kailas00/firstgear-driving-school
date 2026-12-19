@@ -20,15 +20,18 @@ from apps.lessons.booking import (
     book_lesson,
     cancel_lesson,
 )
-from apps.lessons.slots import lesson_duration_minutes
+from apps.lessons.slots import lesson_duration_minutes, lesson_hours
 
 from .models import Lesson, LessonReport, SkillRating
 
 
 class LessonDurationTests(SimpleTestCase):
-    def test_car_45_scooter_30_minutes(self):
-        self.assertEqual(lesson_duration_minutes(Vehicle.VehicleType.CAR), 45)
-        self.assertEqual(lesson_duration_minutes(Vehicle.VehicleType.SCOOTER), 30)
+    def test_sessions_are_whole_hours(self):
+        self.assertEqual(lesson_duration_minutes(Vehicle.VehicleType.CAR), 60)
+        self.assertEqual(lesson_duration_minutes(Vehicle.VehicleType.SCOOTER), 60)
+        start = timezone.now()
+        self.assertEqual(lesson_hours(start, start + timedelta(minutes=45)), 1)
+        self.assertEqual(lesson_hours(start, start + timedelta(hours=2)), 2)
 
 
 class LessonConstraintTests(TestCase):
@@ -316,3 +319,42 @@ class LessonConstraintTests(TestCase):
             self.client.get(f"/api/learners/{self.learner.id}/progress").status_code,
             status.HTTP_403_FORBIDDEN,
         )
+
+
+class HourBookingTests(LessonConstraintTests):
+    """Sessions are booked from one hour to another and use that many course hours."""
+
+    def _next_hour(self, days=1, hour=9):
+        tz = timezone.get_current_timezone()
+        d = timezone.localdate() + timedelta(days=days)
+        return timezone.make_aware(timezone.datetime(d.year, d.month, d.day, hour, 0), tz)
+
+    def test_two_hour_session_uses_two_hours(self):
+        self.enrollment.lessons_total = 5
+        self.enrollment.save()
+        lesson = book_lesson(self.learner, self._next_hour(), Vehicle.VehicleType.CAR, hours=2)
+        self.assertEqual(lesson.end - lesson.start, timedelta(hours=2))
+
+    def test_cannot_book_more_hours_than_left(self):
+        self.enrollment.lessons_total = 2
+        self.enrollment.save()
+        book_lesson(self.learner, self._next_hour(hour=7), Vehicle.VehicleType.CAR, hours=1)
+        with self.assertRaisesMessage(BookingError, "Only 1 course hour left"):
+            book_lesson(self.learner, self._next_hour(hour=10), Vehicle.VehicleType.CAR, hours=2)
+
+    def test_api_rejects_start_off_the_hour(self):
+        self.client.force_authenticate(self.learner_user)
+        start = self._next_hour() + timedelta(minutes=30)
+        res = self.client.post(
+            "/api/lessons", {"start": start.isoformat(), "vehicle_type": "CAR", "hours": 1}, format="json"
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_slots_are_on_the_hour(self):
+        from apps.lessons.slots import find_slots
+
+        slots = find_slots(timezone.localdate() + timedelta(days=1), "CAR", hours=2)
+        self.assertTrue(slots)
+        for s in slots:
+            start = timezone.localtime(timezone.datetime.fromisoformat(s["start"]))
+            self.assertEqual(start.minute, 0)

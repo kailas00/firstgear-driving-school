@@ -12,14 +12,23 @@ DAY_END = time(20, 0)
 MIDDAY = time(13, 0)
 GRID_MINUTES = 15
 
+# Sessions are booked in whole hours: at least 1, at most MAX_HOURS in one go.
+MIN_HOURS = 1
+MAX_HOURS = 4
 DURATION_MINUTES = {
-    Vehicle.VehicleType.CAR: 45,
-    Vehicle.VehicleType.SCOOTER: 30,
+    Vehicle.VehicleType.CAR: 60,
+    Vehicle.VehicleType.SCOOTER: 60,
 }
 
 
 def lesson_duration_minutes(vehicle_type: str) -> int:
-    return DURATION_MINUTES.get(vehicle_type, 45)
+    return DURATION_MINUTES.get(vehicle_type, 60)
+
+
+def lesson_hours(start, end) -> int:
+    """Course hours a session uses: its length rounded up to whole hours, at least 1."""
+    seconds = (end - start).total_seconds()
+    return max(MIN_HOURS, int(-(-seconds // 3600)))
 
 
 def _shift_bounds(shift: str, on_date: date, tz):
@@ -92,12 +101,14 @@ def find_slots(
     vehicle_type: str,
     learner=None,
     *,
+    hours: int = MIN_HOURS,
     now=None,
 ) -> list[dict]:
+    """Free start times on the hour where an instructor and a car are free for `hours` hours."""
     if now is None:
         now = timezone.now()
     tz = timezone.get_current_timezone()
-    duration = timedelta(minutes=lesson_duration_minutes(vehicle_type))
+    duration = timedelta(hours=max(MIN_HOURS, min(MAX_HOURS, hours)))
 
     instructors = eligible_instructors(vehicle_type, learner=learner)
     vehicles = available_vehicles(vehicle_type)
@@ -128,7 +139,7 @@ def find_slots(
 
     slots: list[dict] = []
     cursor = day_start
-    step = timedelta(minutes=GRID_MINUTES)
+    step = timedelta(hours=1)
     while cursor + duration <= day_end:
         slot_end = cursor + duration
         if cursor > now:

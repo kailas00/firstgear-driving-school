@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { ApiError, apiFetch } from "@/lib/api";
 import { RequireRole, useMe } from "@/lib/auth";
 import { formatPaise } from "@/lib/money";
+import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/status-badge";
 import { useT } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
@@ -65,6 +66,8 @@ interface InvoiceDetail extends InvoiceRow {
 
 const METHOD_LABELS = { CASH: "Cash", UPI: "UPI", CARD: "Card" };
 
+type FeeFilter = "due" | "paid" | "all";
+
 function BillingContent() {
   const { data: me } = useMe();
   const qc = useQueryClient();
@@ -78,6 +81,8 @@ function BillingContent() {
   const [payRef, setPayRef] = useState("");
   const [upiUri, setUpiUri] = useState<string | null>(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [feeFilter, setFeeFilter] = useState<FeeFilter>("due");
+  const [search, setSearch] = useState("");
   const demoStatus = useQuery<{ enabled: boolean }>({
     queryKey: ["demo-enabled"],
     queryFn: () => apiFetch<{ enabled: boolean }>("/api/auth/demo"),
@@ -92,7 +97,8 @@ function BillingContent() {
 
   const detailQuery = useQuery<InvoiceDetail, ApiError>({
     queryKey: ["billing-invoice", selectedId],
-    queryFn: () => apiFetch<InvoiceDetail>(`/api/billing/invoices/${selectedId}`),
+    queryFn: () =>
+      apiFetch<InvoiceDetail>(`/api/billing/invoices/${selectedId}`),
     enabled: Boolean(selectedId),
   });
 
@@ -135,7 +141,9 @@ function BillingContent() {
 
   const payLink = useMutation<{ razorpay_link_url: string }, ApiError, string>({
     mutationFn: (invoiceId) =>
-      apiFetch(`/api/billing/invoices/${invoiceId}/pay-link`, { method: "POST" }),
+      apiFetch(`/api/billing/invoices/${invoiceId}/pay-link`, {
+        method: "POST",
+      }),
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: ["billing-invoice", selectedId] });
       toast.success("Payment link ready");
@@ -149,11 +157,13 @@ function BillingContent() {
   async function loadUpi(invoiceId: string) {
     try {
       const data = await apiFetch<{ upi_uri: string }>(
-        `/api/billing/invoices/${invoiceId}/upi`
+        `/api/billing/invoices/${invoiceId}/upi`,
       );
       setUpiUri(data.upi_uri);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not load UPI link");
+      toast.error(
+        err instanceof Error ? err.message : "Could not load UPI link",
+      );
     }
   }
 
@@ -164,65 +174,224 @@ function BillingContent() {
 
   const invoices = invoicesQuery.data ?? [];
   const detail = detailQuery.data;
+  const live = invoices.filter(
+    (i) => i.status !== "DRAFT" && i.status !== "VOID",
+  );
+  const toCollect = live.reduce((s, i) => s + Math.max(0, i.balance_paise), 0);
+  const collected = live.reduce((s, i) => s + i.paid_paise, 0);
+  const counts: Record<FeeFilter, number> = {
+    due: live.filter((i) => i.balance_paise > 0).length,
+    paid: live.filter((i) => i.balance_paise <= 0).length,
+    all: invoices.length,
+  };
+  const q = search.trim().toLowerCase();
+  const shown = invoices
+    .filter((i) =>
+      feeFilter === "due"
+        ? i.balance_paise > 0 && i.status !== "VOID"
+        : feeFilter === "paid"
+          ? i.balance_paise <= 0 && i.status !== "DRAFT"
+          : true,
+    )
+    .filter(
+      (i) =>
+        !q ||
+        i.learner_name.toLowerCase().includes(q) ||
+        (i.number ?? "").toLowerCase().includes(q),
+    )
+    .sort((a, b) => b.balance_paise - a.balance_paise);
+
+  function openBill(inv: InvoiceRow) {
+    setSelectedId(inv.id);
+    setUpiUri(null);
+    setPayAmountRupees(
+      inv.balance_paise > 0 ? String(inv.balance_paise / 100) : "",
+    );
+  }
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-semibold tracking-tight">{t("Fees")}</h1>
-        <p className="text-sm text-muted-foreground">
-          {t("Tap a bill to see details or pay.")}
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight">{t("Fees")}</h1>
+          <p className="text-sm text-muted-foreground">
+            {isStaff
+              ? t("Who still owes money, and a quick way to take a payment.")
+              : t("Tap a bill to see details or pay.")}
+          </p>
+        </div>
+        {isStaff && (
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={t("Search name or bill number")}
+            className="w-full max-w-xs rounded-full"
+          />
+        )}
       </div>
 
-      {invoicesQuery.isLoading ? (
-        <Skeleton className="h-40 w-full rounded-3xl" />
-      ) : invoices.length === 0 ? (
-        <Card className="rounded-3xl">
-          <CardContent className="py-10 text-center text-sm text-muted-foreground">
-            {t("No bills yet.")}
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="space-y-3" data-tour="invoices">
-          {invoices.map((inv) => (
+      {isStaff && !invoicesQuery.isLoading && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="rounded-3xl bg-primary p-5 text-primary-foreground">
+            <p className="text-xs uppercase tracking-wider opacity-70">
+              {t("Still to collect")}
+            </p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">
+              {formatPaise(toCollect)}
+            </p>
+            <p className="text-xs opacity-70">
+              {counts.due} {t("bills not fully paid")}
+            </p>
+          </div>
+          <div className="rounded-3xl border bg-card p-5">
+            <p className="text-xs uppercase tracking-wider text-muted-foreground">
+              {t("Collected so far")}
+            </p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">
+              {formatPaise(collected)}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {counts.paid} {t("bills fully paid")}
+            </p>
+          </div>
+          <div className="rounded-3xl border bg-card p-5">
+            <p className="text-xs uppercase tracking-wider text-muted-foreground">
+              {t("How to take a payment")}
+            </p>
+            <p className="mt-1 text-sm">
+              {t(
+                "Press Take payment on a bill, enter the amount and how they paid (cash or UPI). The receipt is made for you.",
+              )}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {isStaff && (
+        <div className="flex flex-wrap gap-2">
+          {(
+            [
+              ["due", t("Not paid yet")],
+              ["paid", t("Paid")],
+              ["all", t("All bills")],
+            ] as [FeeFilter, string][]
+          ).map(([key, label]) => (
             <button
-              key={inv.id}
+              key={key}
               type="button"
-              onClick={() => {
-                setSelectedId(inv.id);
-                setUpiUri(null);
-              }}
-              className="flex w-full flex-col gap-3 rounded-3xl border bg-card p-5 text-left transition-colors hover:border-foreground/30 sm:flex-row sm:items-center sm:justify-between"
+              onClick={() => setFeeFilter(key)}
+              className={cn(
+                "inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-medium",
+                feeFilter === key
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "bg-card hover:bg-muted",
+              )}
             >
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold">
-                    {inv.number || t("Draft bill")}
-                  </span>
-                  <StatusBadge status={inv.status} />
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {inv.learner_name} · {t("Paid")} {formatPaise(inv.paid_paise)} / {formatPaise(inv.total_paise)}
-                </p>
-              </div>
-              <div className="flex items-center gap-4 sm:text-right">
-                <div>
-                  <p className="text-lg font-semibold tabular-nums">
-                    {formatPaise(inv.balance_paise)}
-                  </p>
-                  <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                    {t("Still to pay")}
-                  </p>
-                </div>
-                {inv.balance_paise > 0 && (
-                  <span className="rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">
-                    {isStaff ? t("Open") : t("Pay")}
-                  </span>
+              {label}
+              <span
+                className={cn(
+                  "rounded-full px-1.5 text-xs tabular-nums",
+                  feeFilter === key
+                    ? "bg-accent text-accent-foreground"
+                    : "bg-muted",
                 )}
-              </div>
+              >
+                {counts[key]}
+              </span>
             </button>
           ))}
         </div>
+      )}
+
+      {invoicesQuery.isLoading ? (
+        <Skeleton className="h-40 w-full rounded-3xl" />
+      ) : shown.length === 0 ? (
+        <Card className="rounded-3xl">
+          <CardContent className="py-10 text-center text-sm text-muted-foreground">
+            {invoices.length === 0
+              ? t("No bills yet.")
+              : feeFilter === "due"
+                ? t("Everyone has paid. Nothing to collect.")
+                : t("No bills match.")}
+          </CardContent>
+        </Card>
+      ) : (
+        <ul
+          className="divide-y rounded-3xl border bg-card"
+          data-tour="invoices"
+        >
+          {shown.map((inv) => {
+            const pct = inv.total_paise
+              ? Math.min(100, (inv.paid_paise / inv.total_paise) * 100)
+              : 0;
+            return (
+              <li
+                key={inv.id}
+                className="grid gap-3 px-5 py-4 sm:grid-cols-[1.4fr_1.2fr_auto] sm:items-center"
+              >
+                <button
+                  type="button"
+                  onClick={() => openBill(inv)}
+                  className="min-w-0 text-left"
+                >
+                  <p className="truncate font-medium">
+                    {isStaff ? inv.learner_name : inv.number || t("Draft bill")}
+                  </p>
+                  <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <span>
+                      {isStaff
+                        ? inv.number || t("Draft bill")
+                        : inv.learner_name}
+                    </span>
+                    <StatusBadge status={inv.status} />
+                  </p>
+                </button>
+                <div className="text-sm">
+                  <p className="tabular-nums">
+                    {t("Paid")} {formatPaise(inv.paid_paise)} {t("of")}{" "}
+                    {formatPaise(inv.total_paise)}
+                  </p>
+                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className="h-full bg-brand-olive"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+                <div className="flex items-center justify-end gap-3">
+                  {inv.balance_paise > 0 ? (
+                    <>
+                      <div className="text-right">
+                        <p className="font-semibold tabular-nums text-destructive">
+                          {formatPaise(inv.balance_paise)}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
+                          {t("Still to pay")}
+                        </p>
+                      </div>
+                      <Button
+                        size="sm"
+                        className="rounded-full"
+                        onClick={() => openBill(inv)}
+                      >
+                        {isStaff ? t("Take payment") : t("Pay")}
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="rounded-full"
+                      onClick={() => openBill(inv)}
+                    >
+                      {t("Receipt")}
+                    </Button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       )}
 
       <Dialog
@@ -309,11 +478,17 @@ function BillingContent() {
                       data-tour="pay-now"
                       disabled={payLink.isPending}
                       onClick={() =>
-                        demoEnabled ? setCheckoutOpen(true) : payLink.mutate(detail.id)
+                        demoEnabled
+                          ? setCheckoutOpen(true)
+                          : payLink.mutate(detail.id)
                       }
                     >
                       <Link2 className="size-3.5" />
-                      <span>{isStaff && !demoEnabled ? t("Send pay link") : t("Pay now")}</span>
+                      <span>
+                        {isStaff && !demoEnabled
+                          ? t("Send pay link")
+                          : t("Pay now")}
+                      </span>
                     </Button>
                     {demoEnabled && (
                       <DemoCheckout
@@ -323,8 +498,12 @@ function BillingContent() {
                         invoiceNumber={detail.number || "Draft"}
                         amountPaise={detail.balance_paise}
                         onPaid={() => {
-                          qc.invalidateQueries({ queryKey: ["billing-invoices"] });
-                          qc.invalidateQueries({ queryKey: ["billing-invoice", selectedId] });
+                          qc.invalidateQueries({
+                            queryKey: ["billing-invoices"],
+                          });
+                          qc.invalidateQueries({
+                            queryKey: ["billing-invoice", selectedId],
+                          });
                         }}
                       />
                     )}
@@ -425,7 +604,9 @@ function BillingContent() {
                   {t("Payments made")}
                 </p>
                 {detail.payments.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">{t("No payments yet.")}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {t("No payments yet.")}
+                  </p>
                 ) : (
                   <ul className="space-y-2">
                     {detail.payments.map((p) => (

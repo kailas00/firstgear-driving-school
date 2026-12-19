@@ -131,14 +131,19 @@ def reserve(lesson: Lesson, *, actor=None) -> CreditEntry | None:
         ).first()
         if existing is not None:
             return existing
+        from .slots import lesson_hours
+
+        qty = lesson_hours(lesson.start, lesson.end)
         bal = balance(locked, CreditEntry.CreditType.LESSON)
-        if bal["available"] <= 0:
-            raise InsufficientCredits("No lesson credits available.")
+        if bal["available"] < qty:
+            raise InsufficientCredits(
+                f"Only {bal['available']} course hours left." if bal["available"] else "No course hours left."
+            )
         return CreditEntry.objects.create(
             enrollment=locked,
             credit_type=CreditEntry.CreditType.LESSON,
             kind=CreditEntry.Kind.RESERVE,
-            quantity=1,
+            quantity=qty,
             lesson=lesson,
             reason="Lesson booked",
             created_by=actor,
@@ -155,13 +160,14 @@ def _close_reservation(lesson: Lesson, kind: str, reason: str, *, actor=None, au
         ).first()
         if existing is not None:
             return existing
-        if not CreditEntry.objects.filter(lesson=lesson, kind=CreditEntry.Kind.RESERVE).exists():
+        reservation = CreditEntry.objects.filter(lesson=lesson, kind=CreditEntry.Kind.RESERVE).first()
+        if reservation is None:
             return None
         entry = CreditEntry.objects.create(
             enrollment=locked,
             credit_type=CreditEntry.CreditType.LESSON,
             kind=kind,
-            quantity=1,
+            quantity=reservation.quantity,
             lesson=lesson,
             reason=reason,
             created_by=actor,

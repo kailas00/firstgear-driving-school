@@ -14,6 +14,7 @@ from apps.fleet.models import Vehicle
 from apps.learners.access import parent_can
 from apps.learners.models import Learner, ParentLink
 
+from .credits import InsufficientCredits
 from .booking import (
     BookingError,
     SlotTaken,
@@ -100,7 +101,11 @@ class LessonViewSet(GenericViewSet):
             User.Role.STAFF,
         ):
             learner = get_object_or_404(Learner, pk=request.query_params["learner_id"])
-        return Response(find_slots(on_date, vehicle_type, learner=learner))
+        try:
+            hours = int(request.query_params.get("hours") or 1)
+        except ValueError:
+            hours = 1
+        return Response(find_slots(on_date, vehicle_type, learner=learner, hours=hours))
 
     def create(self, request):
         if request.user.role not in (User.Role.OWNER, User.Role.STAFF, User.Role.LEARNER):
@@ -132,6 +137,12 @@ class LessonViewSet(GenericViewSet):
             if data["vehicle_id"]
             else None
         )
+        local_start = timezone.localtime(data["start"])
+        if local_start.minute or local_start.second:
+            return Response(
+                {"detail": "Pick a start time on the hour, like 9:00."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         try:
             lesson = book_lesson(
                 learner,
@@ -143,10 +154,11 @@ class LessonViewSet(GenericViewSet):
                 kind=data["kind"],
                 pickup_required=data["pickup_required"],
                 pickup_address=data["pickup_address"],
+                hours=data["hours"],
             )
         except SlotTaken as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
-        except BookingError as exc:
+        except (BookingError, InsufficientCredits) as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
         ctx = {"request": request, "today": timezone.localdate()}

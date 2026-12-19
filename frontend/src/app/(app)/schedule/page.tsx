@@ -1,17 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus, XCircle } from "lucide-react";
+import { CalendarPlus, Clock, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, apiFetch } from "@/lib/api";
 import { RequireRole, useMe } from "@/lib/auth";
-import type { Learner, PaginatedResponse } from "@/lib/types";
 import { StatusBadge } from "@/components/status-badge";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -21,13 +17,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n";
 
 interface LessonRow {
   id: string;
   learner: string | null;
   learner_name: string;
-  learner_phone: string | null;
   instructor_name: string;
   vehicle_name: string;
   vehicle_type: string;
@@ -35,7 +31,6 @@ interface LessonRow {
   end: string;
   kind: string;
   status: string;
-  extra_fee_paise: number;
 }
 
 interface SlotOption {
@@ -46,74 +41,114 @@ interface SlotOption {
 }
 
 interface ProgressResponse {
-  learner_id: string;
   lessons_used: number;
   lessons_total: number;
-  skills: { skill: string; avg_score: number }[];
 }
 
-function isoDate(offsetDays = 0): string {
-  return new Date(Date.now() + offsetDays * 86400000).toISOString().slice(0, 10);
-}
+const DAY_FIRST_HOUR = 6;
+const DAY_LAST_HOUR = 20;
+const HOUR_PX = 64;
+const LENGTHS = [1, 2, 3];
 
-function formatTime(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
+function localIso(d: Date) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function addDays(n: number) {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return d;
+}
+const timeFmt = new Intl.DateTimeFormat("en-IN", {
+  hour: "numeric",
+  minute: "2-digit",
+});
+function time(iso: string) {
+  return timeFmt.format(new Date(iso)).replace(":00", ":00").toLowerCase();
+}
+function hoursOf(l: { start: string; end: string }) {
+  return Math.max(
+    1,
+    Math.ceil(
+      (new Date(l.end).getTime() - new Date(l.start).getTime()) / 3_600_000,
+    ),
+  );
+}
+function dayLabel(d: Date, i: number, t: (s: string) => string) {
+  if (i === 0) return t("Today");
+  if (i === 1) return t("Tomorrow");
   return new Intl.DateTimeFormat("en-IN", {
-    hour: "2-digit",
-    minute: "2-digit",
+    weekday: "short",
+    day: "numeric",
   }).format(d);
 }
-
-const VEHICLE_LABELS = { CAR: "Car (45m)", SCOOTER: "Scooter (30m)" };
 
 function ScheduleContent() {
   const { data: me } = useMe();
   const qc = useQueryClient();
+  const t = useT();
   const isStaff = me?.role === "OWNER" || me?.role === "STAFF";
   const isLearner = me?.role === "LEARNER";
 
-  const [slotDate, setSlotDate] = useState(() => isoDate(1));
-  const [vehicleType, setVehicleType] = useState<"CAR" | "SCOOTER">("CAR");
+  const days = useMemo(
+    () => Array.from({ length: 7 }, (_, i) => addDays(i)),
+    [],
+  );
+  const [dayIndex, setDayIndex] = useState(1);
+  const [hours, setHours] = useState(1);
   const [learnerId, setLearnerId] = useState("");
-  const [kind, setKind] = useState<"REGULAR" | "EXTRA">("REGULAR");
   const [picked, setPicked] = useState<SlotOption | null>(null);
-  const t = useT();
+  const [planDay, setPlanDay] = useState(1);
+  const date = localIso(days[dayIndex]);
 
-  const lessonsQuery = useQuery<LessonRow[], ApiError>({
+  const learnersQuery = useQuery<{ id: string; full_name: string; course_name: string }[], ApiError>({
+    queryKey: ["learners", "overview"],
+    queryFn: () => apiFetch("/api/learners/overview"),
+    enabled: isStaff,
+  });
+  const learners = (learnersQuery.data ?? []).filter((l) => l.course_name);
+  const learnerReady = isLearner || (isStaff && Boolean(learnerId));
+
+  const upcomingQuery = useQuery<LessonRow[], ApiError>({
     queryKey: ["lessons-list"],
     queryFn: () =>
       apiFetch<LessonRow[]>(
-        `/api/lessons?from=${isoDate(0)}&to=${isoDate(7)}`
+        `/api/lessons?from=${localIso(addDays(0))}&to=${localIso(addDays(30))}`,
       ),
   });
-
-  const learnersQuery = useQuery<PaginatedResponse<Learner>, ApiError>({
-    queryKey: ["learners"],
-    queryFn: () => apiFetch<PaginatedResponse<Learner>>("/api/learners"),
-    enabled: isStaff,
-  });
-
-  const slotsQuery = useQuery<SlotOption[], ApiError>({
-    queryKey: ["lesson-slots", slotDate, vehicleType, learnerId],
-    queryFn: () => {
-      const sp = new URLSearchParams({
-        date: slotDate,
-        vehicle_type: vehicleType,
-      });
-      if (isStaff && learnerId) sp.set("learner_id", learnerId);
-      return apiFetch<SlotOption[]>(`/api/lessons/slots?${sp.toString()}`);
-    },
-    enabled: isStaff || isLearner,
-  });
-
   const progressQuery = useQuery<ProgressResponse, ApiError>({
     queryKey: ["learner-progress", isStaff ? learnerId : "me"],
     queryFn: () =>
       apiFetch<ProgressResponse>(
-        isStaff ? `/api/learners/${learnerId}/progress` : "/api/learners/me/progress"
+        isStaff
+          ? `/api/learners/${learnerId}/progress`
+          : "/api/learners/me/progress",
       ),
-    enabled: Boolean(isLearner || (isStaff && learnerId)),
+    enabled: learnerReady,
+  });
+
+  const forLearner = (upcomingQuery.data ?? []).filter(
+    (l) => l.status === "SCHEDULED" && (!isStaff || l.learner === learnerId),
+  );
+  const bookedHours = forLearner
+    .filter((l) => l.kind !== "EXTRA")
+    .reduce((s, l) => s + hoursOf(l), 0);
+  const total = progressQuery.data?.lessons_total ?? 0;
+  const done = progressQuery.data?.lessons_used ?? 0;
+  const left = Math.max(0, total - done - bookedHours);
+  const kind = left > 0 ? "REGULAR" : "EXTRA";
+
+  const slotsQuery = useQuery<SlotOption[], ApiError>({
+    queryKey: ["lesson-slots", date, hours, learnerId],
+    queryFn: () => {
+      const sp = new URLSearchParams({
+        date,
+        vehicle_type: "CAR",
+        hours: String(hours),
+      });
+      if (isStaff && learnerId) sp.set("learner_id", learnerId);
+      return apiFetch<SlotOption[]>(`/api/lessons/slots?${sp.toString()}`);
+    },
+    enabled: learnerReady,
   });
 
   const bookMutation = useMutation({
@@ -123,18 +158,28 @@ function ScheduleContent() {
         body: JSON.stringify({
           learner_id: isStaff ? learnerId : null,
           start: slot.start,
-          vehicle_type: vehicleType,
+          vehicle_type: "CAR",
           instructor_id: slot.instructor_id,
           vehicle_id: slot.vehicle_id,
           kind,
+          hours,
         }),
       }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["lessons-list"] });
-      qc.invalidateQueries({ queryKey: ["lesson-slots"] });
-      qc.invalidateQueries({ queryKey: ["lessons-home"] });
+    onSuccess: (lesson) => {
+      for (const key of [
+        "lessons-list",
+        "lesson-slots",
+        "lessons-home",
+        "lessons-day",
+        "learner-progress",
+        "learners",
+      ]) {
+        qc.invalidateQueries({ queryKey: [key] });
+      }
       setPicked(null);
-      toast.success(t("Lesson booked. You can see it in the list."));
+      toast.success(
+        `${t("Booked")}: ${time(lesson.start)} – ${time(lesson.end)}`,
+      );
     },
     onError: (err: ApiError) => toast.error(err.message),
   });
@@ -143,262 +188,451 @@ function ScheduleContent() {
     mutationFn: (id: string) =>
       apiFetch<LessonRow>(`/api/lessons/${id}/cancel`, { method: "POST" }),
     onSuccess: (lesson) => {
-      qc.invalidateQueries({ queryKey: ["lessons-list"] });
-      qc.invalidateQueries({ queryKey: ["lesson-slots"] });
+      for (const key of [
+        "lessons-list",
+        "lesson-slots",
+        "lessons-home",
+        "lessons-day",
+        "learner-progress",
+      ]) {
+        qc.invalidateQueries({ queryKey: [key] });
+      }
       toast.success(
         lesson.status === "LATE_CANCELLED"
-          ? "Late cancelled (<3h): counts toward lesson total"
-          : "Lesson cancelled and slot freed"
+          ? t("Cancelled. Less than 3 hours' notice, so the hours still count.")
+          : t("Cancelled. The hours are back."),
       );
     },
     onError: (err: ApiError) => toast.error(err.message),
   });
 
-  const lessons = lessonsQuery.data ?? [];
-  const learners = learnersQuery.data?.results ?? [];
-  const learnerLabels = Object.fromEntries(
-    learners.map((l) => [l.id, l.full_name])
-  );
-
-  // Group lessons by instructor column
-  const byInstructor = new Map<string, LessonRow[]>();
-  for (const lesson of lessons) {
-    const arr = byInstructor.get(lesson.instructor_name) ?? [];
-    arr.push(lesson);
-    byInstructor.set(lesson.instructor_name, arr);
-  }
+  const slots = slotsQuery.data ?? [];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div>
-        <h1 className="text-3xl font-semibold tracking-tight">{t("Your lessons")}</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">
+          {isStaff ? t("Schedule") : t("Your lessons")}
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          {isStaff
+            ? t("Book driving sessions and see each instructor's day.")
+            : t(
+                "Book a session from one hour to another. Each hour uses one of your course hours.",
+              )}
+        </p>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-4 lg:col-span-2">
-          {lessonsQuery.isLoading ? (
-            <Skeleton className="h-56 w-full rounded-3xl" />
-          ) : lessons.length === 0 ? (
-            <Card className="rounded-3xl">
-              <CardContent className="py-10 text-center text-sm text-muted-foreground">
-                No lessons scheduled in the next 7 days.
-              </CardContent>
-            </Card>
-          ) : (
-            <div className="grid gap-4 md:grid-cols-2">
-              {Array.from(byInstructor.entries()).map(([instName, rows]) => (
-                <Card key={instName} className="rounded-3xl">
-                  <CardHeader className="pb-3">
-                    <CardTitle className="text-base">{instName}</CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-2.5">
-                    {rows.map((lesson) => (
-                      <div
-                        key={lesson.id}
-                        className="space-y-1.5 rounded-2xl border bg-background p-3 text-sm"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-medium">
-                            {lesson.learner_name}
-                          </span>
-                          <StatusBadge status={lesson.status} />
-                        </div>
-                        <p className="text-xs text-muted-foreground tabular-nums">
-                          {new Date(lesson.start).toLocaleDateString("en-IN", {
-                            weekday: "short",
-                            day: "numeric",
-                            month: "short",
-                          })}{" "}
-                          · {formatTime(lesson.start)}–{formatTime(lesson.end)}
-                        </p>
-                        <div className="flex items-center justify-between gap-2">
-                          <Badge variant="outline" className="rounded-full text-[11px]">
-                            {lesson.vehicle_name} · {lesson.kind}
-                          </Badge>
-                          {lesson.status === "SCHEDULED" && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-7 rounded-full text-xs text-destructive"
-                              disabled={cancelMutation.isPending}
-                              onClick={() => cancelMutation.mutate(lesson.id)}
-                            >
-                              <XCircle className="size-3.5" />
-                              <span>{t("Cancel")}</span>
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </CardContent>
-                </Card>
-              ))}
+      {/* Book a session */}
+      {(isStaff || isLearner) && (
+        <section className="space-y-5 rounded-3xl border bg-card p-5 sm:p-6">
+          <h2 className="flex items-center gap-2 text-lg font-semibold">
+            <CalendarPlus className="size-5 text-brand-olive" />{" "}
+            {t("Book a session")}
+          </h2>
+
+          {isStaff && (
+            <div className="max-w-sm space-y-1.5">
+              <Label>{t("1. Who is learning?")}</Label>
+              <Select
+                value={learnerId}
+                items={Object.fromEntries(
+                  learners.map((l) => [l.id, l.full_name]),
+                )}
+                onValueChange={(v) => {
+                  setLearnerId(v ?? "");
+                  setPicked(null);
+                }}
+              >
+                <SelectTrigger className="w-full rounded-xl">
+                  <SelectValue placeholder={t("Choose a learner")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {learners.map((l) => (
+                    <SelectItem key={l.id} value={l.id}>
+                      {l.full_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           )}
 
-          {progressQuery.data && (
-            <Card className="rounded-3xl">
-              <CardHeader>
-                <CardTitle className="text-base">
-                  {t("Skills")} ({progressQuery.data.lessons_used} / {progressQuery.data.lessons_total}{" "}
-                  {t("lessons done")})
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2.5">
-                {progressQuery.data.skills.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    No skill ratings yet.
-                  </p>
-                ) : (
-                  progressQuery.data.skills.map((s) => (
-                    <div key={s.skill} className="space-y-1">
-                      <div className="flex justify-between text-xs">
-                        <span>{s.skill.replace(/_/g, " ")}</span>
-                        <span className="font-semibold tabular-nums">
-                          {s.avg_score} / 5
-                        </span>
-                      </div>
-                      <div className="h-2 rounded-full bg-muted">
-                        <div
-                          className="h-full rounded-full bg-brand-olive"
-                          style={{ width: `${(s.avg_score / 5) * 100}%` }}
-                        />
-                      </div>
-                    </div>
-                  ))
+          {learnerReady && progressQuery.data && (
+            <div className="flex flex-wrap gap-2 text-sm">
+              <span className="rounded-full bg-muted px-3 py-1">
+                {done} {t("hours done")}
+              </span>
+              <span className="rounded-full bg-muted px-3 py-1">
+                {bookedHours} {t("hours booked")}
+              </span>
+              <span
+                className={cn(
+                  "rounded-full px-3 py-1 font-semibold",
+                  left > 0
+                    ? "bg-accent text-accent-foreground"
+                    : "bg-destructive/10 text-destructive",
                 )}
-              </CardContent>
-            </Card>
+              >
+                {left > 0
+                  ? `${left} ${t("hours left")}`
+                  : t("No course hours left · extra hours ₹450 each")}
+              </span>
+              <span className="px-1 py-1 text-muted-foreground">
+                {t("of")} {total}
+              </span>
+            </div>
           )}
-        </div>
 
-        {(isStaff || isLearner) && (
-          <Card className="h-fit rounded-3xl">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <CalendarPlus className="size-4" />
-                <span>{t("Book a lesson")}</span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {isStaff && (
-                <div className="space-y-1.5">
-                  <Label>Learner</Label>
-                  <Select
-                    value={learnerId}
-                    items={learnerLabels}
-                    onValueChange={(v) => setLearnerId(v ?? "")}
-                  >
-                    <SelectTrigger className="w-full rounded-xl">
-                      <SelectValue placeholder="Choose learner" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {learners.map((l) => (
-                        <SelectItem key={l.id} value={l.id}>
-                          {l.full_name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
+          <div className="space-y-2">
+            <Label>{isStaff ? t("2. Which day?") : t("Which day?")}</Label>
+            <div className="flex flex-wrap gap-2">
+              {days.map((d, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => {
+                    setDayIndex(i);
+                    setPicked(null);
+                  }}
+                  className={cn(
+                    "rounded-full border px-4 py-1.5 text-sm font-medium transition-colors",
+                    i === dayIndex
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "hover:bg-muted",
+                  )}
+                >
+                  {dayLabel(d, i, t)}
+                </button>
+              ))}
+            </div>
+          </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div className="space-y-1">
-                  <Label className="text-xs">Date</Label>
-                  <Input
-                    type="date"
-                    value={slotDate}
-                    onChange={(e) => setSlotDate(e.target.value)}
-                    className="rounded-xl"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Vehicle</Label>
-                  <Select
-                    value={vehicleType}
-                    items={VEHICLE_LABELS}
-                    onValueChange={(v) => {
-                      if (v === "CAR" || v === "SCOOTER") setVehicleType(v);
-                    }}
-                  >
-                    <SelectTrigger className="w-full rounded-xl">
-                      <SelectValue placeholder="Type" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="CAR">Car (45m)</SelectItem>
-                      <SelectItem value="SCOOTER">Scooter (30m)</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
+          <div className="space-y-2">
+            <Label>{isStaff ? t("3. How long?") : t("How long?")}</Label>
+            <div className="flex flex-wrap gap-2">
+              {LENGTHS.map((h) => (
+                <button
+                  key={h}
+                  type="button"
+                  onClick={() => {
+                    setHours(h);
+                    setPicked(null);
+                  }}
+                  className={cn(
+                    "rounded-full border px-4 py-1.5 text-sm font-medium transition-colors",
+                    h === hours
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "hover:bg-muted",
+                  )}
+                >
+                  {h} {h === 1 ? t("hour") : t("hours")}
+                </button>
+              ))}
+            </div>
+          </div>
 
-              <div className="flex gap-2">
-                {(["REGULAR", "EXTRA"] as const).map((k) => (
-                  <Button
-                    key={k}
+          <div className="space-y-2">
+            <Label>
+              {isStaff ? t("4. Pick a free time") : t("Pick a free time")}
+            </Label>
+            {!learnerReady ? (
+              <p className="text-sm text-muted-foreground">
+                {t("Choose a learner first.")}
+              </p>
+            ) : slotsQuery.isLoading ? (
+              <Skeleton className="h-10 w-full rounded-xl" />
+            ) : slots.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                {t(
+                  "No free time that day for this length. Try another day or a shorter session.",
+                )}
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {slots.map((s) => (
+                  <button
+                    key={s.start}
                     type="button"
-                    size="sm"
-                    variant={kind === k ? "default" : "outline"}
-                    className="rounded-full"
-                    onClick={() => setKind(k)}
+                    onClick={() => setPicked(s)}
+                    className={cn(
+                      "rounded-xl border px-3 py-2 text-sm tabular-nums transition-colors",
+                      picked?.start === s.start
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "bg-background hover:bg-muted",
+                    )}
                   >
-                    {k === "REGULAR" ? "Regular" : "Extra (₹450)"}
-                  </Button>
+                    {time(s.start)} – {time(s.end)}
+                  </button>
                 ))}
               </div>
+            )}
+          </div>
 
-              <div className="space-y-2 pt-1">
-                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  {t("Pick a time")}
-                </p>
-                {isStaff && !learnerId && (
-                  <p className="text-xs text-muted-foreground">{t("Choose a learner first.")}</p>
+          {picked && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-muted px-4 py-3">
+              <p className="text-sm">
+                <span className="font-semibold">
+                  {dayLabel(days[dayIndex], dayIndex, t)}, {time(picked.start)}{" "}
+                  – {time(picked.end)}
+                </span>{" "}
+                · {hours} {hours === 1 ? t("hour") : t("hours")}
+                {kind === "EXTRA" && (
+                  <span className="text-destructive">
+                    {" "}
+                    · ₹{450 * hours} {t("extra")}
+                  </span>
                 )}
-                {slotsQuery.isLoading ? (
-                  <Skeleton className="h-24 w-full rounded-xl" />
-                ) : (slotsQuery.data ?? []).length === 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    {t("No free times on this day. Try another date.")}
-                  </p>
-                ) : (
-                  <div className="flex max-h-72 flex-wrap gap-2 overflow-y-auto">
-                    {(slotsQuery.data ?? []).slice(0, 24).map((slot) => (
-                      <button
-                        key={`${slot.start}-${slot.instructor_id}`}
-                        type="button"
-                        disabled={(isStaff && !learnerId) || bookMutation.isPending}
-                        onClick={() => setPicked(picked?.start === slot.start && picked.instructor_id === slot.instructor_id ? null : slot)}
-                        aria-pressed={picked?.start === slot.start && picked.instructor_id === slot.instructor_id}
-                        className={`rounded-full border px-3 py-1.5 text-xs font-medium tabular-nums transition-colors disabled:opacity-50 ${
-                          picked?.start === slot.start && picked.instructor_id === slot.instructor_id
-                            ? "border-primary bg-primary text-primary-foreground"
-                            : "border-border bg-background hover:border-foreground/40"
-                        }`}
-                      >
-                        {formatTime(slot.start)}
-                      </button>
-                    ))}
+              </p>
+              <Button
+                className="rounded-full"
+                disabled={bookMutation.isPending}
+                onClick={() => bookMutation.mutate(picked)}
+              >
+                {bookMutation.isPending
+                  ? t("Booking...")
+                  : t("Book this session")}
+              </Button>
+            </div>
+          )}
+        </section>
+      )}
+
+      {isStaff ? (
+        <DayPlan
+          dayIndex={planDay}
+          setDayIndex={setPlanDay}
+          days={days}
+          onCancel={(id) => cancelMutation.mutate(id)}
+        />
+      ) : (
+        <section className="space-y-3">
+          <h2 className="text-lg font-semibold">{t("Coming up")}</h2>
+          {upcomingQuery.isLoading ? (
+            <Skeleton className="h-24 w-full rounded-3xl" />
+          ) : forLearner.length === 0 ? (
+            <p className="rounded-3xl border bg-card px-5 py-6 text-sm text-muted-foreground">
+              {t("Nothing booked yet. Pick a day and time above.")}
+            </p>
+          ) : (
+            <ul className="divide-y rounded-3xl border bg-card">
+              {forLearner.map((l) => (
+                <li
+                  key={l.id}
+                  className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"
+                >
+                  <div>
+                    <p className="font-medium">
+                      {new Intl.DateTimeFormat("en-IN", {
+                        weekday: "short",
+                        day: "numeric",
+                        month: "short",
+                      }).format(new Date(l.start))}
+                      , {time(l.start)} – {time(l.end)}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      {hoursOf(l)} {hoursOf(l) === 1 ? t("hour") : t("hours")} ·{" "}
+                      {l.instructor_name} · {l.vehicle_name}
+                    </p>
                   </div>
-                )}
-                {picked && (slotsQuery.data ?? []).some((s) => s.start === picked.start && s.instructor_id === picked.instructor_id) && (
-                  <button
-                    type="button"
-                    disabled={bookMutation.isPending || (isStaff && !learnerId)}
-                    onClick={() => bookMutation.mutate(picked)}
-                    className="mt-2 inline-flex h-11 w-full items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="rounded-full text-destructive"
+                    disabled={cancelMutation.isPending}
+                    onClick={() => cancelMutation.mutate(l.id)}
                   >
-                    {bookMutation.isPending
-                      ? t("Booking...")
-                      : `${t("Book this lesson")} · ${formatTime(picked.start)}`}
-                  </button>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        )}
-      </div>
+                    <XCircle className="size-4" /> {t("Cancel")}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </div>
+  );
+}
+
+/** One row per instructor, hours across the top, each session drawn as a block. */
+function DayPlan({
+  dayIndex,
+  setDayIndex,
+  days,
+  onCancel,
+}: {
+  dayIndex: number;
+  setDayIndex: (i: number) => void;
+  days: Date[];
+  onCancel: (id: string) => void;
+}) {
+  const t = useT();
+  const date = localIso(days[dayIndex]);
+  const [open, setOpen] = useState<LessonRow | null>(null);
+  const dayQuery = useQuery<LessonRow[], ApiError>({
+    queryKey: ["lessons-day", date],
+    queryFn: () =>
+      apiFetch<LessonRow[]>(`/api/lessons?from=${date}&to=${date}`),
+  });
+  const lessons = (dayQuery.data ?? []).filter((l) => l.status !== "CANCELLED");
+  const rows = new Map<string, LessonRow[]>();
+  for (const l of lessons)
+    rows.set(l.instructor_name, [...(rows.get(l.instructor_name) ?? []), l]);
+  const hourMarks = Array.from(
+    { length: DAY_LAST_HOUR - DAY_FIRST_HOUR },
+    (_, i) => DAY_FIRST_HOUR + i,
+  );
+  const bookedHours = lessons
+    .filter((l) => l.status === "SCHEDULED")
+    .reduce((s, l) => s + hoursOf(l), 0);
+
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold">{t("Day plan")}</h2>
+          <p className="text-sm text-muted-foreground">
+            {lessons.length} {t("sessions")} · {bookedHours} {t("hours booked")}{" "}
+            · {rows.size} {t("instructors busy")}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {days.map((d, i) => (
+            <button
+              key={i}
+              type="button"
+              onClick={() => setDayIndex(i)}
+              className={cn(
+                "rounded-full border px-3 py-1 text-xs font-medium",
+                i === dayIndex
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "hover:bg-muted",
+              )}
+            >
+              {dayLabel(d, i, t)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {dayQuery.isLoading ? (
+        <Skeleton className="h-40 w-full rounded-3xl" />
+      ) : rows.size === 0 ? (
+        <p className="rounded-3xl border bg-card px-5 py-6 text-sm text-muted-foreground">
+          {t("No sessions booked that day.")}
+        </p>
+      ) : (
+        <div className="overflow-x-auto rounded-3xl border bg-card">
+          <div style={{ minWidth: 180 + hourMarks.length * HOUR_PX }}>
+            <div className="flex border-b text-[11px] text-muted-foreground">
+              <div className="w-[180px] shrink-0 px-4 py-2 font-semibold uppercase tracking-wider">
+                {t("Instructor")}
+              </div>
+              {hourMarks.map((h) => (
+                <div
+                  key={h}
+                  style={{ width: HOUR_PX }}
+                  className="shrink-0 border-l px-1.5 py-2 tabular-nums"
+                >
+                  {h > 12 ? `${h - 12} pm` : h === 12 ? "12 pm" : `${h} am`}
+                </div>
+              ))}
+            </div>
+            {Array.from(rows.entries()).map(([name, items]) => (
+              <div key={name} className="flex border-b last:border-b-0">
+                <div className="w-[180px] shrink-0 truncate px-4 py-3 text-sm font-medium">
+                  {name}
+                </div>
+                <div
+                  className="relative h-14 shrink-0"
+                  style={{ width: hourMarks.length * HOUR_PX }}
+                >
+                  {hourMarks.map((h, i) => (
+                    <div
+                      key={h}
+                      className="absolute inset-y-0 border-l"
+                      style={{ left: i * HOUR_PX }}
+                    />
+                  ))}
+                  {items.map((l) => {
+                    const s = new Date(l.start);
+                    const offset =
+                      (s.getHours() + s.getMinutes() / 60 - DAY_FIRST_HOUR) *
+                      HOUR_PX;
+                    const width =
+                      ((new Date(l.end).getTime() - s.getTime()) / 3_600_000) *
+                      HOUR_PX;
+                    const done = l.status === "COMPLETED";
+                    return (
+                      <button
+                        key={l.id}
+                        type="button"
+                        onClick={() => setOpen(l)}
+                        title={`${l.learner_name} · ${time(l.start)}–${time(l.end)}`}
+                        className={cn(
+                          "absolute top-1.5 bottom-1.5 overflow-hidden rounded-xl px-2 text-left text-[11px] leading-tight",
+                          l.status === "SCHEDULED" &&
+                            "bg-primary text-primary-foreground",
+                          done && "bg-muted text-muted-foreground",
+                          l.status === "LATE_CANCELLED" &&
+                            "bg-destructive/10 text-destructive",
+                        )}
+                        style={{ left: offset + 2, width: width - 4 }}
+                      >
+                        <span className="block truncate pt-1 font-semibold">
+                          {l.learner_name}
+                        </span>
+                        <span className="block truncate opacity-80">
+                          {time(l.start)}–{time(l.end)} · {l.vehicle_name}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {open && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card px-4 py-3">
+          <div className="text-sm">
+            <p className="font-semibold">
+              {open.learner_name} · {time(open.start)} – {time(open.end)} (
+              {hoursOf(open)} {hoursOf(open) === 1 ? t("hour") : t("hours")})
+            </p>
+            <p className="flex items-center gap-2 text-muted-foreground">
+              <Clock className="size-3.5" /> {open.instructor_name} ·{" "}
+              {open.vehicle_name} <StatusBadge status={open.status} />
+            </p>
+          </div>
+          <div className="flex gap-2">
+            {open.status === "SCHEDULED" && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="rounded-full text-destructive"
+                onClick={() => {
+                  onCancel(open.id);
+                  setOpen(null);
+                }}
+              >
+                <XCircle className="size-4" /> {t("Cancel session")}
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant="ghost"
+              className="rounded-full"
+              onClick={() => setOpen(null)}
+            >
+              {t("Close")}
+            </Button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 

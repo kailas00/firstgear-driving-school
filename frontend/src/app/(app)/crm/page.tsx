@@ -45,6 +45,10 @@ function CrmInboxContent() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight">Inbox</h1>
+          <p className="text-sm text-muted-foreground">
+            People who asked about lessons. Call or WhatsApp them, then press
+            the black button for the next step.
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           <DutyToggle />
@@ -104,14 +108,19 @@ function CrmInboxContent() {
                 key={fu.id}
                 className="flex flex-col gap-3 rounded-2xl border border-destructive/30 bg-card px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between"
               >
-                <Link href={`/crm/${fu.enquiry}`} className="min-w-0 flex-1 space-y-0.5">
+                <Link
+                  href={`/crm/${fu.enquiry}`}
+                  className="min-w-0 flex-1 space-y-0.5"
+                >
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium">{fu.enquiry_name}</span>
                     <span className="text-xs text-muted-foreground tabular-nums">
                       {fu.enquiry_phone}
                     </span>
                   </div>
-                  <p className="text-sm text-foreground">{fu.note || "Follow-up due"}</p>
+                  <p className="text-sm text-foreground">
+                    {fu.note || "Follow-up due"}
+                  </p>
                   <p className="text-xs text-muted-foreground">
                     Due {new Date(fu.due_at).toLocaleString("en-IN")} ·{" "}
                     {fu.assigned_to_name || "Unassigned"}
@@ -146,7 +155,8 @@ function CrmInboxContent() {
             </>
           ) : activeEnquiriesQuery.isError ? (
             <div className="rounded-3xl border border-destructive/40 bg-card p-6 text-sm text-destructive">
-              {activeEnquiriesQuery.error?.message || "Failed to load enquiries."}
+              {activeEnquiriesQuery.error?.message ||
+                "Failed to load enquiries."}
             </div>
           ) : (activeEnquiriesQuery.data?.results ?? []).length === 0 ? (
             <p className="rounded-3xl border bg-card p-8 text-center text-sm text-muted-foreground">
