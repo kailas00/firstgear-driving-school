@@ -179,6 +179,7 @@ class SmartBreakdownTests(TestCase):
         from apps.recovery.models import Unavailability
 
         self.car_b.delete()
+        self._lesson(timezone.now() + timedelta(hours=2))
         self._report()
         breakdown_id = self.car_a.breakdowns.get().id
         self.assertTrue(Unavailability.objects.filter(vehicle=self.car_a, active=True).exists())
@@ -249,3 +250,16 @@ class MoveRulesTests(SmartBreakdownTests):
         start = (lesson.start + timedelta(hours=2)).isoformat()
         res = self.client.post(f"/api/lessons/{lesson.id}/move", {"start": start}, format="json")
         self.assertEqual(res.status_code, 409)
+
+
+class BreakdownReporterTests(SmartBreakdownTests):
+    def test_instructor_cannot_report_a_car_they_are_not_teaching_in(self):
+        self.client.force_authenticate(user=self.inst)
+        res = self.client.post(
+            "/api/fleet/breakdowns",
+            {"vehicle": str(self.car_b.id), "description": "Flat tyre"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 403)
+        self.car_b.refresh_from_db()
+        self.assertEqual(self.car_b.status, Vehicle.Status.AVAILABLE)

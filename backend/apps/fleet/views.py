@@ -67,6 +67,23 @@ class BreakdownViewSet(viewsets.GenericViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         vehicle = get_object_or_404(Vehicle, pk=vehicle_id)
+        if request.user.role == User.Role.INSTRUCTOR:
+            # A report takes the car off the road and moves other people's lessons,
+            # so instructors can only report a car they're teaching in now or soon.
+            from datetime import timedelta
+
+            near = timezone.now()
+            if not Lesson.objects.filter(
+                vehicle=vehicle,
+                instructor=request.user,
+                status=Lesson.Status.SCHEDULED,
+                end__gte=near - timedelta(hours=12),
+                start__lte=near + timedelta(hours=48),
+            ).exists():
+                return Response(
+                    {"detail": "You can only report a car you're teaching in today or tomorrow. Ask staff to report this one."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
 
         photo_path = ""
         media_type = ""

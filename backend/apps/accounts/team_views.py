@@ -139,7 +139,7 @@ class TeamMemberDetailView(APIView):
         target = get_object_or_404(
             User.objects.select_related("instructor_profile"),
             pk=user_id,
-            role__in=(User.Role.OWNER, User.Role.STAFF, User.Role.INSTRUCTOR),
+            role__in=MANAGED_ROLES  # never owners: no owner can reset another owner's password,
         )
         if "is_active" in request.data:
             new_active = bool(request.data["is_active"])
