@@ -42,6 +42,8 @@ INSTALLED_APPS = [
     "apps.vault",
     "apps.crm",
     "apps.reminders",
+    "apps.insights",
+    "apps.tracking",
 ]
 
 MIDDLEWARE = [
