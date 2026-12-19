@@ -1,7 +1,7 @@
 # TODO(core): WhatsApp OTP login, staff 2FA, rate limiting, login lockout
 
 from django.contrib.auth import authenticate, login, logout
-from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
+from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import status, viewsets
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -22,7 +22,6 @@ def csrf_view(request):
     return Response({"detail": "ok"})
 
 
-@csrf_protect
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def login_view(request):
@@ -44,6 +43,11 @@ def login_view(request):
 
     login(request, user)
     return Response(UserMeSerializer(user).data)
+
+
+# DRF's @api_view marks the view csrf_exempt; clear it so CsrfViewMiddleware
+# enforces CSRF on login requests from unauthenticated clients.
+login_view.csrf_exempt = False
 
 
 @api_view(["POST"])
