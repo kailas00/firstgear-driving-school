@@ -129,7 +129,7 @@ Applies to the whole frontend; strongest on public pages, calmer on staff screen
 - **Type:** large, tight, two-line sans-serif headlines; small uppercase letter-spaced "eyebrow" labels above section titles; muted grey supporting text.
 - **Shapes:** big rounded cards (~24 px radius), fully rounded pill buttons; primary = black pill with a small white circular arrow icon; secondary = outlined pill.
 - **Layout:** generous whitespace, image-led cards with a small avatar + label + round arrow button at the bottom, list rows with a circular thumbnail and a round arrow button.
-- **Imagery for FirstGear:** real learners, cars, scooters, road scenes (own photos or licensed stock), never the reference image's artwork.
+- **Imagery for FirstGear:** AI-generated images are allowed and preferred for speed (user's call), alongside own photos or licensed stock; never the reference image's artwork. Rules: one consistent style across the set (soft studio light, off-white/olive backgrounds, lime accent touches); subjects are learners, dual-control cars, scooters, instructors, Pune streets, road signs; no real identifiable people, no real brand logos or number plates, no text baked into images; compressed WebP, stored in `frontend/public/images/`.
 - **Staff screens** (inbox, timeline, tables) reuse the colours, type and radii, but stay data-dense: lime only for status highlights (e.g. "Waiting for reply"), no large imagery.
 
 ## 7.6 Decisions from the design review (builder's calls, marked as such)
