@@ -31,8 +31,20 @@ const COURSES = [
 
 export default function HomePage() {
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <header className="mx-auto flex max-w-5xl items-center justify-between px-6 py-6">
+    <div className="relative min-h-screen overflow-hidden bg-background text-foreground">
+      <div className="pointer-events-none fixed inset-x-0 top-0 z-0 h-[680px] select-none overflow-hidden">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/images/hero-bg.jpg"
+          alt=""
+          aria-hidden="true"
+          className="h-full w-full object-cover object-right opacity-[0.14]"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-background/30 via-background/55 to-background" />
+        <div className="absolute inset-0 bg-gradient-to-r from-background/85 via-background/40 to-transparent" />
+      </div>
+
+      <header className="relative z-10 mx-auto flex max-w-5xl items-center justify-between px-6 py-6">
         <Link href="/" className="flex items-center">
           <FirstGearLogo />
         </Link>
@@ -48,7 +60,7 @@ export default function HomePage() {
         </nav>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-16 px-6 pb-20 pt-10 sm:pt-16">
+      <main className="relative z-10 mx-auto max-w-5xl space-y-16 px-6 pb-20 pt-10 sm:pt-16">
         <section className="space-y-6">
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-brand-olive">
             <T>Driving school · Pune</T>
