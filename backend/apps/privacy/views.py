@@ -38,6 +38,8 @@ def _build_overview(
         "username": learner.user.username,
         "full_name": full_name,
         "phone_masked": phone_hint(learner.user.phone) if learner.user.phone else "",
+        # Staff call learners and fill RTO forms, so they see the real number.
+        "phone": (learner.user.phone or "") if include_staff_notes else "",
         "date_of_birth": learner.date_of_birth.isoformat() if learner.date_of_birth else None,
         "pickup_address": learner.pickup_address,
         "prefers_female_instructor": learner.prefers_female_instructor,

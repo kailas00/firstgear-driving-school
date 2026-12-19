@@ -8,6 +8,7 @@ import { ApiError, apiFetch } from "@/lib/api";
 import { RequireRole, useMe } from "@/lib/auth";
 import { formatPaise } from "@/lib/money";
 import { StatusBadge } from "@/components/status-badge";
+import { EnrollPanel } from "@/components/learner/enroll-panel";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -19,6 +20,7 @@ interface OverviewResponse {
     username: string;
     full_name: string;
     phone_masked: string;
+    phone?: string;
     date_of_birth: string | null;
     pickup_address: string;
     prefers_female_instructor: boolean;
@@ -75,6 +77,7 @@ function Learner360Content() {
   const params = useParams<{ id: string }>();
   const id = params?.id ?? "";
   const { data: me } = useMe();
+  const isStaffViewer = me?.role === "OWNER" || me?.role === "STAFF";
   const canExport =
     me?.role === "OWNER" || me?.role === "LEARNER" || me?.role === "PARENT";
 
@@ -117,7 +120,14 @@ function Learner360Content() {
             {d.profile.full_name}
           </h1>
           <p className="text-sm text-muted-foreground">
-            {d.profile.phone_masked || "No phone"} · {d.profile.pickup_address || "No pickup set"}
+            {d.profile.phone ? (
+              <a href={`tel:${d.profile.phone}`} className="underline underline-offset-2">
+                {d.profile.phone}
+              </a>
+            ) : (
+              d.profile.phone_masked || "No phone"
+            )}{" "}
+            · {d.profile.pickup_address || "No pickup set"}
           </p>
         </div>
 
@@ -163,6 +173,11 @@ function Learner360Content() {
                   </p>
                 </div>
               ))}
+              {isStaffViewer && !(d.enrollments ?? []).some((e) => e.status === "ACTIVE") && (
+                <div className="sm:col-span-2">
+                  <EnrollPanel learnerId={d.profile.id} />
+                </div>
+              )}
               {(d.enrollments ?? []).map((e) => (
                 <div key={e.id}>
                   <p className="text-xs text-muted-foreground">{e.course_name}</p>
