@@ -29,8 +29,12 @@ from .services import haversine_km
 OSRM_TRIP = "https://router.project-osrm.org/trip/v1/driving"
 SCHOOL = ("FirstGear school, Kothrud", 18.5074, 73.8077)
 MAX_PICKUPS = 6
-LOOP_SECONDS = 360  # one full round, sped up so the car visibly moves
-SPEED_KMH = 25
+SPEED_KMH = 25  # typical Pune city driving speed; the round runs in real time
+
+
+def loop_seconds(total_km: float) -> float:
+    """How long one full round takes at city speed."""
+    return max(60.0, total_km / SPEED_KMH * 3600)
 PLAN_CACHE_SECONDS = 6 * 3600
 
 # Public centre points of Pune areas (not anyone's address).
@@ -150,7 +154,8 @@ def demo_position(now: float | None = None, *, include_path: bool = False) -> di
     marks = _stop_marks(path, cum, ordered)
 
     now = time.time() if now is None else now
-    target = ((now % LOOP_SECONDS) / LOOP_SECONDS) * total
+    loop = loop_seconds(total)
+    target = ((now % loop) / loop) * total
 
     seg = next((i for i in range(len(cum) - 1) if cum[i + 1] >= target), len(cum) - 2)
     a, b = path[seg], path[seg + 1]

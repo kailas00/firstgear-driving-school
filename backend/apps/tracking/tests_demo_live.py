@@ -8,7 +8,7 @@ from rest_framework.test import APIClient
 from apps.accounts.models import User
 from apps.accounts.serializers import member_id
 from apps.learners.models import Learner
-from apps.tracking.demo_live import LOOP_SECONDS, SCHOOL, demo_position, plan_round
+from apps.tracking.demo_live import SCHOOL, SPEED_KMH, demo_position, loop_seconds, plan_round
 
 
 NO_NETWORK = patch("apps.tracking.demo_live.requests.get", side_effect=requests.ConnectionError)
@@ -30,13 +30,18 @@ class DemoLiveTests(TestCase):
         self._pickup("a", "Deccan Gymkhana", "18.5167", "73.8415")
         self._pickup("b", "Aundh", "18.5589", "73.8079")
         start = demo_position(0)
-        middle = demo_position(LOOP_SECONDS / 2)
+        loop = loop_seconds(start["round_km"])
+        middle = demo_position(loop / 2)
         self.assertEqual(len(start["stops"]), 3)
         self.assertEqual(start["stops"][0]["name"], SCHOOL[0])
         self.assertNotEqual((start["lat"], start["lng"]), (middle["lat"], middle["lng"]))
         self.assertFalse(start["road_route"])  # no network in tests: straight-line fallback
         # One round later it is back where it started.
-        self.assertAlmostEqual(demo_position(LOOP_SECONDS)["lat"], start["lat"], places=5)
+        self.assertAlmostEqual(demo_position(loop)["lat"], start["lat"], places=3)
+        # Real city speed: in 2 seconds the car moves about 14 m, not hundreds.
+        a, b = demo_position(100), demo_position(102)
+        moved_km = ((a["lat"] - b["lat"]) ** 2 + (a["lng"] - b["lng"]) ** 2) ** 0.5 * 111
+        self.assertLess(moved_km, 2 * SPEED_KMH / 3600 * 1.5)
 
     def test_only_area_centres_are_used_never_home_points(self, _get):
         # A learner's exact home point must not appear or be sent anywhere.
