@@ -28,6 +28,19 @@ PUNE_AREAS = [
     "Koregaon Park, Pune",
     "Shivajinagar, Pune",
 ]
+# A real spot in each area, so pickups land in the right place on the map.
+AREA_COORDS = {
+    "Baner, Pune": ("18.559000", "73.786800"),
+    "Aundh, Pune": ("18.558900", "73.807900"),
+    "Kothrud, Pune": ("18.503800", "73.807500"),
+    "Viman Nagar, Pune": ("18.567900", "73.914300"),
+    "Wakad, Pune": ("18.599100", "73.762900"),
+    "Deccan Gymkhana, Pune": ("18.516700", "73.841500"),
+    "Kalyani Nagar, Pune": ("18.548600", "73.902300"),
+    "Magarpatta, Pune": ("18.515800", "73.927200"),
+    "Koregaon Park, Pune": ("18.536200", "73.893900"),
+    "Shivajinagar, Pune": ("18.530800", "73.847500"),
+}
 
 FIRST_NAMES = [
     "Vivaan", "Saanvi", "Arjun", "Anvi", "Kabir", "Myra", "Reyansh", "Sara",
@@ -106,8 +119,8 @@ class Command(BaseCommand):
                 defaults={
                     "date_of_birth": dob,
                     "pickup_address": PUNE_AREAS[i % len(PUNE_AREAS)],
-                    "pickup_lat": "18.559000",
-                    "pickup_lng": "73.786800",
+                    "pickup_lat": AREA_COORDS[PUNE_AREAS[i % len(PUNE_AREAS)]][0],
+                    "pickup_lng": AREA_COORDS[PUNE_AREAS[i % len(PUNE_AREAS)]][1],
                     "prefers_female_instructor": i % 3 == 0,
                 },
             )
