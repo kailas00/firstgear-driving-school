@@ -43,7 +43,7 @@ export function WaitlistButton({ date, hours }: { date: string; hours: number })
   const mine = (query.data ?? []).find((e) => e.on_date === date);
   if (mine) {
     return (
-      <span className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl bg-brand-lime/30 px-4 py-3 text-sm text-foreground">
+      <span className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl bg-accent/60 px-4 py-3 text-sm text-foreground">
         <span>
           {t("You're number")} <b className="tabular-nums">{mine.place}</b>{" "}
           {t("on the waitlist for this day. If a time frees up, we book it for you and message you.")}

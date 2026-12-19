@@ -1,7 +1,7 @@
 from unittest.mock import MagicMock, patch
 
 import requests
-from django.test import SimpleTestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 
 from apps.notifications.senders import ConsoleSender, SendError, get_sender, send_quietly
 
@@ -60,3 +60,25 @@ class OpenWASenderTests(SimpleTestCase):
     @override_settings(WHATSAPP_PROVIDER="console")
     def test_console_still_default(self):
         self.assertIsInstance(get_sender(), ConsoleSender)
+
+
+class InAppNoticeTests(TestCase):
+    def test_sent_message_lands_in_inbox_and_can_be_read(self):
+        from rest_framework.test import APIClient
+
+        from apps.accounts.models import User
+        from apps.notifications.senders import send_quietly
+
+        u = User.objects.create_user(username="nt1", password="x", role=User.Role.LEARNER, phone="+919988100001")
+        other = User.objects.create_user(username="nt2", password="x", role=User.Role.LEARNER,
+                                         phone="+919988100002")
+        send_quietly("+919988100001", "FirstGear: Your lesson is now on 21 Dec, 10:00 AM.")
+        c = APIClient()
+        c.force_authenticate(user=u)
+        data = c.get("/api/notices/me").json()
+        self.assertEqual(data["unread"], 1)
+        self.assertEqual(data["items"][0]["body"], "Your lesson is now on 21 Dec, 10:00 AM.")
+        c.post("/api/notices/read")
+        self.assertEqual(c.get("/api/notices/me").json()["unread"], 0)
+        c.force_authenticate(user=other)
+        self.assertEqual(c.get("/api/notices/me").json()["items"], [])

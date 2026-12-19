@@ -44,7 +44,23 @@ def get_sender() -> MessageSender:
     raise NotImplementedError(f"Unsupported WHATSAPP_PROVIDER: {provider}")
 
 
+def notify_in_app(to: str, body: str) -> int:
+    """Put the message in the FirstGear inbox of whoever has this phone number."""
+    try:
+        from apps.accounts.models import User
+
+        from .models import Notice
+
+        users = list(User.objects.filter(phone=to, is_active=True))
+        Notice.objects.bulk_create([Notice(user=u, body=body.removeprefix("FirstGear: ")) for u in users])
+        return len(users)
+    except Exception:
+        logger.exception("Could not save in-app notice")
+        return 0
+
+
 def send_quietly(to: str, body: str) -> bool:
+    notify_in_app(to, body)
     try:
         get_sender().send(to, body)
         return True
