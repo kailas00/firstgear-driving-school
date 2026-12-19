@@ -11,6 +11,8 @@ export type NavIconKey =
   | "billing"
   | "licences"
   | "documents"
+  | "tracking"
+  | "audit"
   | "learners"
   | "courses"
   | "vehicles"
@@ -93,6 +95,20 @@ const DOCUMENTS: NavItem = {
   icon: "documents",
 };
 
+const TRACKING: NavItem = {
+  label: "Tracking",
+  href: "/tracking",
+  description: "Live pickup location and ETA.",
+  icon: "tracking",
+};
+
+const AUDIT: NavItem = {
+  label: "Audit log",
+  href: "/audit",
+  description: "Owner-only security audit trail.",
+  icon: "audit",
+};
+
 const LEARNERS: NavItem = {
   label: "Learners",
   href: "/learners",
@@ -134,6 +150,8 @@ export const NAV_BY_ROLE: Record<Role, readonly NavItem[]> = {
     LICENCES,
     BILLING,
     DOCUMENTS,
+    TRACKING,
+    AUDIT,
     INSTRUCTORS,
   ],
   STAFF: [
@@ -146,12 +164,13 @@ export const NAV_BY_ROLE: Record<Role, readonly NavItem[]> = {
     LICENCES,
     BILLING,
     DOCUMENTS,
+    TRACKING,
     INSTRUCTORS,
   ],
-  INSTRUCTOR: [DASHBOARD, TODAY, MY_TRIALS, VEHICLES],
+  INSTRUCTOR: [DASHBOARD, TODAY, MY_TRIALS, TRACKING, VEHICLES],
   MECHANIC: [DASHBOARD, VEHICLES],
-  LEARNER: [DASHBOARD, SCHEDULE, BILLING, LICENCES, DOCUMENTS],
-  PARENT: [DASHBOARD, SCHEDULE, BILLING, LICENCES, DOCUMENTS],
+  LEARNER: [DASHBOARD, SCHEDULE, TRACKING, BILLING, LICENCES, DOCUMENTS],
+  PARENT: [DASHBOARD, SCHEDULE, TRACKING, BILLING, LICENCES, DOCUMENTS],
 };
 
 export function getNavForRole(role: Role): readonly NavItem[] {

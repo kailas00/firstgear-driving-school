@@ -1,9 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
 import { getNavForRole } from "@/config/nav";
+import { ApiError, apiFetch } from "@/lib/api";
 import { useMe } from "@/lib/auth";
+import { formatPaise } from "@/lib/money";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -13,32 +16,197 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
+interface Metric {
+  value: number | null;
+  unit: string;
+  note: string;
+}
+
+interface InsightsSummary {
+  from: string;
+  to: string;
+  revenue_total: Metric;
+  revenue_by_course: { course: string; value: number; unit: string; note: string }[];
+  car_costs: { vehicle_id: string; vehicle_name: string; value: number; unit: string; note: string }[];
+  utilisation: { vehicle_id: string; vehicle_name: string; value: number; unit: string; note: string }[];
+  first_try_pass_rate: Metric;
+  conversion: {
+    value: number;
+    by_source: { source: string; enquiries: number; enrolled: number; conversion_pct: number }[];
+  };
+}
+
 export default function DashboardPage() {
   const { data: me } = useMe();
+  const isOwner = me?.role === "OWNER";
   const displayName = me ? me.first_name.trim() || me.username : "";
   const links = me
     ? getNavForRole(me.role).filter((item) => item.href !== "/dashboard")
     : [];
 
+  const insightsQuery = useQuery<InsightsSummary, ApiError>({
+    queryKey: ["insights-summary"],
+    queryFn: () => apiFetch<InsightsSummary>("/api/insights/summary"),
+    enabled: isOwner,
+  });
+
+  const data = insightsQuery.data;
+  const maxRev = Math.max(1, ...(data?.revenue_by_course.map((r) => r.value) ?? [1]));
+  const maxSrc = Math.max(1, ...(data?.conversion.by_source.map((r) => r.enquiries) ?? [1]));
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div className="space-y-1">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-olive">
+          FirstGear workspace
+        </p>
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-semibold tracking-tight">
+          <h1 className="text-3xl font-semibold tracking-tight">
             Welcome{displayName ? `, ${displayName}` : ""}
           </h1>
-          {me && <Badge variant="secondary">{me.role}</Badge>}
+          {me && (
+            <Badge variant="secondary" className="rounded-full">
+              {me.role}
+            </Badge>
+          )}
         </div>
-        <p className="text-sm text-muted-foreground">
-          Choose a section below to view your records.
-        </p>
       </div>
 
-      {links.length > 0 ? (
+      {isOwner && data && (
+        <div className="space-y-6">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Card className="rounded-3xl">
+              <CardContent className="pt-6">
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Revenue (30d)
+                </p>
+                <p className="mt-2 text-3xl font-semibold tabular-nums">
+                  {formatPaise(data.revenue_total.value ?? 0)}
+                </p>
+                <p className="text-xs text-muted-foreground">{data.revenue_total.note}</p>
+              </CardContent>
+            </Card>
+            <Card className="rounded-3xl">
+              <CardContent className="pt-6">
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  First-try pass rate
+                </p>
+                <p className="mt-2 text-3xl font-semibold tabular-nums">
+                  {data.first_try_pass_rate.value !== null
+                    ? `${data.first_try_pass_rate.value}%`
+                    : "—"}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {data.first_try_pass_rate.note}
+                </p>
+              </CardContent>
+            </Card>
+            <Card className="rounded-3xl bg-accent/60">
+              <CardContent className="pt-6">
+                <p className="text-xs font-semibold uppercase tracking-wider text-brand-olive">
+                  Enquiries (30d)
+                </p>
+                <p className="mt-2 text-3xl font-semibold tabular-nums text-foreground">
+                  {data.conversion.value}
+                </p>
+                <p className="text-xs text-foreground/75">
+                  Across {data.conversion.by_source.length} channels
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Card className="rounded-3xl">
+              <CardHeader>
+                <CardTitle className="text-base">Revenue by course</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {data.revenue_by_course.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">No payments yet.</p>
+                ) : (
+                  data.revenue_by_course.map((row) => (
+                    <div key={row.course} className="space-y-1">
+                      <div className="flex justify-between text-sm">
+                        <span className="font-medium">{row.course}</span>
+                        <span className="tabular-nums text-muted-foreground">
+                          {formatPaise(row.value)}
+                        </span>
+                      </div>
+                      <div className="h-2.5 rounded-full bg-muted">
+                        <div
+                          className="h-full rounded-full bg-primary"
+                          style={{ width: `${Math.round((row.value / maxRev) * 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="rounded-3xl">
+              <CardHeader>
+                <CardTitle className="text-base">Conversion by source</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {data.conversion.by_source.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">No enquiries yet.</p>
+                ) : (
+                  data.conversion.by_source.map((row) => (
+                    <div key={row.source} className="space-y-1">
+                      <div className="flex justify-between text-sm">
+                        <span className="font-medium">{row.source}</span>
+                        <span className="text-xs tabular-nums text-muted-foreground">
+                          {row.enrolled}/{row.enquiries} ({row.conversion_pct}%)
+                        </span>
+                      </div>
+                      <div className="h-2.5 rounded-full bg-muted">
+                        <div
+                          className="h-full rounded-full bg-brand-olive"
+                          style={{ width: `${Math.round((row.enquiries / maxSrc) * 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {data.utilisation.length > 0 && (
+            <Card className="rounded-3xl">
+              <CardHeader>
+                <CardTitle className="text-base">Vehicle utilisation</CardTitle>
+              </CardHeader>
+              <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {data.utilisation.slice(0, 6).map((v) => (
+                  <div key={v.vehicle_id} className="space-y-1 rounded-2xl border bg-background p-3">
+                    <div className="flex justify-between text-sm">
+                      <span className="font-medium">{v.vehicle_name}</span>
+                      <span className="tabular-nums text-xs text-muted-foreground">
+                        {v.value}%
+                      </span>
+                    </div>
+                    <div className="h-2 rounded-full bg-muted">
+                      <div
+                        className="h-full rounded-full bg-brand-olive"
+                        style={{ width: `${Math.min(100, v.value)}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
+
+      {links.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {links.map((item) => (
             <Link key={item.href} href={item.href} className="group block">
-              <Card className="h-full transition-colors group-hover:border-primary/50">
+              <Card className="h-full rounded-3xl transition-colors group-hover:border-foreground/30">
                 <CardHeader>
                   <CardTitle className="flex items-center justify-between text-base">
                     <span>{item.label}</span>
@@ -50,18 +218,6 @@ export default function DashboardPage() {
             </Link>
           ))}
         </div>
-      ) : (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Your account is ready</CardTitle>
-            <CardDescription>
-              Additional learner and parent features will be available soon.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="text-sm text-muted-foreground">
-            You are signed in with the {me?.role ?? ""} role.
-          </CardContent>
-        </Card>
       )}
     </div>
   );
