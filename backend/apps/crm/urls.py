@@ -1,7 +1,12 @@
 from django.urls import path
 from rest_framework.routers import DefaultRouter
 
-from .public_views import PublicEnquiryView, PublicTrialSlotsView, WhatsAppInboundView
+from .public_views import (
+    OpenWAInboundView,
+    PublicEnquiryView,
+    PublicTrialSlotsView,
+    WhatsAppInboundView,
+)
 from .views import (
     ContactViewSet,
     CrmExportCsvView,
@@ -44,6 +49,11 @@ urlpatterns = [
         "crm/whatsapp/inbound",
         WhatsAppInboundView.as_view(),
         name="crm-whatsapp-inbound",
+    ),
+    path(
+        "crm/webhooks/openwa",
+        OpenWAInboundView.as_view(),
+        name="crm-openwa-webhook",
     ),
     path(
         "crm/reports/summary",

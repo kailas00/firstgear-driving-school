@@ -1,4 +1,6 @@
+import hashlib
 import hmac
+import json
 
 from django.conf import settings
 from django.core.cache import cache
@@ -233,6 +235,92 @@ class WhatsAppInboundView(APIView):
                 activity_kind=Activity.Kind.WHATSAPP_IN,
                 summary=body[:500] or "Inbound WhatsApp message",
                 external_id=message_id,
+            )
+        except InvalidPhone as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except IntegrityError:
+            return Response({"detail": "Duplicate ignored."}, status=status.HTTP_200_OK)
+
+        return Response({"detail": "Received."}, status=status.HTTP_201_CREATED)
+
+
+def _verify_openwa_signature(raw_body: bytes, signature: str, secret: str) -> bool:
+    if not secret or not signature.startswith("sha256="):
+        return False
+    expected = "sha256=" + hmac.new(
+        secret.encode("utf-8"),
+        raw_body,
+        hashlib.sha256,
+    ).hexdigest()
+    return hmac.compare_digest(signature, expected)
+
+
+@method_decorator(csrf_exempt, name="dispatch")
+class OpenWAInboundView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        raw_body = request._request.body
+        signature = request.headers.get("X-OpenWA-Signature", "")
+        secret = settings.OPENWA_WEBHOOK_SECRET or ""
+        if not _verify_openwa_signature(raw_body, signature, secret):
+            return Response(
+                {"detail": "Invalid signature."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+
+        try:
+            payload = json.loads(raw_body.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return Response(
+                {"detail": "Invalid JSON body."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not isinstance(payload, dict):
+            return Response({"detail": "Ignored."}, status=status.HTTP_200_OK)
+
+        if payload.get("event") != "message.received":
+            return Response({"detail": "Ignored."}, status=status.HTTP_200_OK)
+
+        data = payload.get("data")
+        if (
+            not isinstance(data, dict)
+            or data.get("fromMe")
+            or data.get("isGroup")
+            or data.get("kind") != "individual"
+        ):
+            return Response({"detail": "Ignored."}, status=status.HTTP_200_OK)
+
+        raw_from = str(data.get("from") or "").strip()
+        if raw_from.endswith("@lid"):
+            phone_candidate = str(data.get("senderPhone") or "").strip()
+            if not phone_candidate:
+                return Response({"detail": "Ignored."}, status=status.HTTP_200_OK)
+        elif raw_from.endswith("@c.us"):
+            phone_candidate = raw_from[:-5]
+        else:
+            phone_candidate = raw_from
+
+        if phone_candidate and not phone_candidate.startswith("+"):
+            phone_candidate = f"+{phone_candidate}"
+
+        idempotency_key = str(payload.get("idempotencyKey") or "").strip() or None
+        if idempotency_key and Activity.objects.filter(external_id=idempotency_key).exists():
+            return Response({"detail": "Duplicate ignored."}, status=status.HTTP_200_OK)
+
+        body_text = str(data.get("body") or "")[:500] or "Inbound WhatsApp message"
+
+        try:
+            intake(
+                phone=phone_candidate,
+                name="",
+                source=Enquiry.Source.WHATSAPP,
+                actor=None,
+                activity_kind=Activity.Kind.WHATSAPP_IN,
+                summary=body_text,
+                external_id=idempotency_key,
             )
         except InvalidPhone as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
