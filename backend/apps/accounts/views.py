@@ -1,6 +1,9 @@
 import json
+from datetime import datetime
 
+from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
+from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django_ratelimit.decorators import ratelimit
 from rest_framework import status, viewsets
@@ -14,10 +17,11 @@ from apps.crm.phone import InvalidPhone, normalize_phone
 from apps.notifications.senders import SendError
 
 from .models import InstructorProfile, OtpChallenge, User
-from .otp import issue_code, verify_code
+from .otp import OTP_TTL, issue_code, phone_hint, verify_code
 from .serializers import (
     InstructorProfileSerializer,
     LoginSerializer,
+    Otp2FaVerifySerializer,
     OtpRequestSerializer,
     OtpVerifySerializer,
     UserMeSerializer,
@@ -29,7 +33,10 @@ OTP_VERIFY_FAIL_MSG = "Invalid or expired code."
 OTP_SENDER_DOWN_MSG = (
     "WhatsApp is unavailable right now. Please sign in with your password."
 )
+STAFF_NO_PHONE_MSG = "Ask the owner to add your phone number."
 RATE_LIMIT_MSG = "Too many requests. Please try again later."
+
+STAFF_2FA_ROLES = (User.Role.STAFF, User.Role.OWNER)
 
 CODE_LOGIN_ROLES = (
     User.Role.LEARNER,
@@ -86,6 +93,30 @@ def login_view(request):
         return Response(
             {"detail": INVALID_CREDENTIALS_MSG},
             status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if settings.STAFF_WHATSAPP_2FA and user.role in STAFF_2FA_ROLES:
+        if not user.phone:
+            return Response(
+                {"detail": STAFF_NO_PHONE_MSG},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            issue_code(user, OtpChallenge.Purpose.STAFF_2FA)
+        except SendError:
+            return Response(
+                {"detail": OTP_SENDER_DOWN_MSG},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        request.session["pending_2fa"] = {
+            "user_id": str(user.id),
+            "at": timezone.now().isoformat(),
+        }
+        return Response(
+            {
+                "otp_required": True,
+                "phone_hint": phone_hint(user.phone),
+            }
         )
 
     login(request, user)
@@ -174,6 +205,74 @@ def otp_verify_view(request):
 
 
 otp_verify_view.csrf_exempt = False
+
+
+@ratelimit(key=_ip_rate_key, rate="10/h", method="POST", block=False)
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def otp_verify_2fa_view(request):
+    if getattr(request, "limited", False):
+        return Response(
+            {"detail": RATE_LIMIT_MSG},
+            status=status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+
+    pending = request.session.get("pending_2fa")
+    if not isinstance(pending, dict):
+        return Response(
+            {"detail": OTP_VERIFY_FAIL_MSG},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    raw_user_id = pending.get("user_id")
+    raw_at = pending.get("at")
+    try:
+        started_at = datetime.fromisoformat(str(raw_at))
+    except (TypeError, ValueError):
+        request.session.pop("pending_2fa", None)
+        return Response(
+            {"detail": OTP_VERIFY_FAIL_MSG},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if timezone.is_naive(started_at):
+        started_at = timezone.make_aware(started_at, timezone.get_current_timezone())
+
+    if timezone.now() - started_at > OTP_TTL:
+        request.session.pop("pending_2fa", None)
+        return Response(
+            {"detail": OTP_VERIFY_FAIL_MSG},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    serializer = Otp2FaVerifySerializer(data=request.data)
+    if not serializer.is_valid():
+        return Response(
+            {"detail": OTP_VERIFY_FAIL_MSG},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    user = User.objects.filter(
+        pk=raw_user_id,
+        is_active=True,
+        role__in=STAFF_2FA_ROLES,
+    ).first()
+    if user is None or not verify_code(
+        user,
+        OtpChallenge.Purpose.STAFF_2FA,
+        serializer.validated_data["code"],
+    ):
+        return Response(
+            {"detail": OTP_VERIFY_FAIL_MSG},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    request.session.pop("pending_2fa", None)
+    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    return Response(UserMeSerializer(user).data)
+
+
+otp_verify_2fa_view.csrf_exempt = False
 
 
 @api_view(["POST"])
