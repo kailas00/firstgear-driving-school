@@ -182,7 +182,7 @@ export default function LoginPage() {
           <div className="flex items-center gap-3">
             <LanguageSwitcher />
             <Link href="/enquire" className="text-sm text-muted-foreground hover:text-foreground">
-              {t("Book a free trial")}
+              {t("Book a trial / Ask a question")}
             </Link>
           </div>
         </div>

@@ -52,6 +52,7 @@ export function PublicEnquiryForm() {
   const [learnerDob, setLearnerDob] = useState("");
   const [preferredTime, setPreferredTime] = useState("");
   const [pickupAddress, setPickupAddress] = useState("");
+  const [query, setQuery] = useState("");
   const [tags, setTags] = useState<EnquiryTag[]>([]);
   const [trialSlot, setTrialSlot] = useState<{
     window_id: string;
@@ -115,6 +116,7 @@ export function PublicEnquiryForm() {
           forWhom === "CHILD" && learnerDob ? learnerDob : null,
         preferred_time: preferredTime.trim(),
         pickup_address: pickupAddress.trim(),
+        notes: query.trim(),
         tags,
         consent: true,
         consent_version: "v1",
@@ -165,6 +167,7 @@ export function PublicEnquiryForm() {
           onClick={() => {
             setSuccessMessage(null);
             setTrialSlot(null);
+            setQuery("");
           }}
           className="inline-flex items-center rounded-full border border-border px-5 py-2 text-sm font-medium hover:bg-muted"
         >
@@ -266,6 +269,19 @@ export function PublicEnquiryForm() {
             );
           })}
         </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="pub-query">Your question or query (optional)</Label>
+        <textarea
+          id="pub-query"
+          rows={3}
+          maxLength={2000}
+          placeholder="Ask about timings, fees, pickup, licence rules, or anything else..."
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          className="w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+        />
       </div>
 
       <div className="space-y-2 rounded-2xl border bg-background p-4">

@@ -24,10 +24,10 @@ export default function EnquirePage() {
       <main className="mx-auto max-w-3xl space-y-8 px-5 pb-16 pt-2">
         <div className="space-y-2">
           <h1 className="text-4xl font-semibold tracking-tight">
-            Book a free trial
+            Book a free trial or ask a question
           </h1>
           <p className="max-w-xl text-base text-muted-foreground">
-            No payment required. Pick a day and time, and our team will confirm your instructor.
+            No payment required. Send a question or pick a day and time for a free trial, and our team will get back to you.
           </p>
         </div>
 

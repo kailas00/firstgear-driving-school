@@ -165,3 +165,43 @@ class PublicEndpointsTests(TestCase):
         self.assertEqual(slots.status_code, status.HTTP_200_OK)
         enquiries = self.client.get("/api/enquiries")
         self.assertEqual(enquiries.status_code, status.HTTP_403_FORBIDDEN)
+
+
+    def test_public_enquiry_saves_query_notes_on_new_and_repeat_enquiry(self):
+        r1 = self.client.post(
+            "/api/crm/public/enquiry",
+            {
+                "name": "Query Tester",
+                "phone": "9876540499",
+                "notes": "Do you have weekend batches in Baner?",
+                "consent": True,
+            },
+            format="json",
+            REMOTE_ADDR="203.0.113.41",
+        )
+        self.assertEqual(r1.status_code, status.HTTP_201_CREATED)
+        enq = Enquiry.objects.get(contact__phone="+919876540499")
+        self.assertEqual(enq.notes, "Do you have weekend batches in Baner?")
+        self.assertTrue(
+            enq.activities.filter(summary__icontains="weekend batches in Baner").exists()
+        )
+
+        # Repeat submission with `query` field appends to open enquiry notes
+        r2 = self.client.post(
+            "/api/crm/public/enquiry",
+            {
+                "name": "Query Tester",
+                "phone": "9876540499",
+                "query": "Also need automatic car",
+                "consent": True,
+            },
+            format="json",
+            REMOTE_ADDR="203.0.113.42",
+        )
+        self.assertEqual(r2.status_code, status.HTTP_201_CREATED)
+        enq.refresh_from_db()
+        self.assertIn("weekend batches in Baner", enq.notes)
+        self.assertIn("Also need automatic car", enq.notes)
+        self.assertTrue(
+            enq.activities.filter(summary__icontains="Also need automatic car").exists()
+        )

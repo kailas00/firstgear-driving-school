@@ -67,6 +67,8 @@ class PublicEnquirySerializer(serializers.Serializer):
     learner_date_of_birth = serializers.DateField(required=False, allow_null=True, default=None)
     preferred_time = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
     pickup_address = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
+    notes = serializers.CharField(max_length=2000, required=False, allow_blank=True, default="")
+    query = serializers.CharField(max_length=2000, required=False, allow_blank=True, default="")
     tags = serializers.ListField(
         child=serializers.ChoiceField(choices=[(t, t) for t in PUBLIC_ALLOWED_TAGS]),
         required=False,
@@ -192,17 +194,23 @@ class PublicEnquiryView(APIView):
                 )
 
         source, source_detail = _map_source(data["src"])
+        note_text = (data.get("notes") or data.get("query") or "").strip()
+        activity_summary = (
+            f"Public query: {note_text[:180]}"
+            if note_text
+            else "Public enquiry form submission"
+        )
         wants_trial = bool(data["window_id"] and data["date"])
         response_detail = SUCCESS_TRIAL_DETAIL if wants_trial else SUCCESS_DETAIL
 
         try:
             with transaction.atomic():
-                enquiry, _ = intake(
+                enquiry, created = intake(
                     phone=phone,
                     name=data["name"],
                     source=source,
                     activity_kind=Activity.Kind.NOTE,
-                    summary="Public enquiry form submission",
+                    summary=activity_summary,
                     for_whom=data["for_whom"],
                     learner_name=data["learner_name"],
                     learner_date_of_birth=data["learner_date_of_birth"],
@@ -211,7 +219,15 @@ class PublicEnquiryView(APIView):
                     preferred_time=data["preferred_time"],
                     pickup_address=data["pickup_address"],
                     tags=data["tags"],
+                    notes=note_text,
                 )
+                if not created and note_text and note_text not in (enquiry.notes or ""):
+                    enquiry.notes = (
+                        f"{enquiry.notes}\n{note_text}".strip()
+                        if enquiry.notes
+                        else note_text
+                    )
+                    enquiry.save(update_fields=["notes", "updated_at"])
                 contact = enquiry.contact
                 if contact.consent_at is None:
                     contact.consent_at = timezone.now()
