@@ -34,6 +34,11 @@ export async function apiFetch<T>(
   }
 
   if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
+    // A first-time visitor has no security cookie yet (sign-up, password reset):
+    // fetch it once before sending anything that changes data.
+    if (!getCookie("csrftoken")) {
+      await fetch("/api/auth/csrf", { credentials: "include" }).catch(() => undefined);
+    }
     const csrfToken = getCookie("csrftoken");
     if (csrfToken) {
       headers.set("X-CSRFToken", csrfToken);
@@ -48,7 +53,18 @@ export async function apiFetch<T>(
   });
 
   if (!response.ok) {
-    let message = `Request failed (${response.status})`;
+    let message =
+      response.status === 401
+        ? "Your session has ended. Please log in again."
+        : response.status === 403
+          ? "This isn't open to your account. If the page was open a long time, reload it and try again."
+        : response.status === 404
+          ? "We couldn't find that. It may have been removed."
+          : response.status === 429
+            ? "Too many tries. Please wait a minute and try again."
+            : response.status >= 500
+              ? "Something went wrong on our side. Please try again in a moment."
+              : "That didn't work. Please check and try again.";
     try {
       const data: unknown = await response.json();
       if (

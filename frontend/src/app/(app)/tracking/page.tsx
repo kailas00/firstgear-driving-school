@@ -153,17 +153,27 @@ function TrackingContent() {
           />
         )
       ) : (
-        <DemoLiveMap />
+        <>
+          {!lessonsQuery.isLoading && lessons.length === 0 && (
+            <p className="rounded-2xl bg-muted px-4 py-3 text-sm">
+              You have no lesson today. Below is a demo of how the map works on your lesson
+              days: you&apos;ll see your own pickup car coming to you.
+            </p>
+          )}
+          <DemoLiveMap />
+        </>
       )}
 
       {lessonsQuery.isLoading ? (
         <Skeleton className="h-32 w-full rounded-3xl" />
       ) : lessons.length === 0 ? (
-        <Card className="rounded-3xl">
-          <CardContent className="py-10 text-center text-sm text-muted-foreground">
-            No lessons scheduled today.
-          </CardContent>
-        </Card>
+        isInstructor ? (
+          <Card className="rounded-3xl">
+            <CardContent className="py-10 text-center text-sm text-muted-foreground">
+              No lessons scheduled today.
+            </CardContent>
+          </Card>
+        ) : null
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {lessons.map((lesson) => (

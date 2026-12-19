@@ -8,7 +8,7 @@ import { PUBLIC_STEPS } from "@/components/tutorial/guide-steps";
 const COURSES = [
   {
     name: "Two-Wheeler",
-    detail: "10 hours of riding, book 1 to 3 hours at a time",
+    detail: "10 hours of riding, book 1 to 4 hours at a time",
     price: "₹3,500",
   },
   {

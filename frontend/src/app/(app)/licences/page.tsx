@@ -2,7 +2,8 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { ApiError, apiFetch } from "@/lib/api";
-import { RequireRole } from "@/lib/auth";
+import { RequireRole, useMe } from "@/lib/auth";
+import { Check } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,6 +16,7 @@ interface DeadlineItem {
   ll_issued_on: string | null;
   test_eligible_from: string | null;
   ll_expires_on: string | null;
+  dl_test_date?: string | null;
   days_left: number | null;
 }
 
@@ -116,10 +118,115 @@ function LicencesContent() {
   );
 }
 
+const STEP_ORDER = ["DOCS_PENDING", "DOCS_COLLECTED", "LL_APPLIED", "LL_ISSUED", "TEST_BOOKED", "PASSED"];
+
+const dateFmt = (iso: string | null | undefined) =>
+  iso
+    ? new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" }).format(new Date(iso))
+    : null;
+
+/** What a learner (or their parent) needs: where they are, and what happens next. */
+function MyLicenceSteps() {
+  const query = useQuery<DeadlinesResponse, ApiError>({
+    queryKey: ["licensing-deadlines"],
+    queryFn: () => apiFetch<DeadlinesResponse>("/api/licensing/deadlines"),
+  });
+  const records = query.data
+    ? [...query.data.WAITING, ...query.data.ELIGIBLE, ...query.data.EXPIRING_SOON, ...query.data.EXPIRED]
+    : [];
+  const rec = records[0];
+  const stage = rec?.stage ?? "DOCS_PENDING";
+  const reached = stage === "FAILED" ? STEP_ORDER.indexOf("TEST_BOOKED") : STEP_ORDER.indexOf(stage);
+
+  const steps = [
+    {
+      title: "Send your ID and address proof",
+      detail: "Upload them on the Documents page. The school checks them.",
+    },
+    { title: "School checks your documents", detail: "Nothing to do. We'll tell you if a copy is unclear." },
+    { title: "School applies for your Learner's licence", detail: "You'll get a date for the short online test at the RTO." },
+    {
+      title: "Learner's licence issued",
+      detail: rec?.ll_issued_on
+        ? `Issued ${dateFmt(rec.ll_issued_on)}${rec.ll_number ? ` · ${rec.ll_number}` : ""}. Valid till ${dateFmt(rec.ll_expires_on)}.`
+        : "It's valid for 6 months. You can drive with an instructor and L-plates.",
+    },
+    {
+      title: "Driving test at the RTO",
+      detail: rec?.dl_test_date
+        ? `Test on ${dateFmt(rec.dl_test_date)}. Bring your Learner's licence and ID.`
+        : rec?.test_eligible_from
+          ? `You can take it from ${dateFmt(rec.test_eligible_from)} (30 days after your Learner's licence).`
+          : "Allowed from 30 days after your Learner's licence.",
+    },
+    { title: "Driving licence", detail: "It arrives by post a few weeks after you pass." },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-3xl font-semibold tracking-tight">Your licence steps</h1>
+        <p className="text-sm text-muted-foreground">
+          The school handles the RTO paperwork. Here&apos;s where you are and what comes next.
+        </p>
+      </div>
+      {query.isLoading ? (
+        <Skeleton className="h-64 w-full rounded-3xl" />
+      ) : (
+        <ol className="space-y-2.5">
+          {stage === "FAILED" && (
+            <li className="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm">
+              The last driving test didn&apos;t go through. The school will book another try with you.
+            </li>
+          )}
+          {rec && rec.days_left !== null && rec.days_left <= 30 && stage !== "PASSED" && (
+            <li className="rounded-2xl bg-accent p-4 text-sm font-medium text-accent-foreground">
+              {rec.days_left < 0
+                ? "Your Learner's licence has expired. Talk to the school about applying again."
+                : `Your Learner's licence ends in ${rec.days_left} days. Take the driving test before then.`}
+            </li>
+          )}
+          {steps.map((step, i) => {
+            const done = i < reached || stage === "PASSED";
+            const current = i === reached && stage !== "PASSED";
+            return (
+              <li
+                key={step.title}
+                className={`flex gap-3 rounded-2xl border p-4 ${current ? "border-foreground bg-card" : "bg-card/60"}`}
+              >
+                <span
+                  className={`flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                    done ? "bg-accent text-accent-foreground" : current ? "bg-foreground text-background" : "bg-muted text-muted-foreground"
+                  }`}
+                >
+                  {done ? <Check className="size-4" /> : i + 1}
+                </span>
+                <div>
+                  <p className="text-sm font-semibold">
+                    {step.title}
+                    {current && <span className="ml-2 text-xs font-medium text-brand-olive">You are here</span>}
+                  </p>
+                  <p className="text-xs text-muted-foreground">{step.detail}</p>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+function LicencesByRole() {
+  const { data: me } = useMe();
+  if (me?.role === "LEARNER" || me?.role === "PARENT") return <MyLicenceSteps />;
+  return <LicencesContent />;
+}
+
 export default function LicencesPage() {
   return (
     <RequireRole roles={["OWNER", "STAFF", "LEARNER", "PARENT"]}>
-      <LicencesContent />
+      <LicencesByRole />
     </RequireRole>
   );
 }

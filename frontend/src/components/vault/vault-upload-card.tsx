@@ -45,7 +45,6 @@ export function VaultUploadCard() {
   const [file, setFile] = useState<File | null>(null);
   const [dragging, setDragging] = useState(false);
   const [docType, setDocType] = useState<string>("AADHAAR");
-  const [aadhaarNumber, setAadhaarNumber] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
 
   const uploadMutation = useMutation({
@@ -54,9 +53,6 @@ export function VaultUploadCard() {
       const form = new FormData();
       form.append("file", file);
       form.append("doc_type", docType);
-      if (docType === "AADHAAR" && aadhaarNumber.trim()) {
-        form.append("aadhaar_number", aadhaarNumber.replace(/\s+/g, ""));
-      }
       const headers = new Headers();
       const csrf = getCsrfToken();
       if (csrf) headers.set("X-CSRFToken", csrf);
@@ -83,7 +79,6 @@ export function VaultUploadCard() {
       qc.invalidateQueries({ queryKey: ["vault-documents"] });
       toast.success(t("Sent. The school will check it."));
       setFile(null);
-      setAadhaarNumber("");
       setError(null);
     },
     onError: (err: Error) => {
@@ -166,22 +161,6 @@ export function VaultUploadCard() {
             </div>
           </div>
 
-          {docType === "AADHAAR" && (
-            <div className="space-y-1.5">
-              <Label htmlFor="vault-aadhaar">
-                {t("Aadhaar number (we only keep the last 4 digits)")}
-              </Label>
-              <Input
-                id="vault-aadhaar"
-                inputMode="numeric"
-                placeholder="1234 5678 9012"
-                maxLength={14}
-                value={aadhaarNumber}
-                onChange={(e) => setAadhaarNumber(e.target.value)}
-                className="rounded-xl"
-              />
-            </div>
-          )}
 
           {error && (
             <p

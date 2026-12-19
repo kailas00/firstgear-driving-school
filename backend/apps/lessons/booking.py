@@ -251,6 +251,31 @@ def submit_report(
         return report
 
 
+def _open_course_request(learner) -> str:
+    """Name of the course this learner asked to join and staff haven't handled yet."""
+    from apps.crm.models import Enquiry
+
+    phone = getattr(learner.user, "phone", None)
+    if not phone:
+        return ""
+    open_statuses = [
+        Enquiry.Status.NEW,
+        Enquiry.Status.CONTACTED,
+        Enquiry.Status.TRIAL_REQUESTED,
+        Enquiry.Status.TRIAL_BOOKED,
+        Enquiry.Status.TRIAL_DONE,
+    ]
+    enq = (
+        Enquiry.objects.filter(contact__phone=phone, status__in=open_statuses)
+        .select_related("course_interest")
+        .order_by("-created_at")
+        .first()
+    )
+    if enq is None:
+        return ""
+    return enq.course_interest.name if enq.course_interest_id else "a course"
+
+
 def learner_progress(learner) -> dict:
     averages = list(
         SkillRating.objects.filter(report__lesson__learner=learner)
@@ -269,6 +294,9 @@ def learner_progress(learner) -> dict:
         "learner_id": str(learner.id),
         "lessons_used": lessons_used,
         "lessons_total": lessons_total,
+        "has_course": enrollment is not None,
+        "course_requested": _open_course_request(learner) if enrollment is None else "",
+        "course_name": enrollment.course.name if enrollment is not None else "",
         "skills": [
             {"skill": row["skill"], "avg_score": round(float(row["avg_score"]), 2)}
             for row in averages

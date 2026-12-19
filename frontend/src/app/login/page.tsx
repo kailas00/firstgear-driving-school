@@ -249,13 +249,13 @@ export default function LoginPage() {
               <div className="space-y-5">
                 <form onSubmit={handlePasswordSubmit} className="space-y-4">
                   <div className="space-y-1.5">
-                    <Label htmlFor="username">{t("Username")}</Label>
+                    <Label htmlFor="username">{t("Mobile number or username")}</Label>
                     <Input
                       id="username"
                       name="username"
                       type="text"
                       autoComplete="username"
-                      placeholder="owner, staff1, learner1..."
+                      placeholder="98765 43210"
                       required
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}

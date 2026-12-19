@@ -25,7 +25,7 @@ function coursePrice(course: PublicCourse): string {
     currency: "INR",
     maximumFractionDigits: 0,
   }).format(course.price_paise / 100);
-  return course.pricing === "PER_LESSON" ? `${rupees} / lesson` : rupees;
+  return course.pricing === "PER_LESSON" ? `${rupees} / hour` : rupees;
 }
 
 const TAG_OPTIONS: readonly { value: EnquiryTag; label: string }[] = [
@@ -69,8 +69,13 @@ export function PublicEnquiryForm() {
     apiFetch<PublicCourse[]>("/api/crm/public/courses")
       .then((list) => {
         if (cancelled) return;
-        setCourses(list);
-        setSelectedCourse((prev) => prev ?? list[0]?.id ?? null);
+        // Same order as the home page: full courses by price, pay-by-the-hour last.
+        const ordered = [...list].sort(
+          (a, b) =>
+            Number(a.pricing === "PER_LESSON") - Number(b.pricing === "PER_LESSON") ||
+            a.price_paise - b.price_paise
+        );
+        setCourses(ordered);
       })
       .catch(() => {
         if (!cancelled) setCoursesError(true);
@@ -389,7 +394,7 @@ export function PublicEnquiryForm() {
         />
         <span>
           I agree to FirstGear contacting me by phone or WhatsApp about driving
-          lessons and trial availability. (Consent v1)
+          lessons and trial availability.
         </span>
       </label>
 

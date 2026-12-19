@@ -87,6 +87,17 @@ def login_view(request):
 
     username = serializer.validated_data["username"]
     password = serializer.validated_data["password"]
+    # People who signed up with their mobile number never chose a username,
+    # so a mobile number works here too.
+    if not User.objects.filter(username=username).exists():
+        try:
+            phone = normalize_phone(username)
+        except InvalidPhone:
+            phone = None
+        if phone:
+            match = User.objects.filter(phone=phone, is_active=True).first()
+            if match is not None:
+                username = match.username
     user = authenticate(request, username=username, password=password)
     if user is None:
         return Response(

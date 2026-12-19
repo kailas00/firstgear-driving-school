@@ -9,6 +9,7 @@ import { ApiError, apiFetch } from "@/lib/api";
 import { RequireRole, useMe } from "@/lib/auth";
 import { NeedsNewTimeCard } from "@/components/rescheduling/needs-new-time-card";
 import { WaitlistButton } from "@/components/rescheduling/waitlist-button";
+import { ChooseCourseCard } from "@/components/learner/choose-course-card";
 import { StatusBadge } from "@/components/status-badge";
 import {
   MonthCalendar,
@@ -69,6 +70,8 @@ interface LearnerOverviewRow {
 interface ProgressResponse {
   lessons_used: number;
   lessons_total: number;
+  has_course?: boolean;
+  course_requested?: string;
 }
 
 const DAY_FIRST_HOUR = 6;
@@ -209,6 +212,7 @@ function ScheduleContent() {
   const bookedHours = forLearnerScheduled
     .filter((l) => l.kind !== "EXTRA")
     .reduce((s, l) => s + hoursOf(l), 0);
+  const noCourse = isLearner && progressQuery.data?.has_course === false;
   const total = progressQuery.data?.lessons_total ?? 0;
   const done = progressQuery.data?.lessons_used ?? 0;
   const left = Math.max(0, total - done - bookedHours);
@@ -383,7 +387,7 @@ function ScheduleContent() {
               </div>
             )}
 
-            {learnerReady && progressQuery.data && (
+            {learnerReady && progressQuery.data && !noCourse && (
               <div className="flex flex-wrap gap-2 text-xs">
                 <span className="rounded-full bg-muted px-3 py-1">
                   {done} done
@@ -406,7 +410,7 @@ function ScheduleContent() {
               </div>
             )}
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className={cn("grid gap-4 sm:grid-cols-2", noCourse && "hidden")}>
               <div className="space-y-1.5">
                 <Label>Vehicle type</Label>
                 <div className="flex gap-2">
@@ -483,6 +487,8 @@ function ScheduleContent() {
                 <p className="text-sm text-muted-foreground">
                   Past date selected — viewing history in the day plan below. Pick today or a future date to book.
                 </p>
+              ) : isLearner && progressQuery.data && progressQuery.data.has_course === false ? (
+                <ChooseCourseCard requested={progressQuery.data?.course_requested ?? ""} />
               ) : !learnerReady ? (
                 <p className="text-sm text-muted-foreground">
                   Choose a learner first to see matching free slots.
@@ -494,10 +500,10 @@ function ScheduleContent() {
                   No free slots on this date for {hours}h ({vehicleType.toLowerCase()}). Try another date or shorter duration.
                 </p>
               ) : null}
-              {!slotsQuery.isLoading && slots.length === 0 && isLearner && !isPastDate && (
+              {!slotsQuery.isLoading && slots.length === 0 && isLearner && !isPastDate && progressQuery.data?.has_course !== false && (
                 <WaitlistButton date={selectedDate} hours={hours} />
               )}
-              {isPastDate || !learnerReady || slotsQuery.isLoading || slots.length === 0 ? null : (
+              {isPastDate || !learnerReady || slotsQuery.isLoading || slots.length === 0 || (isLearner && progressQuery.data?.has_course === false) ? null : (
                 <div className="grid gap-2 sm:grid-cols-2">
                   {slots.map((s) => (
                     <button
@@ -517,7 +523,7 @@ function ScheduleContent() {
                       {(s.instructor_name || s.vehicle_name) && (
                         <p className="mt-0.5 truncate text-xs opacity-80">
                           {s.instructor_name ?? "Instructor"} · {s.vehicle_name ?? "Vehicle"}
-                          {s.free_instructors && s.free_instructors > 1
+                          {isStaff && s.free_instructors && s.free_instructors > 1
                             ? ` (+${s.free_instructors - 1} more free)`
                             : ""}
                         </p>
@@ -614,7 +620,7 @@ function DayPlan({
             Day plan — {fmtReadableDate(selectedDate)}
           </h2>
           <p className="text-sm text-muted-foreground">
-            {visible.length} session(s) · {bookedHours} hour(s) scheduled · {rows.size} instructor(s)
+            {visible.length} session(s) · {bookedHours} hour(s) scheduled{isStaff ? ` · ${rows.size} instructor(s)` : ""}
           </p>
         </div>
         {isStaff && instructorOptions.length > 0 && (
@@ -754,6 +760,12 @@ function DayPlan({
                 variant="outline"
                 className="rounded-full text-destructive"
                 onClick={() => {
+                  const hoursAway = (new Date(open.start).getTime() - Date.now()) / 3_600_000;
+                  const warn =
+                    hoursAway < 3
+                      ? "This lesson starts in under 3 hours, so it counts as a late cancellation and the hours are used up. Cancel anyway?"
+                      : "Cancel this lesson? Your hours go back to your course.";
+                  if (!window.confirm(warn)) return;
                   onCancel(open.id);
                   setOpen(null);
                 }}

@@ -48,6 +48,12 @@ export function LearnerHome({ role }: { role: "LEARNER" | "PARENT" }) {
     queryKey: ["lessons-home"],
     queryFn: () => apiFetch<LessonRow[]>(`/api/lessons?from=${isoDate(0)}&to=${isoDate(60)}`),
   });
+  const progress = useQuery<{ has_course?: boolean; course_requested?: string }>({
+    queryKey: ["learner-progress", "me"],
+    queryFn: () => apiFetch("/api/learners/me/progress"),
+    enabled: role === "LEARNER",
+  });
+  const noCourse = role === "LEARNER" && progress.data?.has_course === false;
   const invoices = useQuery<InvoiceRow[]>({
     queryKey: ["invoices-home"],
     queryFn: () => apiFetch<InvoiceRow[]>("/api/billing/invoices"),
@@ -108,9 +114,16 @@ export function LearnerHome({ role }: { role: "LEARNER" | "PARENT" }) {
             </>
           ) : (
             <>
-              <p className="mt-3 text-2xl font-semibold tracking-tight">{t("No lesson booked yet")}</p>
+              <p className="mt-3 text-2xl font-semibold tracking-tight">
+                {noCourse ? t("No course yet") : t("No lesson booked yet")}
+              </p>
               <p className="mt-1 inline-flex items-center gap-1 text-sm font-medium underline underline-offset-4">
-                {t("Book one now")} <ArrowRight className="size-3.5" />
+                {noCourse
+                  ? progress.data?.course_requested
+                    ? t("Request sent. The school will call you.")
+                    : t("Choose your course")
+                  : t("Book one now")}{" "}
+                <ArrowRight className="size-3.5" />
               </p>
             </>
           )}

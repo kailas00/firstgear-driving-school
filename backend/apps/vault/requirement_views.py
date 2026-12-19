@@ -141,6 +141,14 @@ class DocumentStatusUpdateView(APIView):
                 {"detail": f"Cannot transition from {doc.status} to {new_status}."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        last4 = str(request.data.get("aadhaar_last4") or "").strip()
+        if new_status == Document.Status.VERIFIED and doc.doc_type == "AADHAAR" and not doc.aadhaar_last4:
+            if not (len(last4) == 4 and last4.isdigit()):
+                return Response(
+                    {"detail": "Type the last 4 digits printed on the Aadhaar card."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            doc.aadhaar_last4 = last4
         if new_status in (Document.Status.REJECTED, Document.Status.REPLACEMENT_REQUIRED) and not note:
             return Response(
                 {"detail": "A reason/note is required for rejection or replacement request."},
@@ -150,7 +158,7 @@ class DocumentStatusUpdateView(APIView):
         old_status = doc.status
         doc.status = new_status
         doc.review_note = note
-        doc.save(update_fields=["status", "review_note", "updated_at"])
+        doc.save(update_fields=["status", "review_note", "aadhaar_last4", "updated_at"])
         log_audit(
             request.user,
             "VAULT_STATUS_CHANGE",

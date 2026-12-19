@@ -99,6 +99,7 @@ function DocumentsContent() {
   const [opened, setOpened] = useState<Set<string>>(() => new Set());
   const [askingFor, setAskingFor] = useState<string | null>(null);
   const [reason, setReason] = useState("");
+  const [last4, setLast4] = useState<Record<string, string>>({});
 
   const docsQuery = useQuery<VaultDoc[], ApiError>({
     queryKey: ["vault-documents"],
@@ -109,12 +110,12 @@ function DocumentsContent() {
   const setStatus = useMutation<
     unknown,
     ApiError,
-    { id: string; status: string; note?: string }
+    { id: string; status: string; note?: string; aadhaar_last4?: string }
   >({
-    mutationFn: ({ id, status, note }) =>
+    mutationFn: ({ id, status, note, aadhaar_last4 }) =>
       apiFetch(`/api/vault/documents/${id}/status`, {
         method: "POST",
-        body: JSON.stringify({ status, note: note ?? "" }),
+        body: JSON.stringify({ status, note: note ?? "", aadhaar_last4: aadhaar_last4 ?? "" }),
       }),
     onSuccess: (_d, vars) => {
       qc.invalidateQueries({ queryKey: ["vault-documents"] });
@@ -321,14 +322,31 @@ function DocumentsContent() {
                       >
                         <Eye className="size-3.5" /> {t("Open")}
                       </a>
+                      {isStaff && b !== "checked" && doc.doc_type === "AADHAAR" && !doc.masked_aadhaar && (
+                        <input
+                          aria-label={t("Last 4 digits on the card")}
+                          placeholder={t("Last 4 digits")}
+                          inputMode="numeric"
+                          maxLength={4}
+                          value={last4[doc.id] ?? ""}
+                          onChange={(e) =>
+                            setLast4((m) => ({ ...m, [doc.id]: e.target.value.replace(/\D/g, "") }))
+                          }
+                          className="h-8 w-28 rounded-full border bg-background px-3 text-xs"
+                        />
+                      )}
                       {isStaff && b !== "checked" && (
                         <Button
                           size="sm"
                           className="h-8 rounded-full text-xs"
-                          disabled={!wasOpened || setStatus.isPending}
+                          disabled={
+                            !wasOpened ||
+                            setStatus.isPending ||
+                            (doc.doc_type === "AADHAAR" && !doc.masked_aadhaar && (last4[doc.id] ?? "").length !== 4)
+                          }
                           title={wasOpened ? undefined : t("Open it first")}
                           onClick={() =>
-                            setStatus.mutate({ id: doc.id, status: "VERIFIED" })
+                            setStatus.mutate({ id: doc.id, status: "VERIFIED", aadhaar_last4: last4[doc.id] })
                           }
                         >
                           <CheckCircle2 className="size-3.5" />{" "}
