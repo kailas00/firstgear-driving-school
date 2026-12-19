@@ -60,7 +60,7 @@ def _serialize_plan(plan: RecoveryPlan, *, with_options: bool = False) -> dict:
 
 
 class MaintenanceListView(APIView):
-    permission_classes = [HasRole(User.Role.STAFF, User.Role.OWNER, User.Role.MECHANIC)]
+    permission_classes = [HasRole(User.Role.STAFF, User.Role.OWNER)]
 
     def get(self, request):
         today = timezone.localdate()
@@ -223,7 +223,7 @@ class InstructorUnavailabilityView(APIView):
 
 
 class RecoveryPlanListView(APIView):
-    permission_classes = [HasRole(User.Role.STAFF, User.Role.OWNER, User.Role.MECHANIC)]
+    permission_classes = [HasRole(User.Role.STAFF, User.Role.OWNER)]
 
     def get(self, request):
         plans = RecoveryPlan.objects.select_related("trigger").all()
@@ -231,7 +231,7 @@ class RecoveryPlanListView(APIView):
 
 
 class RecoveryPlanDetailView(APIView):
-    permission_classes = [HasRole(User.Role.STAFF, User.Role.OWNER, User.Role.MECHANIC)]
+    permission_classes = [HasRole(User.Role.STAFF, User.Role.OWNER)]
 
     def get(self, request, plan_id):
         plan = get_object_or_404(RecoveryPlan.objects.select_related("trigger"), pk=plan_id)
@@ -259,7 +259,7 @@ class RecoveryPlanApproveView(APIView):
 
 
 class RecoveryPlanReportView(APIView):
-    permission_classes = [HasRole(User.Role.STAFF, User.Role.OWNER, User.Role.MECHANIC)]
+    permission_classes = [HasRole(User.Role.STAFF, User.Role.OWNER)]
 
     def get(self, request, plan_id):
         plan = get_object_or_404(RecoveryPlan.objects.select_related("trigger"), pk=plan_id)

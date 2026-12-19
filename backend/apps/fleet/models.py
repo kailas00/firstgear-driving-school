@@ -187,3 +187,19 @@ class TrafficFine(BaseModel):
 
     def __str__(self):
         return f"{self.challan_number} - {self.vehicle.name}"
+
+
+class MechanicContact(BaseModel):
+    """External mechanic directory — staff schedule maintenance, instructors call during breakdowns."""
+
+    name = models.CharField(max_length=120)
+    phone = models.CharField(max_length=20)
+    specialty = models.CharField(max_length=100, blank=True)
+    workshop = models.CharField(max_length=150, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return f"{self.name} ({self.phone})"

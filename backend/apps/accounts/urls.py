@@ -1,12 +1,14 @@
 from django.urls import path
 from rest_framework.routers import DefaultRouter
 
-from . import signup_views, views
+from . import signup_views, team_views, views
 
 router = DefaultRouter(trailing_slash=False)
 router.register("instructors", views.InstructorViewSet, basename="instructor")
 
 urlpatterns = [
+    path("team", team_views.TeamListCreateView.as_view(), name="team-list-create"),
+    path("team/<uuid:user_id>", team_views.TeamMemberDetailView.as_view(), name="team-detail"),
     path("auth/csrf", views.csrf_view, name="auth-csrf"),
     path("auth/login", views.login_view, name="auth-login"),
     path("auth/otp/request", views.otp_request_view, name="auth-otp-request"),

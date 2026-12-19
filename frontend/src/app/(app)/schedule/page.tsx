@@ -1,15 +1,23 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus, Clock, XCircle } from "lucide-react";
+import { CalendarPlus, Car, Clock, MapPin, User, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, apiFetch } from "@/lib/api";
 import { RequireRole, useMe } from "@/lib/auth";
 import { NeedsNewTimeCard } from "@/components/rescheduling/needs-new-time-card";
 import { WaitlistButton } from "@/components/rescheduling/waitlist-button";
 import { StatusBadge } from "@/components/status-badge";
+import {
+  MonthCalendar,
+  istTodayIso,
+  monthBoundsIso,
+} from "@/components/schedule/month-calendar";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -20,15 +28,18 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { useT } from "@/lib/i18n";
 
 interface LessonRow {
   id: string;
   learner: string | null;
   learner_name: string;
+  instructor: string;
   instructor_name: string;
   vehicle_name: string;
+  vehicle_registration?: string;
   vehicle_type: string;
+  pickup_address?: string;
+  pickup_stop_name?: string;
   start: string;
   end: string;
   kind: string;
@@ -39,7 +50,20 @@ interface SlotOption {
   start: string;
   end: string;
   instructor_id: string;
+  instructor_name?: string;
   vehicle_id: string;
+  vehicle_name?: string;
+  free_instructors?: number;
+  free_vehicles?: number;
+}
+
+interface LearnerOverviewRow {
+  id: string;
+  full_name: string;
+  course_name: string;
+  vehicle_type?: string;
+  pickup_address?: string;
+  prefers_female_instructor?: boolean;
 }
 
 interface ProgressResponse {
@@ -50,88 +74,139 @@ interface ProgressResponse {
 const DAY_FIRST_HOUR = 6;
 const DAY_LAST_HOUR = 20;
 const HOUR_PX = 64;
-const LENGTHS = [1, 2, 3];
+const LENGTHS = [1, 2, 3, 4];
 
-function localIso(d: Date) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-function addDays(n: number) {
-  const d = new Date();
-  d.setDate(d.getDate() + n);
-  return d;
-}
 const timeFmt = new Intl.DateTimeFormat("en-IN", {
   hour: "numeric",
   minute: "2-digit",
 });
-function time(iso: string) {
-  return timeFmt.format(new Date(iso)).replace(":00", ":00").toLowerCase();
+function fmtTime(iso: string) {
+  return timeFmt.format(new Date(iso)).toLowerCase();
+}
+function fmtReadableDate(iso: string) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Intl.DateTimeFormat("en-IN", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(new Date(y, m - 1, d));
+}
+function istDateOf(iso: string) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(iso));
 }
 function hoursOf(l: { start: string; end: string }) {
   return Math.max(
     1,
     Math.ceil(
-      (new Date(l.end).getTime() - new Date(l.start).getTime()) / 3_600_000,
-    ),
+      (new Date(l.end).getTime() - new Date(l.start).getTime()) / 3_600_000
+    )
   );
-}
-function dayLabel(d: Date, i: number, t: (s: string) => string) {
-  if (i === 0) return t("Today");
-  if (i === 1) return t("Tomorrow");
-  return new Intl.DateTimeFormat("en-IN", {
-    weekday: "short",
-    day: "numeric",
-  }).format(d);
 }
 
 function ScheduleContent() {
   const { data: me } = useMe();
   const qc = useQueryClient();
-  const t = useT();
   const isStaff = me?.role === "OWNER" || me?.role === "STAFF";
   const isLearner = me?.role === "LEARNER";
+  const isInstructor = me?.role === "INSTRUCTOR";
+  const canBook = isStaff || isLearner;
 
-  const days = useMemo(
-    () => Array.from({ length: 7 }, (_, i) => addDays(i)),
-    [],
-  );
-  const [dayIndex, setDayIndex] = useState(1);
+  const todayIso = useMemo(() => istTodayIso(), []);
+  const [initY, initM] = todayIso.split("-").map(Number);
+
+  // Single unified calendar state drives both booking AND the day plan below.
+  const [calYear, setCalYear] = useState(initY);
+  const [calMonth, setCalMonth] = useState(initM - 1);
+  const [selectedDate, setSelectedDate] = useState(todayIso);
+
   const [hours, setHours] = useState(1);
   const [learnerId, setLearnerId] = useState("");
+  const [vehicleType, setVehicleType] = useState<"CAR" | "SCOOTER">("CAR");
+  const [pickupRequired, setPickupRequired] = useState(false);
+  const [pickupAddress, setPickupAddress] = useState("");
   const [picked, setPicked] = useState<SlotOption | null>(null);
-  const [planDay, setPlanDay] = useState(1);
-  const date = localIso(days[dayIndex]);
+  const [instructorFilter, setInstructorFilter] = useState("ALL");
 
-  const learnersQuery = useQuery<{ id: string; full_name: string; course_name: string }[], ApiError>({
+  const monthRange = useMemo(
+    () => monthBoundsIso(calYear, calMonth),
+    [calYear, calMonth]
+  );
+
+  // Fetch all lessons in the visible calendar month (powers both calendar dots & Day Plan)
+  const monthLessonsQuery = useQuery<LessonRow[], ApiError>({
+    queryKey: ["lessons-month", monthRange.from, monthRange.to],
+    queryFn: () =>
+      apiFetch<LessonRow[]>(
+        `/api/lessons?from=${monthRange.from}&to=${monthRange.to}`
+      ),
+  });
+
+  const learnersQuery = useQuery<LearnerOverviewRow[], ApiError>({
     queryKey: ["learners", "overview"],
     queryFn: () => apiFetch("/api/learners/overview"),
     enabled: isStaff,
   });
-  const learners = (learnersQuery.data ?? []).filter((l) => l.course_name);
+  const learners = useMemo(
+    () => (learnersQuery.data ?? []).filter((l) => l.course_name),
+    [learnersQuery.data]
+  );
+  const selectedLearner = useMemo(
+    () => learners.find((l) => l.id === learnerId) ?? null,
+    [learners, learnerId]
+  );
   const learnerReady = isLearner || (isStaff && Boolean(learnerId));
 
-  const upcomingQuery = useQuery<LessonRow[], ApiError>({
-    queryKey: ["lessons-list"],
-    queryFn: () =>
-      apiFetch<LessonRow[]>(
-        `/api/lessons?from=${localIso(addDays(0))}&to=${localIso(addDays(30))}`,
-      ),
-  });
   const progressQuery = useQuery<ProgressResponse, ApiError>({
     queryKey: ["learner-progress", isStaff ? learnerId : "me"],
     queryFn: () =>
       apiFetch<ProgressResponse>(
         isStaff
           ? `/api/learners/${learnerId}/progress`
-          : "/api/learners/me/progress",
+          : "/api/learners/me/progress"
       ),
-    enabled: learnerReady,
+    enabled: canBook && learnerReady,
   });
 
-  const forLearner = (upcomingQuery.data ?? []).filter(
-    (l) => l.status === "SCHEDULED" && (!isStaff || l.learner === learnerId),
+  const countsByDate = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const l of monthLessonsQuery.data ?? []) {
+      if (l.status === "CANCELLED") continue;
+      const d = istDateOf(l.start);
+      map[d] = (map[d] ?? 0) + 1;
+    }
+    return map;
+  }, [monthLessonsQuery.data]);
+
+  const dayLessons = useMemo(
+    () =>
+      (monthLessonsQuery.data ?? [])
+        .filter((l) => istDateOf(l.start) === selectedDate)
+        .filter(
+          (l) => instructorFilter === "ALL" || l.instructor === instructorFilter
+        ),
+    [monthLessonsQuery.data, selectedDate, instructorFilter]
   );
-  const bookedHours = forLearner
+
+  const instructorOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const l of monthLessonsQuery.data ?? []) {
+      if (!seen.has(l.instructor)) seen.set(l.instructor, l.instructor_name);
+    }
+    return Array.from(seen.entries());
+  }, [monthLessonsQuery.data]);
+
+  const isPastDate = selectedDate < todayIso;
+
+  const forLearnerScheduled = (monthLessonsQuery.data ?? []).filter(
+    (l) => l.status === "SCHEDULED" && (!isStaff || l.learner === learnerId)
+  );
+  const bookedHours = forLearnerScheduled
     .filter((l) => l.kind !== "EXTRA")
     .reduce((s, l) => s + hoursOf(l), 0);
   const total = progressQuery.data?.lessons_total ?? 0;
@@ -140,17 +215,17 @@ function ScheduleContent() {
   const kind = left > 0 ? "REGULAR" : "EXTRA";
 
   const slotsQuery = useQuery<SlotOption[], ApiError>({
-    queryKey: ["lesson-slots", date, hours, learnerId],
+    queryKey: ["lesson-slots", selectedDate, hours, vehicleType, learnerId],
     queryFn: () => {
       const sp = new URLSearchParams({
-        date,
-        vehicle_type: "CAR",
+        date: selectedDate,
+        vehicle_type: vehicleType,
         hours: String(hours),
       });
       if (isStaff && learnerId) sp.set("learner_id", learnerId);
       return apiFetch<SlotOption[]>(`/api/lessons/slots?${sp.toString()}`);
     },
-    enabled: learnerReady,
+    enabled: canBook && learnerReady && !isPastDate,
   });
 
   const bookMutation = useMutation({
@@ -160,28 +235,27 @@ function ScheduleContent() {
         body: JSON.stringify({
           learner_id: isStaff ? learnerId : null,
           start: slot.start,
-          vehicle_type: "CAR",
+          vehicle_type: vehicleType,
           instructor_id: slot.instructor_id,
           vehicle_id: slot.vehicle_id,
           kind,
           hours,
+          pickup_required: pickupRequired,
+          pickup_address: pickupAddress.trim(),
         }),
       }),
     onSuccess: (lesson) => {
       for (const key of [
-        "lessons-list",
+        "lessons-month",
         "lesson-slots",
-        "lessons-home",
-        "lessons-day",
         "learner-progress",
+        "instructor-overview",
         "learners",
       ]) {
         qc.invalidateQueries({ queryKey: [key] });
       }
       setPicked(null);
-      toast.success(
-        `${t("Booked")}: ${time(lesson.start)} – ${time(lesson.end)}`,
-      );
+      toast.success(`Booked: ${fmtTime(lesson.start)} – ${fmtTime(lesson.end)}`);
     },
     onError: (err: ApiError) => toast.error(err.message),
   });
@@ -191,18 +265,17 @@ function ScheduleContent() {
       apiFetch<LessonRow>(`/api/lessons/${id}/cancel`, { method: "POST" }),
     onSuccess: (lesson) => {
       for (const key of [
-        "lessons-list",
+        "lessons-month",
         "lesson-slots",
-        "lessons-home",
-        "lessons-day",
         "learner-progress",
+        "instructor-overview",
       ]) {
         qc.invalidateQueries({ queryKey: [key] });
       }
       toast.success(
         lesson.status === "LATE_CANCELLED"
-          ? t("Cancelled. Less than 3 hours' notice, so the hours still count.")
-          : t("Cancelled. The hours are back."),
+          ? "Cancelled. Less than 3 hours' notice, so the hours still count."
+          : "Cancelled. The hours are back."
       );
     },
     onError: (err: ApiError) => toast.error(err.message),
@@ -213,280 +286,323 @@ function ScheduleContent() {
   return (
     <div className="space-y-8">
       {(isStaff || isLearner) && <NeedsNewTimeCard staffView={isStaff} />}
-      <div>
-        <h1 className="text-3xl font-semibold tracking-tight">
-          {isStaff ? t("Schedule") : t("Your lessons")}
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          {isStaff
-            ? t("Book driving sessions and see each instructor's day.")
-            : t(
-                "Book a session from one hour to another. Each hour uses one of your course hours.",
-              )}
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-3xl font-semibold tracking-tight">
+            {isStaff ? "Schedule" : isInstructor ? "My schedule" : "Your lessons"}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {isStaff
+              ? "Pick any date on the calendar to inspect the day plan or book a session."
+              : isInstructor
+              ? "Pick any date on the calendar to view your assigned lessons and pickup locations."
+              : "Pick any date on the calendar to book a lesson or review your upcoming sessions."}
+          </p>
+        </div>
+        {isInstructor && (
+          <Link
+            href="/today"
+            className="inline-flex h-10 items-center rounded-full border border-input bg-card px-4 text-sm font-medium hover:bg-muted"
+          >
+            Open today&apos;s run
+          </Link>
+        )}
       </div>
 
-      {/* Book a session */}
-      {(isStaff || isLearner) && (
-        <section className="space-y-5 rounded-3xl border bg-card p-5 sm:p-6">
-          <h2 className="flex items-center gap-2 text-lg font-semibold">
-            <CalendarPlus className="size-5 text-brand-olive" />{" "}
-            {t("Book a session")}
-          </h2>
+      {/* Calendar + Booking side-by-side */}
+      <div className={cn("grid gap-6", canBook ? "lg:grid-cols-12" : "max-w-xl")}>
+        <div className={cn(canBook ? "lg:col-span-5" : "")}>
+          <MonthCalendar
+            year={calYear}
+            monthIndex={calMonth}
+            selectedDate={selectedDate}
+            todayIso={todayIso}
+            countsByDate={countsByDate}
+            onChangeMonth={(y, m) => {
+              setCalYear(y);
+              setCalMonth(m);
+            }}
+            onSelectDate={(iso) => {
+              setSelectedDate(iso);
+              setPicked(null);
+            }}
+          />
+        </div>
 
-          {isStaff && (
-            <div className="max-w-sm space-y-1.5">
-              <Label>{t("1. Who is learning?")}</Label>
-              <Select
-                value={learnerId}
-                items={Object.fromEntries(
-                  learners.map((l) => [l.id, l.full_name]),
-                )}
-                onValueChange={(v) => {
-                  setLearnerId(v ?? "");
-                  setPicked(null);
-                }}
-              >
-                <SelectTrigger className="w-full rounded-xl">
-                  <SelectValue placeholder={t("Choose a learner")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {learners.map((l) => (
-                    <SelectItem key={l.id} value={l.id}>
-                      {l.full_name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-
-          {learnerReady && progressQuery.data && (
-            <div className="flex flex-wrap gap-2 text-sm">
-              <span className="rounded-full bg-muted px-3 py-1">
-                {done} {t("hours done")}
-              </span>
-              <span className="rounded-full bg-muted px-3 py-1">
-                {bookedHours} {t("hours booked")}
-              </span>
-              <span
-                className={cn(
-                  "rounded-full px-3 py-1 font-semibold",
-                  left > 0
-                    ? "bg-accent text-accent-foreground"
-                    : "bg-destructive/10 text-destructive",
-                )}
-              >
-                {left > 0
-                  ? `${left} ${t("hours left")}`
-                  : t("No course hours left · extra hours ₹450 each")}
-              </span>
-              <span className="px-1 py-1 text-muted-foreground">
-                {t("of")} {total}
+        {canBook && (
+          <section className="space-y-5 rounded-3xl border bg-card p-5 sm:p-6 lg:col-span-7">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-lg font-semibold">
+                <CalendarPlus className="size-5 text-brand-olive" />
+                Book a session
+              </h2>
+              <span className="text-xs font-medium text-muted-foreground">
+                {fmtReadableDate(selectedDate)}
               </span>
             </div>
-          )}
 
-          <div className="space-y-2">
-            <Label>{isStaff ? t("2. Which day?") : t("Which day?")}</Label>
-            <div className="flex flex-wrap gap-2">
-              {days.map((d, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  onClick={() => {
-                    setDayIndex(i);
-                    setPicked(null);
-                  }}
-                  className={cn(
-                    "rounded-full border px-4 py-1.5 text-sm font-medium transition-colors",
-                    i === dayIndex
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "hover:bg-muted",
+            {isStaff && (
+              <div className="space-y-1.5">
+                <Label>Learner</Label>
+                <Select
+                  value={learnerId}
+                  items={Object.fromEntries(
+                    learners.map((l) => [l.id, `${l.full_name} (${l.course_name})`])
                   )}
-                >
-                  {dayLabel(d, i, t)}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <Label>{isStaff ? t("3. How long?") : t("How long?")}</Label>
-            <div className="flex flex-wrap gap-2">
-              {LENGTHS.map((h) => (
-                <button
-                  key={h}
-                  type="button"
-                  onClick={() => {
-                    setHours(h);
+                  onValueChange={(v) => {
+                    const id = v ?? "";
+                    setLearnerId(id);
                     setPicked(null);
+                    const found = learners.find((l) => l.id === id);
+                    if (found) {
+                      const isScooter = found.course_name.toLowerCase().includes("two-wheeler");
+                      setVehicleType(isScooter ? "SCOOTER" : "CAR");
+                      if (found.pickup_address) {
+                        setPickupAddress(found.pickup_address);
+                        setPickupRequired(true);
+                      }
+                    }
                   }}
-                  className={cn(
-                    "rounded-full border px-4 py-1.5 text-sm font-medium transition-colors",
-                    h === hours
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "hover:bg-muted",
-                  )}
                 >
-                  {h} {h === 1 ? t("hour") : t("hours")}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <Label>
-              {isStaff ? t("4. Pick a free time") : t("Pick a free time")}
-            </Label>
-            {!learnerReady ? (
-              <p className="text-sm text-muted-foreground">
-                {t("Choose a learner first.")}
-              </p>
-            ) : slotsQuery.isLoading ? (
-              <Skeleton className="h-10 w-full rounded-xl" />
-            ) : slots.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                {t(
-                  "No free time that day for this length. Try another day or a shorter session.",
+                  <SelectTrigger className="w-full rounded-xl">
+                    <SelectValue placeholder="Choose a learner" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {learners.map((l) => (
+                      <SelectItem key={l.id} value={l.id}>
+                        {l.full_name} ({l.course_name})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {selectedLearner?.prefers_female_instructor && (
+                  <p className="text-xs text-brand-olive">
+                    Prefers a female instructor — slots are filtered automatically.
+                  </p>
                 )}
-                {isLearner && <WaitlistButton date={date} hours={hours} />}
-              </p>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {slots.map((s) => (
-                  <button
-                    key={s.start}
-                    type="button"
-                    onClick={() => setPicked(s)}
-                    className={cn(
-                      "rounded-xl border px-3 py-2 text-sm tabular-nums transition-colors",
-                      picked?.start === s.start
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "bg-background hover:bg-muted",
-                    )}
-                  >
-                    {time(s.start)} – {time(s.end)}
-                  </button>
-                ))}
               </div>
             )}
-          </div>
 
-          {picked && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-muted px-4 py-3">
-              <p className="text-sm">
-                <span className="font-semibold">
-                  {dayLabel(days[dayIndex], dayIndex, t)}, {time(picked.start)}{" "}
-                  – {time(picked.end)}
-                </span>{" "}
-                · {hours} {hours === 1 ? t("hour") : t("hours")}
-                {kind === "EXTRA" && (
-                  <span className="text-destructive">
-                    {" "}
-                    · ₹{450 * hours} {t("extra")}
-                  </span>
-                )}
-              </p>
-              <Button
-                className="rounded-full"
-                disabled={bookMutation.isPending}
-                onClick={() => bookMutation.mutate(picked)}
-              >
-                {bookMutation.isPending
-                  ? t("Booking...")
-                  : t("Book this session")}
-              </Button>
-            </div>
-          )}
-        </section>
-      )}
-
-      {isStaff ? (
-        <DayPlan
-          dayIndex={planDay}
-          setDayIndex={setPlanDay}
-          days={days}
-          onCancel={(id) => cancelMutation.mutate(id)}
-        />
-      ) : (
-        <section className="space-y-3">
-          <h2 className="text-lg font-semibold">{t("Coming up")}</h2>
-          {upcomingQuery.isLoading ? (
-            <Skeleton className="h-24 w-full rounded-3xl" />
-          ) : forLearner.length === 0 ? (
-            <p className="rounded-3xl border bg-card px-5 py-6 text-sm text-muted-foreground">
-              {t("Nothing booked yet. Pick a day and time above.")}
-            </p>
-          ) : (
-            <ul className="divide-y rounded-3xl border bg-card">
-              {forLearner.map((l) => (
-                <li
-                  key={l.id}
-                  className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"
+            {learnerReady && progressQuery.data && (
+              <div className="flex flex-wrap gap-2 text-xs">
+                <span className="rounded-full bg-muted px-3 py-1">
+                  {done} done
+                </span>
+                <span className="rounded-full bg-muted px-3 py-1">
+                  {bookedHours} booked (this month)
+                </span>
+                <span
+                  className={cn(
+                    "rounded-full px-3 py-1 font-semibold",
+                    left > 0
+                      ? "bg-accent text-accent-foreground"
+                      : "bg-destructive/10 text-destructive"
+                  )}
                 >
-                  <div>
-                    <p className="font-medium">
-                      {new Intl.DateTimeFormat("en-IN", {
-                        weekday: "short",
-                        day: "numeric",
-                        month: "short",
-                      }).format(new Date(l.start))}
-                      , {time(l.start)} – {time(l.end)}
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      {hoursOf(l)} {hoursOf(l) === 1 ? t("hour") : t("hours")} ·{" "}
-                      {l.instructor_name} · {l.vehicle_name}
-                    </p>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="rounded-full text-destructive"
-                    disabled={cancelMutation.isPending}
-                    onClick={() => cancelMutation.mutate(l.id)}
-                  >
-                    <XCircle className="size-4" /> {t("Cancel")}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
+                  {left > 0
+                    ? `${left} hours left of ${total}`
+                    : "No course hours left · extra ₹450/hr"}
+                </span>
+              </div>
+            )}
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>Vehicle type</Label>
+                <div className="flex gap-2">
+                  {(["CAR", "SCOOTER"] as const).map((vt) => (
+                    <button
+                      key={vt}
+                      type="button"
+                      onClick={() => {
+                        setVehicleType(vt);
+                        setPicked(null);
+                      }}
+                      className={cn(
+                        "flex-1 rounded-full border px-4 py-1.5 text-sm font-medium transition-colors",
+                        vehicleType === vt
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "hover:bg-muted"
+                      )}
+                    >
+                      {vt === "CAR" ? "Car" : "Scooter"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label>Duration</Label>
+                <div className="flex flex-wrap gap-1.5">
+                  {LENGTHS.map((h) => (
+                    <button
+                      key={h}
+                      type="button"
+                      onClick={() => {
+                        setHours(h);
+                        setPicked(null);
+                      }}
+                      className={cn(
+                        "rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors",
+                        h === hours
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "hover:bg-muted"
+                      )}
+                    >
+                      {h}h
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {isStaff && (
+              <div className="space-y-2">
+                <label className="flex cursor-pointer items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={pickupRequired}
+                    onChange={(e) => setPickupRequired(e.target.checked)}
+                  />
+                  <span>Home pickup required</span>
+                </label>
+                {pickupRequired && (
+                  <Input
+                    value={pickupAddress}
+                    onChange={(e) => setPickupAddress(e.target.value)}
+                    placeholder="Pickup address or landmark"
+                    className="rounded-xl"
+                  />
+                )}
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <Label>Available times</Label>
+              {isPastDate ? (
+                <p className="text-sm text-muted-foreground">
+                  Past date selected — viewing history in the day plan below. Pick today or a future date to book.
+                </p>
+              ) : !learnerReady ? (
+                <p className="text-sm text-muted-foreground">
+                  Choose a learner first to see matching free slots.
+                </p>
+              ) : slotsQuery.isLoading ? (
+                <Skeleton className="h-12 w-full rounded-xl" />
+              ) : slots.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  No free slots on this date for {hours}h ({vehicleType.toLowerCase()}). Try another date or shorter duration.
+                </p>
+              ) : null}
+              {!slotsQuery.isLoading && slots.length === 0 && isLearner && !isPastDate && (
+                <WaitlistButton date={selectedDate} hours={hours} />
+              )}
+              {isPastDate || !learnerReady || slotsQuery.isLoading || slots.length === 0 ? null : (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {slots.map((s) => (
+                    <button
+                      key={s.start}
+                      type="button"
+                      onClick={() => setPicked(s)}
+                      className={cn(
+                        "rounded-2xl border px-3.5 py-2.5 text-left text-sm transition-colors",
+                        picked?.start === s.start
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "bg-background hover:border-foreground/40 hover:bg-muted"
+                      )}
+                    >
+                      <p className="font-semibold tabular-nums">
+                        {fmtTime(s.start)} – {fmtTime(s.end)}
+                      </p>
+                      {(s.instructor_name || s.vehicle_name) && (
+                        <p className="mt-0.5 truncate text-xs opacity-80">
+                          {s.instructor_name ?? "Instructor"} · {s.vehicle_name ?? "Vehicle"}
+                          {s.free_instructors && s.free_instructors > 1
+                            ? ` (+${s.free_instructors - 1} more free)`
+                            : ""}
+                        </p>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {picked && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-muted px-4 py-3">
+                <div className="text-sm">
+                  <p className="font-semibold">
+                    {fmtTime(picked.start)} – {fmtTime(picked.end)} ({hours}h)
+                    {kind === "EXTRA" && (
+                      <span className="text-destructive"> · ₹{450 * hours} extra</span>
+                    )}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {picked.instructor_name} · {picked.vehicle_name}
+                  </p>
+                </div>
+                <Button
+                  className="rounded-full"
+                  disabled={bookMutation.isPending}
+                  onClick={() => bookMutation.mutate(picked)}
+                >
+                  {bookMutation.isPending ? "Booking..." : "Confirm booking"}
+                </Button>
+              </div>
+            )}
+          </section>
+        )}
+      </div>
+
+      {/* Unified Day Plan for the selected calendar date */}
+      <DayPlan
+        selectedDate={selectedDate}
+        lessons={dayLessons}
+        loading={monthLessonsQuery.isLoading}
+        canCancel={isStaff || isLearner}
+        isStaff={isStaff}
+        instructorFilter={instructorFilter}
+        instructorOptions={instructorOptions}
+        onChangeInstructorFilter={setInstructorFilter}
+        onCancel={(id) => cancelMutation.mutate(id)}
+      />
     </div>
   );
 }
 
-/** One row per instructor, hours across the top, each session drawn as a block. */
 function DayPlan({
-  dayIndex,
-  setDayIndex,
-  days,
+  selectedDate,
+  lessons,
+  loading,
+  canCancel,
+  isStaff,
+  instructorFilter,
+  instructorOptions,
+  onChangeInstructorFilter,
   onCancel,
 }: {
-  dayIndex: number;
-  setDayIndex: (i: number) => void;
-  days: Date[];
+  selectedDate: string;
+  lessons: LessonRow[];
+  loading: boolean;
+  canCancel: boolean;
+  isStaff: boolean;
+  instructorFilter: string;
+  instructorOptions: [string, string][];
+  onChangeInstructorFilter: (val: string) => void;
   onCancel: (id: string) => void;
 }) {
-  const t = useT();
-  const date = localIso(days[dayIndex]);
   const [open, setOpen] = useState<LessonRow | null>(null);
-  const dayQuery = useQuery<LessonRow[], ApiError>({
-    queryKey: ["lessons-day", date],
-    queryFn: () =>
-      apiFetch<LessonRow[]>(`/api/lessons?from=${date}&to=${date}`),
-  });
-  const lessons = (dayQuery.data ?? []).filter((l) => l.status !== "CANCELLED");
+  const visible = lessons.filter((l) => l.status !== "CANCELLED");
+
   const rows = new Map<string, LessonRow[]>();
-  for (const l of lessons)
+  for (const l of visible) {
     rows.set(l.instructor_name, [...(rows.get(l.instructor_name) ?? []), l]);
+  }
   const hourMarks = Array.from(
     { length: DAY_LAST_HOUR - DAY_FIRST_HOUR },
-    (_, i) => DAY_FIRST_HOUR + i,
+    (_, i) => DAY_FIRST_HOUR + i
   );
-  const bookedHours = lessons
+  const bookedHours = visible
     .filter((l) => l.status === "SCHEDULED")
     .reduce((s, l) => s + hoursOf(l), 0);
 
@@ -494,43 +610,43 @@ function DayPlan({
     <section className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">{t("Day plan")}</h2>
+          <h2 className="text-xl font-semibold tracking-tight">
+            Day plan — {fmtReadableDate(selectedDate)}
+          </h2>
           <p className="text-sm text-muted-foreground">
-            {lessons.length} {t("sessions")} · {bookedHours} {t("hours booked")}{" "}
-            · {rows.size} {t("instructors busy")}
+            {visible.length} session(s) · {bookedHours} hour(s) scheduled · {rows.size} instructor(s)
           </p>
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          {days.map((d, i) => (
-            <button
-              key={i}
-              type="button"
-              onClick={() => setDayIndex(i)}
-              className={cn(
-                "rounded-full border px-3 py-1 text-xs font-medium",
-                i === dayIndex
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "hover:bg-muted",
-              )}
+        {isStaff && instructorOptions.length > 0 && (
+          <div className="w-56">
+            <select
+              value={instructorFilter}
+              onChange={(e) => onChangeInstructorFilter(e.target.value)}
+              className="h-10 w-full rounded-xl border border-input bg-card px-3 text-sm"
             >
-              {dayLabel(d, i, t)}
-            </button>
-          ))}
-        </div>
+              <option value="ALL">All instructors</option>
+              {instructorOptions.map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
-      {dayQuery.isLoading ? (
+      {loading ? (
         <Skeleton className="h-40 w-full rounded-3xl" />
       ) : rows.size === 0 ? (
-        <p className="rounded-3xl border bg-card px-5 py-6 text-sm text-muted-foreground">
-          {t("No sessions booked that day.")}
+        <p className="rounded-3xl border bg-card px-5 py-8 text-sm text-muted-foreground">
+          No sessions scheduled for {fmtReadableDate(selectedDate)}.
         </p>
       ) : (
         <div className="overflow-x-auto rounded-3xl border bg-card">
           <div style={{ minWidth: 180 + hourMarks.length * HOUR_PX }}>
-            <div className="flex border-b text-[11px] text-muted-foreground">
-              <div className="w-[180px] shrink-0 px-4 py-2 font-semibold uppercase tracking-wider">
-                {t("Instructor")}
+            <div className="flex border-b text-xs text-muted-foreground">
+              <div className="w-[180px] shrink-0 px-4 py-2 font-medium">
+                Instructor
               </div>
               {hourMarks.map((h) => (
                 <div
@@ -572,14 +688,14 @@ function DayPlan({
                         key={l.id}
                         type="button"
                         onClick={() => setOpen(l)}
-                        title={`${l.learner_name} · ${time(l.start)}–${time(l.end)}`}
+                        title={`${l.learner_name} · ${fmtTime(l.start)}–${fmtTime(l.end)}`}
                         className={cn(
-                          "absolute top-1.5 bottom-1.5 overflow-hidden rounded-xl px-2 text-left text-[11px] leading-tight",
+                          "absolute bottom-1.5 top-1.5 overflow-hidden rounded-xl px-2 text-left text-[11px] leading-tight",
                           l.status === "SCHEDULED" &&
                             "bg-primary text-primary-foreground",
                           done && "bg-muted text-muted-foreground",
                           l.status === "LATE_CANCELLED" &&
-                            "bg-destructive/10 text-destructive",
+                            "bg-destructive/10 text-destructive"
                         )}
                         style={{ left: offset + 2, width: width - 4 }}
                       >
@@ -587,7 +703,7 @@ function DayPlan({
                           {l.learner_name}
                         </span>
                         <span className="block truncate opacity-80">
-                          {time(l.start)}–{time(l.end)} · {l.vehicle_name}
+                          {fmtTime(l.start)} · {l.vehicle_name}
                         </span>
                       </button>
                     );
@@ -600,19 +716,39 @@ function DayPlan({
       )}
 
       {open && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card px-4 py-3">
-          <div className="text-sm">
-            <p className="font-semibold">
-              {open.learner_name} · {time(open.start)} – {time(open.end)} (
-              {hoursOf(open)} {hoursOf(open) === 1 ? t("hour") : t("hours")})
-            </p>
-            <p className="flex items-center gap-2 text-muted-foreground">
-              <Clock className="size-3.5" /> {open.instructor_name} ·{" "}
-              {open.vehicle_name} <StatusBadge status={open.status} />
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-card px-5 py-4">
+          <div className="space-y-1 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold">{open.learner_name}</span>
+              <Badge variant="outline" className="rounded-full">
+                {open.kind}
+              </Badge>
+              <StatusBadge status={open.status} />
+            </div>
+            <p className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1 tabular-nums">
+                <Clock className="size-3.5" />
+                {fmtTime(open.start)} – {fmtTime(open.end)} ({hoursOf(open)}h)
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <User className="size-3.5" />
+                {open.instructor_name}
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Car className="size-3.5" />
+                {open.vehicle_name}
+                {open.vehicle_registration ? ` (${open.vehicle_registration})` : ""}
+              </span>
+              {(open.pickup_stop_name || open.pickup_address) && (
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="size-3.5 text-brand-olive" />
+                  {open.pickup_stop_name || open.pickup_address}
+                </span>
+              )}
             </p>
           </div>
           <div className="flex gap-2">
-            {open.status === "SCHEDULED" && (
+            {canCancel && open.status === "SCHEDULED" && (
               <Button
                 size="sm"
                 variant="outline"
@@ -622,7 +758,7 @@ function DayPlan({
                   setOpen(null);
                 }}
               >
-                <XCircle className="size-4" /> {t("Cancel session")}
+                <XCircle className="size-4" /> Cancel session
               </Button>
             )}
             <Button
@@ -631,7 +767,7 @@ function DayPlan({
               className="rounded-full"
               onClick={() => setOpen(null)}
             >
-              {t("Close")}
+              Close
             </Button>
           </div>
         </div>

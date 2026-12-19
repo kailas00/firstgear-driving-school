@@ -5,6 +5,7 @@ from .views import (
     BreakdownViewSet,
     FleetAlertsCronView,
     FleetAlertsView,
+    MechanicContactViewSet,
     TrafficFineViewSet,
     VehicleViewSet,
 )
@@ -13,6 +14,7 @@ router = DefaultRouter(trailing_slash=False)
 router.register("vehicles", VehicleViewSet, basename="vehicle")
 router.register("fleet/breakdowns", BreakdownViewSet, basename="fleet-breakdown")
 router.register("fleet/fines", TrafficFineViewSet, basename="fleet-fine")
+router.register("fleet/mechanics", MechanicContactViewSet, basename="fleet-mechanic")
 
 urlpatterns = [
     path("fleet/alerts", FleetAlertsView.as_view(), name="fleet-alerts"),

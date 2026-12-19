@@ -22,14 +22,7 @@ export type NavIconKey =
   | "recovery"
   | "reports"
   | "guardians"
-  | "schedule"
-  | "today"
-  | "billing"
-  | "documents"
-  | "licences"
-  | "practice"
-  | "tracking"
-  | "audit";
+  | "team";
 
 export interface NavItem {
   label: string;
@@ -185,6 +178,13 @@ const GUARDIANS: NavItem = {
   icon: "guardians",
 };
 
+const TEAM: NavItem = {
+  label: "Team",
+  href: "/team",
+  description: "Create and manage staff and instructor login IDs.",
+  icon: "team",
+};
+
 export interface NavGroup {
   title: string | null;
   items: readonly NavItem[];
@@ -197,7 +197,7 @@ const NAV_GROUPS_BY_ROLE: Partial<Record<Role, readonly NavGroup[]>> = {
     { title: "Cars", items: [VEHICLES, MAINTENANCE, RECOVERY, TRACKING] },
     {
       title: "Setup and reports",
-      items: [COURSES, INSTRUCTORS, TRIAL_WINDOWS, LICENCES, DOCUMENTS, CRM_REPORT, REPORTS, AUDIT],
+      items: [TEAM, COURSES, INSTRUCTORS, TRIAL_WINDOWS, LICENCES, DOCUMENTS, CRM_REPORT, REPORTS, AUDIT],
     },
   ],
   STAFF: [
@@ -211,7 +211,8 @@ export const NAV_BY_ROLE: Record<Role, readonly NavItem[]> = {
   OWNER: NAV_GROUPS_BY_ROLE.OWNER!.flatMap((g) => g.items),
   STAFF: NAV_GROUPS_BY_ROLE.STAFF!.flatMap((g) => g.items),
   INSTRUCTOR: [DASHBOARD, TODAY, MY_TRIALS, TRACKING, VEHICLES],
-  MECHANIC: [DASHBOARD, VEHICLES, MAINTENANCE, RECOVERY],
+  // Mechanics are external contacts managed by staff and called by instructors (no app login).
+  MECHANIC: [],
   LEARNER: [DASHBOARD, SCHEDULE, PRACTICE, TRACKING, BILLING, LICENCES, DOCUMENTS, GUARDIANS],
   PARENT: [DASHBOARD, SCHEDULE, PRACTICE, TRACKING, BILLING, LICENCES, DOCUMENTS],
 };

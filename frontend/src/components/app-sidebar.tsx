@@ -26,6 +26,7 @@ import {
   RefreshCw,
   ShieldCheck,
   UserCheck,
+  UserCog,
   Users,
   Wrench,
   X,
@@ -71,6 +72,7 @@ const ICON_MAP: Record<
   recovery: RefreshCw,
   reports: BarChart3,
   guardians: Users,
+  team: UserCog,
 };
 
 export function AppShell({ children }: { children: React.ReactNode }) {

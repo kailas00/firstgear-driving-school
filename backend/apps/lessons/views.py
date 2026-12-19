@@ -40,6 +40,7 @@ LESSON_ROLES = (
 class LessonViewSet(GenericViewSet):
     queryset = Lesson.objects.select_related(
         "learner__user",
+        "learner__pickup_stop",
         "enquiry__contact",
         "instructor",
         "vehicle",
@@ -85,7 +86,7 @@ class LessonViewSet(GenericViewSet):
     @action(detail=False, methods=["get"], url_path="slots")
     def slots(self, request):
         raw_date = request.query_params.get("date")
-        vehicle_type = (request.query_params.get("vehicle_type") or "CAR").upper()
+        raw_vtype = (request.query_params.get("vehicle_type") or "").upper()
         try:
             on_date = date.fromisoformat(raw_date) if raw_date else timezone.localdate()
         except ValueError:
@@ -101,6 +102,19 @@ class LessonViewSet(GenericViewSet):
             User.Role.STAFF,
         ):
             learner = get_object_or_404(Learner, pk=request.query_params["learner_id"])
+
+        vehicle_type = raw_vtype
+        if not vehicle_type and learner is not None:
+            enr = (
+                learner.enrollments.select_related("course")
+                .filter(status="ACTIVE")
+                .order_by("-start_date")
+                .first()
+            )
+            if enr is not None:
+                vehicle_type = enr.course.vehicle_type
+        if vehicle_type not in (Vehicle.VehicleType.CAR, Vehicle.VehicleType.SCOOTER):
+            vehicle_type = Vehicle.VehicleType.CAR
         try:
             hours = int(request.query_params.get("hours") or 1)
         except ValueError:

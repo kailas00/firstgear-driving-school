@@ -8,6 +8,7 @@ import { useMe } from "@/lib/auth";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { MechanicContactsCard } from "@/components/fleet/mechanic-contacts";
 
 interface MaintenanceRow {
   id: string;
@@ -25,7 +26,7 @@ export default function MaintenancePage() {
   const { data: tasks = [], isLoading } = useQuery<MaintenanceRow[]>({
     queryKey: ["maintenance-tasks"],
     queryFn: () => apiFetch("/api/recovery/maintenance"),
-    enabled: !!me && ["OWNER", "STAFF", "MECHANIC"].includes(me.role),
+    enabled: !!me && ["OWNER", "STAFF"].includes(me.role),
   });
 
   const completeMutation = useMutation({
@@ -96,6 +97,8 @@ export default function MaintenancePage() {
           </Card>
         ))}
       </div>
+
+      <MechanicContactsCard title="Mechanic contacts (for annual & scheduled service)" />
     </div>
   );
 }

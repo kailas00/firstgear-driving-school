@@ -10,6 +10,7 @@ from .credit_views import (
     MyCreditsView,
     SimulatorLogView,
 )
+from .instructor_views import InstructorOverviewView
 from .reschedule_views import MoveLessonView, NeedsNewTimeView
 from .waitlist_views import WaitlistLeaveView, WaitlistView
 from .views import LearnerProgressView, LessonViewSet, MyProgressView
@@ -22,10 +23,15 @@ urlpatterns = [
     path("lessons/<uuid:lesson_id>/move", MoveLessonView.as_view(), name="lesson-move"),
     path("lessons/waitlist", WaitlistView.as_view(), name="lessons-waitlist"),
     path("lessons/waitlist/<uuid:entry_id>", WaitlistLeaveView.as_view(), name="lessons-waitlist-leave"),
+    path(
+        "lessons/instructor/overview",
+        InstructorOverviewView.as_view(),
+        name="lessons-instructor-overview",
+    ),
     path("lessons/credits/me", MyCreditsView.as_view(), name="lessons-credits-me"),
     path("lessons/simulator/log", SimulatorLogView.as_view(), name="lessons-simulator-log"),
     path("lessons/<uuid:lesson_id>/pin", LessonPinView.as_view(), name="lesson-pin"),
-    path("lessons/<uuid:lesson_id>/start", LessonStartPinView.as_view(), name="lesson-start-pin"),
+    path("lessons/<uuid:lesson_id>/start-pin", LessonStartPinView.as_view(), name="lesson-start-pin"),
     path("lessons/<uuid:lesson_id>/complete", LessonCompleteView.as_view(), name="lesson-complete"),
     path(
         "enrollments/<uuid:enrollment_id>/credits",

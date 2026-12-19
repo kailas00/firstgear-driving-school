@@ -37,7 +37,7 @@ export default function RecoveryPage() {
   const { data: plans = [] } = useQuery<RecoveryPlan[]>({
     queryKey: ["recovery-plans"],
     queryFn: () => apiFetch("/api/recovery/plans"),
-    enabled: !!me && ["OWNER", "STAFF", "MECHANIC"].includes(me.role),
+    enabled: !!me && ["OWNER", "STAFF"].includes(me.role),
   });
 
   const { data: detail } = useQuery<RecoveryPlan>({

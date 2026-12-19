@@ -10,15 +10,27 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DemoLiveMap } from "@/components/tracking/demo-live-map";
+import {
+  InstructorRouteMap,
+  type DepotPoint,
+  type InstructorMapStop,
+} from "@/components/tracking/instructor-route-map";
 
 interface LessonRow {
   id: string;
   learner_name: string;
   instructor_name: string;
   vehicle_name: string;
+  pickup_address: string;
   start: string;
   end: string;
   status: string;
+}
+
+interface InstructorMapOverview {
+  depot: DepotPoint;
+  map_source: "today" | "upcoming" | "none";
+  map_stops: InstructorMapStop[];
 }
 
 interface LatestPing {
@@ -31,10 +43,19 @@ interface LatestPing {
   eta_minutes: number | null;
 }
 
+function istToday() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
 function TrackingContent() {
   const { data: me } = useMe();
   const isInstructor = me?.role === "INSTRUCTOR";
-  const today = new Date().toISOString().slice(0, 10);
+  const today = istToday();
 
   const [sharingId, setSharingId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -44,6 +65,12 @@ function TrackingContent() {
   const lessonsQuery = useQuery<LessonRow[], ApiError>({
     queryKey: ["tracking-lessons", today],
     queryFn: () => apiFetch<LessonRow[]>(`/api/lessons?from=${today}&to=${today}`),
+  });
+
+  const instructorMapQuery = useQuery<InstructorMapOverview, ApiError>({
+    queryKey: ["instructor-overview"],
+    queryFn: () => apiFetch<InstructorMapOverview>("/api/lessons/instructor/overview"),
+    enabled: isInstructor,
   });
 
   const latestQuery = useQuery<LatestPing, ApiError>({
@@ -66,6 +93,12 @@ function TrackingContent() {
       toast.error("Geolocation is not supported in this browser.");
       return;
     }
+    // Best-effort screen wake lock while sharing GPS
+    const wakeLockApi = navigator as Navigator & {
+      wakeLock?: { request: (type: "screen") => Promise<unknown> };
+    };
+    wakeLockApi.wakeLock?.request("screen").catch(() => {});
+
     watchRef.current = navigator.geolocation.watchPosition(
       (pos) => {
         const now = Date.now();
@@ -92,17 +125,36 @@ function TrackingContent() {
   }, [sharingId]);
 
   const lessons = lessonsQuery.data ?? [];
+  const mapData = instructorMapQuery.data;
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-semibold tracking-tight">Live map</h1>
         <p className="text-sm text-muted-foreground">
-          See where your instructor&apos;s car is. Location is shared only around pickup time and deleted after 24 hours.
+          {isInstructor
+            ? "View your assigned pickup locations and share your live GPS during the lesson window. Keep this screen open while sharing."
+            : "See where your instructor's car is. Location is shared only around pickup time and deleted after 24 hours."}
         </p>
       </div>
 
-      {!isInstructor && <DemoLiveMap />}
+      {isInstructor ? (
+        mapData && (
+          <InstructorRouteMap
+            depot={mapData.depot}
+            stops={mapData.map_stops}
+            sourceLabel={
+              mapData.map_source === "today"
+                ? `${mapData.map_stops.length} assigned pickup stop(s) today`
+                : mapData.map_source === "upcoming"
+                ? `Showing ${mapData.map_stops.length} upcoming pickup stop(s)`
+                : "No pickup coordinates assigned yet"
+            }
+          />
+        )
+      ) : (
+        <DemoLiveMap />
+      )}
 
       {lessonsQuery.isLoading ? (
         <Skeleton className="h-32 w-full rounded-3xl" />
@@ -134,6 +186,12 @@ function TrackingContent() {
                   })}{" "}
                   · {lesson.instructor_name}
                 </p>
+                {lesson.pickup_address && (
+                  <p className="flex items-center gap-1.5 text-xs text-foreground">
+                    <MapPin className="size-3.5 text-brand-olive" />
+                    {lesson.pickup_address}
+                  </p>
+                )}
 
                 {isInstructor ? (
                   <Button

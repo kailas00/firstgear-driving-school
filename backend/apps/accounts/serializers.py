@@ -21,14 +21,33 @@ def member_id(user) -> str:
 class UserMeSerializer(serializers.ModelSerializer):
     member_id = serializers.SerializerMethodField()
     member_since = serializers.DateTimeField(source="date_joined", read_only=True)
+    has_active_learner_link = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ["id", "username", "first_name", "last_name", "role", "phone", "email", "member_id", "member_since"]
+        fields = [
+            "id",
+            "username",
+            "first_name",
+            "last_name",
+            "role",
+            "phone",
+            "email",
+            "member_id",
+            "member_since",
+            "has_active_learner_link",
+        ]
         read_only_fields = fields
 
     def get_member_id(self, obj) -> str:
         return member_id(obj)
+
+    def get_has_active_learner_link(self, obj) -> bool:
+        if obj.role != User.Role.PARENT:
+            return True
+        from apps.learners.models import ParentLink
+
+        return ParentLink.objects.filter(parent=obj, revoked_at__isnull=True).exists()
 
 
 class LoginSerializer(serializers.Serializer):

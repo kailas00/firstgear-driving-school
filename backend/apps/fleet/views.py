@@ -9,7 +9,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_exempt
-from rest_framework import status, viewsets
+from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.parsers import JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny
@@ -21,7 +21,7 @@ from apps.core.permissions import HasRole, ReadRolesWriteRoles
 from apps.lessons.models import Lesson
 from apps.notifications.senders import send_quietly
 
-from .models import Breakdown, TrafficFine, Vehicle
+from .models import Breakdown, MechanicContact, TrafficFine, Vehicle
 from .serializers import BreakdownSerializer, TrafficFineSerializer, VehicleSerializer
 from .services import detect_breakdown_media, fleet_alerts, trace_fine_driver
 
@@ -224,3 +224,26 @@ class FleetAlertsCronView(APIView):
             pass
         cache.set(cache_key, True, timeout=86400)
         return Response({"alerts_count": len(alerts), "alerts": alerts})
+
+
+class MechanicContactSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = MechanicContact
+        fields = ["id", "name", "phone", "specialty", "workshop", "is_active"]
+
+
+class MechanicContactViewSet(viewsets.ModelViewSet):
+    """Mechanic phonebook: staff/owner manage contacts; instructors can read and call during breakdowns."""
+
+    queryset = MechanicContact.objects.filter(is_active=True)
+    serializer_class = MechanicContactSerializer
+    permission_classes = [
+        ReadRolesWriteRoles(
+            read_roles=[User.Role.OWNER, User.Role.STAFF, User.Role.INSTRUCTOR],
+            write_roles=[User.Role.OWNER, User.Role.STAFF],
+        )
+    ]
+
+    def perform_destroy(self, instance):
+        instance.is_active = False
+        instance.save(update_fields=["is_active", "updated_at"])

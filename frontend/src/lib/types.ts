@@ -23,6 +23,7 @@ export interface Me {
   email?: string;
   member_id?: string;
   member_since?: string;
+  has_active_learner_link?: boolean;
 }
 
 export interface LoginPayload {

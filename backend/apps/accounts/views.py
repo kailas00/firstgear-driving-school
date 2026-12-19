@@ -42,7 +42,6 @@ CODE_LOGIN_ROLES = (
     User.Role.LEARNER,
     User.Role.PARENT,
     User.Role.INSTRUCTOR,
-    User.Role.MECHANIC,
 )
 
 
@@ -305,7 +304,6 @@ DEMO_USERNAMES = {
     "OWNER": "owner",
     "STAFF": "staff1",
     "INSTRUCTOR": "instructor1",
-    "MECHANIC": "mechanic1",
     "LEARNER": "learner1",
     "PARENT": "parent1",
 }

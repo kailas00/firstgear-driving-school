@@ -129,14 +129,31 @@ def find_slots(
             status=Lesson.Status.SCHEDULED,
             start__lt=day_end,
             end__gt=day_start,
-        ).values("instructor_id", "vehicle_id", "start", "end")
+        ).values("instructor_id", "vehicle_id", "learner_id", "start", "end")
     )
 
     inst_busy: dict = {}
     veh_busy: dict = {}
+    learner_busy: list[tuple] = []
     for row in scheduled:
         inst_busy.setdefault(row["instructor_id"], []).append((row["start"], row["end"]))
         veh_busy.setdefault(row["vehicle_id"], []).append((row["start"], row["end"]))
+        if learner is not None and row["learner_id"] == learner.id:
+            learner_busy.append((row["start"], row["end"]))
+
+    # Also treat active Unavailability records as busy for both vehicles & instructors.
+    try:
+        from apps.recovery.models import Unavailability
+
+        for u in Unavailability.objects.filter(
+            active=True, start__lt=day_end, end__gt=day_start
+        ).values("resource_type", "instructor_id", "vehicle_id", "start", "end"):
+            if u["resource_type"] == Unavailability.ResourceType.INSTRUCTOR and u["instructor_id"]:
+                inst_busy.setdefault(u["instructor_id"], []).append((u["start"], u["end"]))
+            elif u["resource_type"] == Unavailability.ResourceType.VEHICLE and u["vehicle_id"]:
+                veh_busy.setdefault(u["vehicle_id"], []).append((u["start"], u["end"]))
+    except Exception:
+        pass
 
     inst_shifts = {
         p.user_id: _shift_bounds(p.shift, on_date, tz)
@@ -148,33 +165,37 @@ def find_slots(
     step = timedelta(hours=1)
     while cursor + duration <= day_end:
         slot_end = cursor + duration
-        if cursor > now:
-            chosen_inst = None
+        if cursor > now and not any(_overlaps(cursor, slot_end, b0, b1) for b0, b1 in learner_busy):
+            free_insts = []
             for prof in instructors:
                 s_start, s_end = inst_shifts[prof.user_id]
                 if cursor < s_start or slot_end > s_end:
                     continue
                 if any(_overlaps(cursor, slot_end, b0, b1) for b0, b1 in inst_busy.get(prof.user_id, ())):
                     continue
-                # Fair share: the free instructor with the fewest hours booked that day.
-                if chosen_inst is None or _day_hours(scheduled, prof.user_id) < _day_hours(scheduled, chosen_inst):
-                    chosen_inst = prof.user_id
+                free_insts.append(prof.user)
 
-            chosen_veh = None
-            if chosen_inst is not None:
+            free_vehs = []
+            if free_insts:
                 for veh in vehicles:
                     if any(_overlaps(cursor, slot_end, b0, b1) for b0, b1 in veh_busy.get(veh.id, ())):
                         continue
-                    chosen_veh = veh.id
-                    break
+                    free_vehs.append(veh)
 
-            if chosen_inst is not None and chosen_veh is not None:
+            if free_insts and free_vehs:
+                # Fair share: offer the instructor with the fewest hours booked that day.
+                chosen_inst = min(free_insts, key=lambda u: _day_hours(scheduled, u.id))
+                chosen_veh = free_vehs[0]
                 slots.append(
                     {
                         "start": cursor.isoformat(),
                         "end": slot_end.isoformat(),
-                        "instructor_id": str(chosen_inst),
-                        "vehicle_id": str(chosen_veh),
+                        "instructor_id": str(chosen_inst.id),
+                        "instructor_name": chosen_inst.get_full_name() or chosen_inst.username,
+                        "vehicle_id": str(chosen_veh.id),
+                        "vehicle_name": chosen_veh.name,
+                        "free_instructors": len(free_insts),
+                        "free_vehicles": len(free_vehs),
                     }
                 )
         cursor += step

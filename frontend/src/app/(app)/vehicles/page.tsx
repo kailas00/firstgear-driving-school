@@ -9,6 +9,7 @@ import { RequireRole, useMe } from "@/lib/auth";
 import { formatPaise } from "@/lib/money";
 import type { PaginatedResponse, Vehicle } from "@/lib/types";
 import { StatusBadge } from "@/components/status-badge";
+import { MechanicContactsCard } from "@/components/fleet/mechanic-contacts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -361,6 +362,8 @@ function VehiclesContent() {
               </Card>
             ))}
           </div>
+
+          <MechanicContactsCard title="Call mechanic for breakdowns" />
         </TabsContent>
 
         {canSeeAlerts && (
@@ -454,7 +457,7 @@ function VehiclesContent() {
 
 export default function VehiclesPage() {
   return (
-    <RequireRole roles={["OWNER", "STAFF", "MECHANIC", "INSTRUCTOR"]}>
+    <RequireRole roles={["OWNER", "STAFF", "INSTRUCTOR"]}>
       <VehiclesContent />
     </RequireRole>
   );

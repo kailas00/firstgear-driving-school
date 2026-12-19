@@ -9,6 +9,7 @@ import { useMe } from "@/lib/auth";
 import { formatPaise } from "@/lib/money";
 import { useT } from "@/lib/i18n";
 import { LearnerHome } from "@/components/learner-home";
+import { InstructorHome } from "@/components/instructor-home";
 import { sourceLabel } from "@/lib/labels";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -43,6 +44,7 @@ export default function DashboardPage() {
   const { data: me } = useMe();
   const isOwner = me?.role === "OWNER";
   const t = useT();
+  const isInstructor = me?.role === "INSTRUCTOR";
   const isLearnerSide = me?.role === "LEARNER" || me?.role === "PARENT";
   const displayName = me ? me.first_name.trim() || me.username : "";
   const links = me
@@ -204,9 +206,22 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {me && isLearnerSide && <LearnerHome role={me.role as "LEARNER" | "PARENT"} />}
+      {isInstructor && <InstructorHome mode="dashboard" />}
 
-      {!isOwner && !isLearnerSide && links.length > 0 && (
+      {me?.role === "PARENT" && me.has_active_learner_link === false ? (
+        <Card className="rounded-3xl">
+          <CardHeader>
+            <CardTitle className="text-lg">Waiting for learner approval</CardTitle>
+            <CardDescription>
+              Parents can only view progress, pickup, or fees after a learner adds them from their Guardians page. Ask your learner to grant access.
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      ) : (
+        me && isLearnerSide && <LearnerHome role={me.role as "LEARNER" | "PARENT"} />
+      )}
+
+      {!isOwner && !isInstructor && !isLearnerSide && links.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {links.map((item) => (
             <Link key={item.href} href={item.href} className="group block">

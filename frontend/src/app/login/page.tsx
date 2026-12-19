@@ -17,12 +17,11 @@ import { LanguageSwitcher, useT } from "@/lib/i18n";
 const RATE_LIMIT_COPY = "Too many tries. Wait a few minutes and try again.";
 
 const DEMO_ROLES: { role: Role; label: string; user: string }[] = [
-  { role: "OWNER", label: "Owner", user: "owner" },
+  { role: "OWNER", label: "Owner / Admin", user: "owner" },
   { role: "STAFF", label: "Staff", user: "staff1" },
   { role: "INSTRUCTOR", label: "Instructor", user: "instructor1" },
   { role: "LEARNER", label: "Learner", user: "learner1" },
-  { role: "PARENT", label: "Parent", user: "parent1" },
-  { role: "MECHANIC", label: "Mechanic", user: "mechanic1" },
+  { role: "PARENT", label: "Parent (view-only)", user: "parent1" },
 ];
 
 type LoginResponse = Me | { otp_required: true; phone_hint: string };
