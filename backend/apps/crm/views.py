@@ -12,6 +12,7 @@ from apps.fleet.models import Vehicle
 from apps.lessons.models import Lesson
 
 from .assignment import assign, is_on_duty, set_duty
+from .conversion import ConversionError, convert
 from .intake import intake
 from .models import Activity, Contact, Enquiry, FollowUp, StaffDuty, TrialRequest, TrialWindow
 from .pipeline import TransitionError, change_status, log_activity
@@ -219,6 +220,15 @@ class EnquiryViewSet(viewsets.ModelViewSet):
             status=status.HTTP_201_CREATED,
         )
 
+    @action(detail=True, methods=["post"], url_path="convert")
+    def convert_enquiry(self, request, pk=None):
+        enquiry = self.get_object()
+        try:
+            learner = convert(enquiry, actor=request.user)
+        except ConversionError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"learner_id": str(learner.id)})
+
     @action(detail=True, methods=["post"], url_path="status")
     def set_status(self, request, pk=None):
         enquiry = self.get_object()
@@ -282,6 +292,15 @@ class EnquiryViewSet(viewsets.ModelViewSet):
             {"lesson_id": str(lesson.id), "start": lesson.start.isoformat(), "end": lesson.end.isoformat()},
             status=status.HTTP_201_CREATED,
         )
+
+    @action(detail=True, methods=["post"], url_path="convert")
+    def convert_enquiry(self, request, pk=None):
+        enquiry = self.get_object()
+        try:
+            learner = convert(enquiry, actor=request.user)
+        except ConversionError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"learner_id": str(learner.id)})
 
 
 class ContactViewSet(viewsets.ReadOnlyModelViewSet):

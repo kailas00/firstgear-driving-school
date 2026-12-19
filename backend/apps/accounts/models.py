@@ -27,6 +27,8 @@ class User(AbstractUser):
     phone = models.CharField(
         max_length=15,
         unique=True,
+        null=True,
+        blank=True,
         help_text="E.164, e.g. +919876543210",
     )
     gender = models.CharField(
@@ -35,7 +37,7 @@ class User(AbstractUser):
         default=Gender.UNSPECIFIED,
     )
 
-    REQUIRED_FIELDS = ["email", "phone"]
+    REQUIRED_FIELDS = ["email"]
 
     def __str__(self):
         return f"{self.username} ({self.role})"
