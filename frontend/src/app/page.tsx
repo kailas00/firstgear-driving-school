@@ -66,7 +66,7 @@ export default function HomePage() {
           </p>
           <p className="max-w-xl text-lg text-muted-foreground">
             <T>Cars with a second brake for the instructor, scooters, checked instructors, and pickup from home.</T>{" "}
-            <T>Start with one free trial lesson, no payment required.</T>
+            <T>Start with one free trial lesson or send us a question, no payment required.</T>
           </p>
           <div className="flex flex-wrap items-center gap-4 pt-2">
             <Link
@@ -74,7 +74,7 @@ export default function HomePage() {
               data-guide="book-trial"
               className="inline-flex items-center gap-3 rounded-full bg-primary py-3 pl-6 pr-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
             >
-              <span><T>Book a free trial</T></span>
+              <span><T>Book a trial or enquire</T></span>
               <span className="inline-flex size-7 items-center justify-center rounded-full bg-white text-primary">
                 <ArrowUpRight className="size-4" />
               </span>
