@@ -11,6 +11,7 @@ urlpatterns = [
     path("team/<uuid:user_id>", team_views.TeamMemberDetailView.as_view(), name="team-detail"),
     path("auth/csrf", views.csrf_view, name="auth-csrf"),
     path("auth/login", views.login_view, name="auth-login"),
+    path("auth/register", views.register_view, name="auth-register"),
     path("auth/otp/request", views.otp_request_view, name="auth-otp-request"),
     path("auth/otp/verify", views.otp_verify_view, name="auth-otp-verify"),
     path("auth/otp/verify-2fa", views.otp_verify_2fa_view, name="auth-otp-verify-2fa"),

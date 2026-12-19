@@ -124,3 +124,39 @@ class AccountsAndAccessTests(TestCase):
                 "is_active",
             },
         )
+
+
+class RegisterTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+
+    def test_register_creates_learner_without_phone_and_logs_in(self):
+        res = self.client.post(
+            "/api/auth/register",
+            {
+                "full_name": "Riya Sharma",
+                "username": "riya_sharma",
+                "email": "riya@example.com",
+                "password": "Password123!",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.content)
+        data = res.json()
+        self.assertEqual(data["username"], "riya_sharma")
+        self.assertEqual(data["role"], User.Role.LEARNER)
+
+        me = self.client.get("/api/auth/me")
+        self.assertEqual(me.status_code, status.HTTP_200_OK)
+
+        # Duplicate username returns 400
+        dup = self.client.post(
+            "/api/auth/register",
+            {
+                "full_name": "Riya Two",
+                "username": "riya_sharma",
+                "password": "Password123!",
+            },
+            format="json",
+        )
+        self.assertEqual(dup.status_code, status.HTTP_400_BAD_REQUEST)

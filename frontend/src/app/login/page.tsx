@@ -7,8 +7,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, CarFront } from "lucide-react";
 import { ApiError, apiFetch } from "@/lib/api";
 import type { LoginPayload, Me, Role } from "@/lib/types";
-import { CodeInput } from "@/components/auth/code-input";
-import { WhatsAppLogin } from "@/components/auth/whatsapp-login";
 import { GoogleSignIn } from "@/components/auth/google-sign-in";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -23,8 +21,6 @@ const DEMO_ROLES: { role: Role; label: string; user: string }[] = [
   { role: "LEARNER", label: "Learner", user: "learner1" },
   { role: "PARENT", label: "Parent (view-only)", user: "parent1" },
 ];
-
-type LoginResponse = Me | { otp_required: true; phone_hint: string };
 
 function GoogleIcon() {
   return (
@@ -56,14 +52,11 @@ export default function LoginPage() {
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [pending2FaHint, setPending2FaHint] = useState<string | null>(null);
-  const [twoFaCode, setTwoFaCode] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [googleNotice, setGoogleNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [demoEnabled, setDemoEnabled] = useState(false);
   const [demoBusy, setDemoBusy] = useState<Role | null>(null);
-  const [showWhatsApp, setShowWhatsApp] = useState(false);
   const [googleClientId, setGoogleClientId] = useState("");
 
   useEffect(() => {
@@ -87,15 +80,10 @@ export default function LoginPage() {
         username: username.trim(),
         password,
       };
-      const res = await apiFetch<LoginResponse>("/api/auth/login", {
+      const res = await apiFetch<Me>("/api/auth/login", {
         method: "POST",
         body: JSON.stringify(payload),
       });
-      if ("otp_required" in res && res.otp_required) {
-        setPending2FaHint(res.phone_hint);
-        setTwoFaCode("");
-        return;
-      }
       queryClient.setQueryData(["me"], res);
       router.replace("/dashboard");
     } catch (error) {
@@ -103,30 +91,6 @@ export default function LoginPage() {
         setErrorMessage(error.status === 429 ? RATE_LIMIT_COPY : error.message);
       } else {
         setErrorMessage("Could not log in. Check your username and password.");
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  async function handle2FaSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setErrorMessage(null);
-    setSubmitting(true);
-
-    try {
-      await apiFetch("/api/auth/csrf");
-      const me = await apiFetch<Me>("/api/auth/otp/verify-2fa", {
-        method: "POST",
-        body: JSON.stringify({ code: twoFaCode }),
-      });
-      queryClient.setQueryData(["me"], me);
-      router.replace("/dashboard");
-    } catch (error) {
-      if (error instanceof ApiError) {
-        setErrorMessage(error.status === 429 ? RATE_LIMIT_COPY : error.message);
-      } else {
-        setErrorMessage("That code did not work. Try again.");
       }
     } finally {
       setSubmitting(false);
@@ -191,71 +155,21 @@ export default function LoginPage() {
           <div className="space-y-1.5">
             <h1 className="text-3xl font-semibold tracking-tight">{t("Log in")}</h1>
             <p className="text-sm text-muted-foreground">
-              {t("Enter your username and password. No WhatsApp code is needed.")}
+              {t("Sign in with your username and password, or continue with Google.")}
             </p>
           </div>
 
           <div className="mt-6">
-            {showWhatsApp ? (
-              <div className="space-y-4">
-                <p className="rounded-xl bg-muted px-3.5 py-2.5 text-xs text-muted-foreground">
-                  WhatsApp codes need an internet connection. If offline, go back and use username and password.
-                </p>
-                <WhatsAppLogin />
-                <button
-                  type="button"
-                  onClick={() => setShowWhatsApp(false)}
-                  className="text-sm font-medium text-foreground underline underline-offset-4"
-                >
-                  Back to username and password
-                </button>
-              </div>
-            ) : pending2FaHint ? (
-              <form onSubmit={handle2FaSubmit} className="space-y-4">
-                <p className="rounded-xl bg-accent/45 px-3.5 py-2.5 text-sm">
-                  Enter the code sent to <span className="font-semibold">{pending2FaHint}</span>.
-                </p>
-                <CodeInput
-                  id="staff-2fa-code"
-                  value={twoFaCode}
-                  onChange={setTwoFaCode}
-                  disabled={submitting}
-                />
-                {errorMessage && (
-                  <p role="alert" className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                    {errorMessage}
-                  </p>
-                )}
-                <button
-                  type="submit"
-                  disabled={submitting || twoFaCode.length !== 6}
-                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-primary text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
-                >
-                  {submitting ? "Checking..." : "Verify code"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPending2FaHint(null);
-                    setTwoFaCode("");
-                    setErrorMessage(null);
-                  }}
-                  className="text-sm text-muted-foreground hover:text-foreground"
-                >
-                  Back to password
-                </button>
-              </form>
-            ) : (
               <div className="space-y-5">
                 <form onSubmit={handlePasswordSubmit} className="space-y-4">
                   <div className="space-y-1.5">
-                    <Label htmlFor="username">{t("Mobile number or username")}</Label>
+                    <Label htmlFor="username">{t("Username")}</Label>
                     <Input
                       id="username"
                       name="username"
                       type="text"
                       autoComplete="username"
-                      placeholder="98765 43210"
+                      placeholder="e.g. aarav_k"
                       required
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
@@ -333,19 +247,12 @@ export default function LoginPage() {
                 )}
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-sm text-muted-foreground">
-                  <button
-                    type="button"
-                    onClick={() => setShowWhatsApp(true)}
-                    className="hover:text-foreground hover:underline underline-offset-4"
-                  >
-                    {t("Use WhatsApp code instead")}
-                  </button>
+                  <span>{t("New to FirstGear?")}</span>
                   <Link href="/signup" className="font-medium text-foreground hover:underline underline-offset-4">
                     {t("Create account")}
                   </Link>
                 </div>
               </div>
-            )}
           </div>
         </section>
 

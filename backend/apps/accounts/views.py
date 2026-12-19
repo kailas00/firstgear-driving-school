@@ -446,3 +446,57 @@ def demo_login_view(request):
 
 
 demo_login_view.csrf_exempt = False
+
+
+@ratelimit(key=_ip_rate_key, rate="30/h", method="POST", block=False)
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def register_view(request):
+    """Create a learner account with username and password (no phone/OTP required)."""
+    if getattr(request, "limited", False):
+        return Response({"detail": RATE_LIMIT_MSG}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+
+    import re
+
+    full_name = str(request.data.get("full_name") or "").strip()
+    username = str(request.data.get("username") or "").strip()
+    email = str(request.data.get("email") or "").strip().lower()
+    password = str(request.data.get("password") or "")
+
+    if not full_name:
+        return Response({"detail": "Full name is required."}, status=status.HTTP_400_BAD_REQUEST)
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{3,30}", username):
+        return Response(
+            {"detail": "Username must be 3 to 30 characters (letters, numbers, _, ., -)."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if len(password) < 8:
+        return Response(
+            {"detail": "Password must be at least 8 characters."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if User.objects.filter(username__iexact=username).exists():
+        return Response({"detail": "That username is already taken."}, status=status.HTTP_400_BAD_REQUEST)
+    if email and User.objects.filter(email__iexact=email).exists():
+        return Response({"detail": "An account with that email already exists."}, status=status.HTTP_400_BAD_REQUEST)
+
+    from apps.learners.models import Learner
+
+    parts = full_name.split(" ", 1)
+    first_name = parts[0][:150]
+    last_name = parts[1][:150] if len(parts) > 1 else ""
+    user = User.objects.create_user(
+        username=username,
+        email=email,
+        password=password,
+        first_name=first_name,
+        last_name=last_name,
+        role=User.Role.LEARNER,
+        phone=None,
+    )
+    Learner.objects.create(user=user, profile_complete=False)
+    login(request, user, backend=settings.AUTHENTICATION_BACKENDS[0])
+    return Response(UserMeSerializer(user).data, status=status.HTTP_201_CREATED)
+
+
+register_view.csrf_exempt = False
