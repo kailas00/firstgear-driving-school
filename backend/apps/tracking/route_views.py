@@ -111,19 +111,49 @@ class PickupRouteDetailView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+# The school serves the Pune area. A pin far outside it is almost always a typo or a
+# wrong search result, and would break the pickup round, so refuse it.
+SERVICE_LAT = (17.9, 19.1)
+SERVICE_LNG = (73.3, 74.5)
+
+
+def _pickup_payload(learner) -> dict:
+    return {
+        "learner_id": str(learner.id),
+        "mode": learner.pickup_mode,
+        "stop_id": str(learner.pickup_stop_id) if learner.pickup_stop_id else None,
+        "stop_name": learner.pickup_stop.name if learner.pickup_stop_id else "",
+        "pickup_address": learner.pickup_address,
+        "lat": float(learner.pickup_lat) if learner.pickup_lat is not None else None,
+        "lng": float(learner.pickup_lng) if learner.pickup_lng is not None else None,
+    }
+
+
 class MyPickupUpdateView(APIView):
     permission_classes = [HasRole(User.Role.LEARNER, User.Role.STAFF, User.Role.OWNER)]
 
-    def patch(self, request):
+    def _learner(self, request, source):
         if request.user.role == User.Role.LEARNER:
-            learner = get_object_or_404(Learner, user=request.user)
-            if request.data.get("learner_id") and str(request.data.get("learner_id")) != str(learner.id):
-                return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
-        else:
-            learner_id = request.data.get("learner_id")
-            if not learner_id:
-                return Response({"detail": "learner_id is required."}, status=status.HTTP_400_BAD_REQUEST)
-            learner = get_object_or_404(Learner, pk=learner_id)
+            learner = get_object_or_404(Learner.objects.select_related("pickup_stop"), user=request.user)
+            given = source.get("learner_id")
+            if given and str(given) != str(learner.id):
+                return None, Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
+            return learner, None
+        learner_id = source.get("learner_id")
+        if not learner_id:
+            return None, Response({"detail": "learner_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+        return get_object_or_404(Learner.objects.select_related("pickup_stop"), pk=learner_id), None
+
+    def get(self, request):
+        learner, err = self._learner(request, request.query_params)
+        if err:
+            return err
+        return Response(_pickup_payload(learner))
+
+    def patch(self, request):
+        learner, err = self._learner(request, request.data)
+        if err:
+            return err
 
         mode = str(request.data.get("mode") or "").upper()
         if mode not in (Learner.PickupMode.HOME, Learner.PickupMode.STOP):
@@ -138,25 +168,35 @@ class MyPickupUpdateView(APIView):
             learner.pickup_stop = stop
             learner.save(update_fields=["pickup_mode", "pickup_stop", "updated_at"])
         else:
+            lat = request.data.get("lat")
+            lng = request.data.get("lng")
+            if (lat is None) != (lng is None):
+                return Response({"detail": "Send both lat and lng."}, status=status.HTTP_400_BAD_REQUEST)
+            if lat is not None:
+                try:
+                    lat_d = Decimal(str(lat)).quantize(Decimal("0.000001"))
+                    lng_d = Decimal(str(lng)).quantize(Decimal("0.000001"))
+                except Exception:
+                    return Response({"detail": "That location isn't valid."}, status=status.HTTP_400_BAD_REQUEST)
+                if not (SERVICE_LAT[0] <= lat_d <= SERVICE_LAT[1] and SERVICE_LNG[0] <= lng_d <= SERVICE_LNG[1]):
+                    return Response(
+                        {"detail": "That spot is outside our Pune pickup area. Move the pin closer."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                learner.pickup_lat, learner.pickup_lng = lat_d, lng_d
+            elif learner.pickup_lat is None:
+                return Response(
+                    {"detail": "Drop a pin on the map first so the car knows where to come."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             learner.pickup_mode = Learner.PickupMode.HOME
             learner.pickup_stop = None
-            if "lat" in request.data and request.data["lat"] is not None:
-                learner.pickup_lat = Decimal(str(request.data["lat"]))
-            if "lng" in request.data and request.data["lng"] is not None:
-                learner.pickup_lng = Decimal(str(request.data["lng"]))
             if "address" in request.data:
-                learner.pickup_address = str(request.data["address"] or "")
+                learner.pickup_address = str(request.data["address"] or "")[:300]
             learner.save(
                 update_fields=["pickup_mode", "pickup_stop", "pickup_lat", "pickup_lng", "pickup_address", "updated_at"]
             )
-        return Response(
-            {
-                "learner_id": str(learner.id),
-                "mode": learner.pickup_mode,
-                "stop_id": str(learner.pickup_stop_id) if learner.pickup_stop_id else None,
-                "pickup_address": learner.pickup_address,
-            }
-        )
+        return Response(_pickup_payload(learner))
 
 
 class OnMyWayView(APIView):

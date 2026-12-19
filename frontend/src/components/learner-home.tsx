@@ -30,6 +30,7 @@ interface InvoiceRow {
 
 const TASKS: { href: string; text: string; roles: ("LEARNER" | "PARENT")[] }[] = [
   { href: "/schedule", text: "Book or cancel a lesson", roles: ["LEARNER", "PARENT"] },
+  { href: "/tracking/pickup", text: "Set where the car picks you up", roles: ["LEARNER"] },
   { href: "/practice", text: "Practise for the licence test", roles: ["LEARNER", "PARENT"] },
   { href: "/tracking", text: "See where the pickup car is", roles: ["LEARNER", "PARENT"] },
   { href: "/licences", text: "Your licence steps and test dates", roles: ["LEARNER", "PARENT"] },

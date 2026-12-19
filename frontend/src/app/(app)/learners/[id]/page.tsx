@@ -9,6 +9,7 @@ import { RequireRole, useMe } from "@/lib/auth";
 import { formatPaise } from "@/lib/money";
 import { StatusBadge } from "@/components/status-badge";
 import { EnrollPanel } from "@/components/learner/enroll-panel";
+import { PickupPicker } from "@/components/learner/pickup-picker";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -188,6 +189,17 @@ function Learner360Content() {
               ))}
             </CardContent>
           </Card>
+        {isStaffViewer && (
+          <div className="space-y-3 rounded-3xl border bg-card p-5">
+            <div>
+              <p className="text-sm font-semibold">Pickup spot</p>
+              <p className="text-xs text-muted-foreground">
+                Where the car picks this learner up. The shortest pickup round is planned from these pins.
+              </p>
+            </div>
+            <PickupPicker learnerId={d.profile.id} />
+          </div>
+        )}
         </TabsContent>
 
         <TabsContent value="lessons" className="space-y-2.5">
