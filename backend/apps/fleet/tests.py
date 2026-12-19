@@ -188,3 +188,54 @@ class SmartBreakdownTests(TestCase):
         self.assertFalse(Unavailability.objects.filter(vehicle=self.car_a, active=True).exists())
         day = timezone.localdate() + timedelta(days=1)
         self.assertTrue(find_slots(day, Vehicle.VehicleType.CAR))
+
+
+class NeedsNewTimeTests(SmartBreakdownTests):
+    """Lessons the system couldn't move: the learner picks a new time themselves."""
+
+    def _stranded(self):
+        self.car_b.delete()
+        tomorrow = timezone.localtime() + timedelta(days=1)
+        lesson = self._lesson(tomorrow.replace(hour=10, minute=0, second=0, microsecond=0))
+        self._report()
+        self.car_b = Vehicle.objects.create(  # a car is free again later
+            name="Car C", registration_number="MH12SM0003",
+            vehicle_type=Vehicle.VehicleType.CAR, make_model="Swift",
+        )
+        return lesson
+
+    def test_learner_sees_own_lesson_with_times_and_moves_it(self):
+        lesson = self._stranded()
+        self.client.force_authenticate(user=self.learner_user)
+        rows = self.client.get("/api/lessons/needs-new-time").json()
+        self.assertEqual([r["id"] for r in rows], [str(lesson.id)])
+        self.assertIsNone(rows[0]["learner_phone"])
+        self.assertTrue(rows[0]["suggestions"])
+        pick = rows[0]["suggestions"][0]["start"]
+        res = self.client.post(f"/api/lessons/{lesson.id}/move", {"start": pick}, format="json")
+        self.assertEqual(res.status_code, 200, res.content)
+        lesson.refresh_from_db()
+        self.assertEqual(lesson.vehicle_id, self.car_b.id)
+        self.assertFalse(self.client.get("/api/lessons/needs-new-time").json())
+
+    def test_other_learner_cannot_move_it(self):
+        lesson = self._stranded()
+        other = User.objects.create_user(username="sm_other", password="x", role=User.Role.LEARNER)
+        Learner.objects.create(user=other)
+        self.client.force_authenticate(user=other)
+        self.assertEqual(self.client.get("/api/lessons/needs-new-time").json(), [])
+        start = (lesson.start + timedelta(days=1)).isoformat()
+        res = self.client.post(f"/api/lessons/{lesson.id}/move", {"start": start}, format="json")
+        self.assertEqual(res.status_code, 403)
+
+    def test_taken_or_odd_times_are_refused(self):
+        lesson = self._stranded()
+        self.client.force_authenticate(user=self.learner_user)
+        half = (lesson.start + timedelta(days=1, minutes=30)).isoformat()
+        self.assertEqual(
+            self.client.post(f"/api/lessons/{lesson.id}/move", {"start": half}, format="json").status_code, 400
+        )
+        night = (lesson.start + timedelta(days=1)).replace(hour=23).isoformat()
+        self.assertEqual(
+            self.client.post(f"/api/lessons/{lesson.id}/move", {"start": night}, format="json").status_code, 409
+        )

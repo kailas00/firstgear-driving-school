@@ -6,6 +6,7 @@ import { CalendarPlus, Clock, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, apiFetch } from "@/lib/api";
 import { RequireRole, useMe } from "@/lib/auth";
+import { NeedsNewTimeCard } from "@/components/rescheduling/needs-new-time-card";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -210,6 +211,7 @@ function ScheduleContent() {
 
   return (
     <div className="space-y-8">
+      {(isStaff || isLearner) && <NeedsNewTimeCard staffView={isStaff} />}
       <div>
         <h1 className="text-3xl font-semibold tracking-tight">
           {isStaff ? t("Schedule") : t("Your lessons")}

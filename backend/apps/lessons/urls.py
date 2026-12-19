@@ -10,12 +10,15 @@ from .credit_views import (
     MyCreditsView,
     SimulatorLogView,
 )
+from .reschedule_views import MoveLessonView, NeedsNewTimeView
 from .views import LearnerProgressView, LessonViewSet, MyProgressView
 
 router = DefaultRouter(trailing_slash=False)
 router.register("lessons", LessonViewSet, basename="lesson")
 
 urlpatterns = [
+    path("lessons/needs-new-time", NeedsNewTimeView.as_view(), name="lessons-needs-new-time"),
+    path("lessons/<uuid:lesson_id>/move", MoveLessonView.as_view(), name="lesson-move"),
     path("lessons/credits/me", MyCreditsView.as_view(), name="lessons-credits-me"),
     path("lessons/simulator/log", SimulatorLogView.as_view(), name="lessons-simulator-log"),
     path("lessons/<uuid:lesson_id>/pin", LessonPinView.as_view(), name="lesson-pin"),
