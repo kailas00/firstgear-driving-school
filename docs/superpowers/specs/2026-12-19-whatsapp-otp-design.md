@@ -1,6 +1,6 @@
 # WhatsApp OTP sign-in via OpenWA: short design
 
-Status: for review, 2026-12-19. Hosting (laptop + Cloudflare tunnel) chosen by the team.
+Status: approved 2026-12-19. Hosting: laptop + Cloudflare tunnel.
 
 ## Why
 - Learners and parents mostly live on WhatsApp and forget passwords.
