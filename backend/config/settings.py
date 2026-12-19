@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "apps.insights",
     "apps.tracking",
     "apps.practice",
+    "apps.privacy",
 ]
 
 MIDDLEWARE = [
@@ -88,6 +89,9 @@ DATABASES = {
 }
 
 AUTH_USER_MODEL = "accounts.User"
+AUTHENTICATION_BACKENDS = [
+    "apps.privacy.backends.LockoutAwareModelBackend",
+]
 
 PASSWORD_HASHERS = [
     "django.contrib.auth.hashers.Argon2PasswordHasher",

@@ -10,6 +10,7 @@ export type NavIconKey =
   | "schedule"
   | "billing"
   | "licences"
+  | "practice"
   | "documents"
   | "tracking"
   | "audit"
@@ -86,6 +87,13 @@ const LICENCES: NavItem = {
   href: "/licences",
   description: "30-day wait and 6-month LL expiry board.",
   icon: "licences",
+};
+
+const PRACTICE: NavItem = {
+  label: "Practice",
+  href: "/practice",
+  description: "RTO mock tests and readiness score.",
+  icon: "practice",
 };
 
 const DOCUMENTS: NavItem = {
@@ -169,8 +177,8 @@ export const NAV_BY_ROLE: Record<Role, readonly NavItem[]> = {
   ],
   INSTRUCTOR: [DASHBOARD, TODAY, MY_TRIALS, TRACKING, VEHICLES],
   MECHANIC: [DASHBOARD, VEHICLES],
-  LEARNER: [DASHBOARD, SCHEDULE, TRACKING, BILLING, LICENCES, DOCUMENTS],
-  PARENT: [DASHBOARD, SCHEDULE, TRACKING, BILLING, LICENCES, DOCUMENTS],
+  LEARNER: [DASHBOARD, SCHEDULE, PRACTICE, TRACKING, BILLING, LICENCES, DOCUMENTS],
+  PARENT: [DASHBOARD, SCHEDULE, PRACTICE, TRACKING, BILLING, LICENCES, DOCUMENTS],
 };
 
 export function getNavForRole(role: Role): readonly NavItem[] {
