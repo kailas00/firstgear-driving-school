@@ -5,8 +5,15 @@ from django.utils import timezone
 from apps.core.models import BaseModel
 
 
+class InvoiceCounter(BaseModel):
+    financial_year = models.CharField(max_length=10, unique=True)
+    last_number = models.PositiveIntegerField(default=0)
+
+    def __str__(self):
+        return f"FY {self.financial_year}: {self.last_number}"
+
+
 class Invoice(BaseModel):
-    # TODO(core): numbering and totals
     class Status(models.TextChoices):
         DRAFT = "DRAFT", "Draft"
         ISSUED = "ISSUED", "Issued"
@@ -35,7 +42,10 @@ class Invoice(BaseModel):
     issued_at = models.DateTimeField(null=True, blank=True)
     subtotal_paise = models.PositiveIntegerField(default=0)
     gst_paise = models.PositiveIntegerField(default=0)
+    govt_fee_paise = models.PositiveIntegerField(default=0)
     total_paise = models.PositiveIntegerField(default=0)
+    razorpay_link_id = models.CharField(max_length=100, blank=True)
+    razorpay_link_url = models.URLField(blank=True)
 
     class Meta:
         ordering = ["-created_at"]
@@ -74,13 +84,14 @@ class Payment(BaseModel):
         UPI = "UPI", "UPI"
         CARD = "CARD", "Card"
         GATEWAY = "GATEWAY", "Gateway"
+        RAZORPAY = "RAZORPAY", "Razorpay"
 
     invoice = models.ForeignKey(
         Invoice,
         on_delete=models.PROTECT,
         related_name="payments",
     )
-    amount_paise = models.PositiveIntegerField()
+    amount_paise = models.IntegerField()
     method = models.CharField(max_length=20, choices=Method.choices)
     reference = models.CharField(max_length=100, blank=True)
     gateway_payment_id = models.CharField(
@@ -88,6 +99,13 @@ class Payment(BaseModel):
         unique=True,
         null=True,
         blank=True,
+    )
+    reversal_of = models.ForeignKey(
+        "self",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="reversals",
     )
     received_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -118,6 +136,7 @@ class InstalmentDue(BaseModel):
     label = models.CharField(max_length=100)
     amount_paise = models.PositiveIntegerField()
     due_stage = models.CharField(max_length=20, choices=DueStage.choices)
+    due_date = models.DateField(null=True, blank=True)
     is_paid = models.BooleanField(default=False)
 
     class Meta:
