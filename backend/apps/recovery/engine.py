@@ -135,9 +135,9 @@ def generate_recovery_plan(unavailability: Unavailability) -> RecoveryPlan | Non
             insts = eligible_instructors(vtype, learner=lesson.learner)
             vehs = available_vehicles(vtype)
 
-            # Candidate shifts: 0, ±15m..±180m, then next 3 days at original time
+            # Candidate shifts on whole hours: 0, ±1h..±3h, then next 3 days at original time
             shifts: list[int] = [0]
-            for m in range(15, 181, 15):
+            for m in (60, 120, 180):
                 shifts.append(m)
                 shifts.append(-m)
             for d in range(1, 4):
@@ -149,6 +149,9 @@ def generate_recovery_plan(unavailability: Unavailability) -> RecoveryPlan | Non
                     break
                 n_start = lesson.start + timedelta(minutes=shift_m)
                 n_end = n_start + duration
+                local = timezone.localtime(n_start)
+                if n_start <= timezone.now() or local.hour < 6 or timezone.localtime(n_end).hour > 20:
+                    continue
                 for prof in insts:
                     for veh in vehs:
                         if _has_conflict(

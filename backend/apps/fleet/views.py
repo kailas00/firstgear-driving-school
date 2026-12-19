@@ -110,7 +110,7 @@ class BreakdownViewSet(viewsets.GenericViewSet):
                 from apps.recovery.engine import FAR_FUTURE_DAYS, create_unavailability
                 from apps.recovery.models import Unavailability
 
-                create_unavailability(
+                _, plan = create_unavailability(
                     resource_type=Unavailability.ResourceType.VEHICLE,
                     vehicle=vehicle,
                     start=now,
@@ -120,44 +120,31 @@ class BreakdownViewSet(viewsets.GenericViewSet):
                     created_by=request.user,
                 )
             except Exception:
-                pass
+                plan = None
 
-            affected_qs = list(
-                Lesson.objects.filter(
-                    vehicle=vehicle,
-                    status=Lesson.Status.SCHEDULED,
-                    start__gte=now,
+            # Smart rescheduling: stop the lesson running now, move the rest by itself.
+            from apps.recovery.smart import auto_apply, stop_current_lesson
+
+            stopped = stop_current_lesson(vehicle, request.user, now)
+            outcome = auto_apply(plan, request.user)
+            affected_payload = [
+                {
+                    "lesson_id": str(lesson.id),
+                    "start": lesson.start.isoformat(),
+                    "learner_name": (
+                        lesson.learner.user.get_full_name() or lesson.learner.user.username
+                        if lesson.learner is not None
+                        else ""
+                    ),
+                    "result": result,
+                }
+                for result, group in (
+                    ("stopped", stopped),
+                    ("moved", outcome["moved"]),
+                    ("needs_new_time", outcome["needs_new_time"]),
                 )
-                .select_related("learner__user", "enquiry__contact")
-                .order_by("start")
-            )
-            affected_payload = []
-            for lesson in affected_qs:
-                local_start = timezone.localtime(lesson.start)
-                date_str = local_start.strftime("%Y-%m-%d")
-                time_str = local_start.strftime("%H:%M")
-                msg = (
-                    f"Your lesson on {date_str} at {time_str} is affected by a vehicle issue. "
-                    "Our team will call you to reschedule."
-                )
-                phone = (
-                    lesson.learner.user.phone
-                    if lesson.learner is not None
-                    else lesson.enquiry.contact.phone
-                )
-                if phone:
-                    transaction.on_commit(lambda p=phone, m=msg: send_quietly(p, m))
-                affected_payload.append(
-                    {
-                        "lesson_id": str(lesson.id),
-                        "start": lesson.start.isoformat(),
-                        "learner_name": (
-                            lesson.learner.user.get_full_name() or lesson.learner.user.username
-                            if lesson.learner is not None
-                            else lesson.enquiry.contact.name
-                        ),
-                    }
-                )
+                for lesson in group
+            ]
 
         data = BreakdownSerializer(breakdown).data
         data["affected_lessons"] = affected_payload
@@ -172,6 +159,12 @@ class BreakdownViewSet(viewsets.GenericViewSet):
             breakdown.save(update_fields=["status", "resolved_at", "updated_at"])
             breakdown.vehicle.status = Vehicle.Status.AVAILABLE
             breakdown.vehicle.save(update_fields=["status", "updated_at"])
+            # Put the car back in the booking pool: end its "off the road" block.
+            from apps.recovery.models import Unavailability
+
+            Unavailability.objects.filter(source_ref=f"breakdown:{breakdown.id}", active=True).update(
+                active=False, end=timezone.now()
+            )
         return Response(BreakdownSerializer(breakdown).data)
 
 
