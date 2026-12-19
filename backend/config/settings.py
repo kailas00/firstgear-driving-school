@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     "apps.reminders",
     "apps.insights",
     "apps.tracking",
+    "apps.practice",
 ]
 
 MIDDLEWARE = [
