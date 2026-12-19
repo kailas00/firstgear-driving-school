@@ -20,4 +20,6 @@ urlpatterns = [
     path("api/", include("apps.tracking.urls")),
     path("api/", include("apps.practice.urls")),
     path("api/", include("apps.privacy.urls")),
+    path("api/", include("apps.recovery.urls")),
+    path("api/", include("apps.reports.urls")),
 ]

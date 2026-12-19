@@ -17,7 +17,11 @@ export type NavIconKey =
   | "learners"
   | "courses"
   | "vehicles"
-  | "instructors";
+  | "instructors"
+  | "maintenance"
+  | "recovery"
+  | "reports"
+  | "guardians";
 
 export interface NavItem {
   label: string;
@@ -145,6 +149,34 @@ const INSTRUCTORS: NavItem = {
   icon: "instructors",
 };
 
+const MAINTENANCE: NavItem = {
+  label: "Maintenance",
+  href: "/maintenance",
+  description: "Vehicle service timers and countdowns.",
+  icon: "maintenance",
+};
+
+const RECOVERY: NavItem = {
+  label: "Recovery",
+  href: "/recovery",
+  description: "Draft and approved rescheduling plans.",
+  icon: "recovery",
+};
+
+const REPORTS: NavItem = {
+  label: "Reports",
+  href: "/reports",
+  description: "Revenue by course, vehicle costs, and payroll.",
+  icon: "reports",
+};
+
+const GUARDIANS: NavItem = {
+  label: "Guardians",
+  href: "/guardians",
+  description: "Parent/guardian view permissions and WhatsApp consent.",
+  icon: "guardians",
+};
+
 export const NAV_BY_ROLE: Record<Role, readonly NavItem[]> = {
   OWNER: [
     DASHBOARD,
@@ -155,8 +187,11 @@ export const NAV_BY_ROLE: Record<Role, readonly NavItem[]> = {
     LEARNERS,
     COURSES,
     VEHICLES,
+    MAINTENANCE,
+    RECOVERY,
     LICENCES,
     BILLING,
+    REPORTS,
     DOCUMENTS,
     TRACKING,
     AUDIT,
@@ -169,6 +204,8 @@ export const NAV_BY_ROLE: Record<Role, readonly NavItem[]> = {
     LEARNERS,
     COURSES,
     VEHICLES,
+    MAINTENANCE,
+    RECOVERY,
     LICENCES,
     BILLING,
     DOCUMENTS,
@@ -176,8 +213,8 @@ export const NAV_BY_ROLE: Record<Role, readonly NavItem[]> = {
     INSTRUCTORS,
   ],
   INSTRUCTOR: [DASHBOARD, TODAY, MY_TRIALS, TRACKING, VEHICLES],
-  MECHANIC: [DASHBOARD, VEHICLES],
-  LEARNER: [DASHBOARD, SCHEDULE, PRACTICE, TRACKING, BILLING, LICENCES, DOCUMENTS],
+  MECHANIC: [DASHBOARD, VEHICLES, MAINTENANCE, RECOVERY],
+  LEARNER: [DASHBOARD, SCHEDULE, PRACTICE, TRACKING, BILLING, LICENCES, DOCUMENTS, GUARDIANS],
   PARENT: [DASHBOARD, SCHEDULE, PRACTICE, TRACKING, BILLING, LICENCES, DOCUMENTS],
 };
 

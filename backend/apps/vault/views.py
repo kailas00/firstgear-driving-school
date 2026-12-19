@@ -19,6 +19,7 @@ from apps.accounts.models import User
 from apps.core.models import AuditLog
 from apps.core.net import client_ip
 from apps.core.permissions import HasRole, IsOwner
+from apps.learners.access import parent_can
 from apps.learners.models import Learner, ParentLink
 
 from .crypto import (
@@ -54,7 +55,7 @@ def _can_access_learner(user, learner: Learner) -> bool:
     if user.role == User.Role.LEARNER:
         return learner.user_id == user.id
     if user.role == User.Role.PARENT:
-        return ParentLink.objects.filter(parent=user, learner=learner).exists()
+        return parent_can(user, learner, "progress")
     return False
 
 
@@ -110,7 +111,7 @@ class DocumentViewSet(GenericViewSet):
         if self.action == "destroy":
             return [IsOwner()]
         if self.action == "create":
-            return [HasRole(*UPLOAD_ROLES)]
+            return [HasRole(*UPLOAD_ROLES)()]
         return super().get_permissions()
 
     def get_parsers(self):
@@ -129,7 +130,11 @@ class DocumentViewSet(GenericViewSet):
         if user.role == User.Role.LEARNER:
             return qs.filter(learner__user=user)
         if user.role == User.Role.PARENT:
-            linked_ids = ParentLink.objects.filter(parent=user).values_list("learner_id", flat=True)
+            linked_ids = ParentLink.objects.filter(
+                parent=user,
+                revoked_at__isnull=True,
+                can_view_progress=True,
+            ).values_list("learner_id", flat=True)
             return qs.filter(learner_id__in=linked_ids)
         return qs.none()
 

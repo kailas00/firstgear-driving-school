@@ -46,6 +46,8 @@ INSTALLED_APPS = [
     "apps.tracking",
     "apps.practice",
     "apps.privacy",
+    "apps.recovery",
+    "apps.reports",
 ]
 
 MIDDLEWARE = [
@@ -133,6 +135,23 @@ RAZORPAY_KEY_SECRET = config("RAZORPAY_KEY_SECRET", default="")
 RAZORPAY_WEBHOOK_SECRET = config("RAZORPAY_WEBHOOK_SECRET", default="")
 SCHOOL_UPI_ID = config("SCHOOL_UPI_ID", default="firstgear@upi")
 CRON_SECRET = config("CRON_SECRET", default="")
+
+# Wave 2 scheduling, credits, recovery, and tracking settings
+CANCELLATION_CUTOFF_HOURS = config("CANCELLATION_CUTOFF_HOURS", default=3, cast=int)
+PARTIAL_LESSON_THRESHOLD_PERCENT = config("PARTIAL_LESSON_THRESHOLD_PERCENT", default=50, cast=int)
+AVERAGE_SPEED_KMPH = config("AVERAGE_SPEED_KMPH", default=25, cast=float)
+DEMO_MODE = config("DEMO_MODE", default=False, cast=bool)
+FRONTEND_URL = config("FRONTEND_URL", default="http://localhost:3000")
+RECOVERY_WEIGHTS = {
+    "same_time": 40,
+    "same_instructor": 25,
+    "familiar_vehicle": 10,
+    "shift_penalty_per_15m": -1,
+    "shift_penalty_cap": -20,
+    "distance_penalty_per_km": -1,
+    "distance_penalty_cap": -10,
+    "keep_day_bonus": 5,
+}
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

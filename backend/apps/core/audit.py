@@ -53,6 +53,25 @@ def record(request_or_none, actor, action: str, target=None, **meta) -> AuditLog
     )
 
 
+def log_audit(
+    actor,
+    action: str,
+    target_type: str,
+    target_id: str = "",
+    *,
+    request=None,
+    metadata: dict | None = None,
+) -> AuditLog:
+    """Thin wrapper around record() for callers passing (actor, action, target_type, target_id)."""
+    return record(
+        request,
+        actor,
+        action,
+        target=(target_type, target_id),
+        **(metadata or {}),
+    )
+
+
 def verify_cron_secret(request) -> bool:
     """Verify X-Cron-Secret header (or ?key= fallback for Vercel free cron) in constant time."""
     expected = getattr(settings, "CRON_SECRET", "") or ""

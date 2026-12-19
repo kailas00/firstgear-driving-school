@@ -18,10 +18,14 @@ class Lesson(BaseModel):
 
     class Status(models.TextChoices):
         SCHEDULED = "SCHEDULED", "Scheduled"
+        ATTENDED = "ATTENDED", "Attended"
         COMPLETED = "COMPLETED", "Completed"
         CANCELLED = "CANCELLED", "Cancelled"
         LATE_CANCELLED = "LATE_CANCELLED", "Late Cancelled"
         NO_SHOW = "NO_SHOW", "No Show"
+        SCHOOL_CANCELLED = "SCHOOL_CANCELLED", "School Cancelled"
+        BREAKDOWN_AFFECTED = "BREAKDOWN_AFFECTED", "Breakdown Affected"
+        RESCHEDULED = "RESCHEDULED", "Rescheduled"
 
     learner = models.ForeignKey(
         "learners.Learner",
@@ -69,6 +73,10 @@ class Lesson(BaseModel):
     )
     extra_fee_paise = models.PositiveIntegerField(default=0)
     started_at = models.DateTimeField(null=True, blank=True)
+    actual_end = models.DateTimeField(null=True, blank=True)
+    delivered_minutes = models.PositiveSmallIntegerField(null=True, blank=True)
+    needs_makeup = models.BooleanField(default=False)
+    pickup_started_at = models.DateTimeField(null=True, blank=True)
     pickup_required = models.BooleanField(default=False)
     pickup_address = models.TextField(blank=True)
 
@@ -174,3 +182,60 @@ class SkillRating(BaseModel):
 
     def __str__(self):
         return f"{self.skill}: {self.score}/5"
+
+
+class CreditEntry(BaseModel):
+    class CreditType(models.TextChoices):
+        LESSON = "LESSON", "Lesson"
+        SIMULATOR = "SIMULATOR", "Simulator"
+
+    class Kind(models.TextChoices):
+        GRANT = "GRANT", "Grant"
+        PURCHASE = "PURCHASE", "Purchase"
+        RESERVE = "RESERVE", "Reserve"
+        RELEASE = "RELEASE", "Release"
+        CONSUME = "CONSUME", "Consume"
+        FORFEIT = "FORFEIT", "Forfeit"
+        RESTORE = "RESTORE", "Restore"
+        ADJUST = "ADJUST", "Adjust"
+
+    enrollment = models.ForeignKey(
+        "learners.Enrollment",
+        on_delete=models.CASCADE,
+        related_name="credit_entries",
+    )
+    credit_type = models.CharField(
+        max_length=16,
+        choices=CreditType.choices,
+        default=CreditType.LESSON,
+    )
+    kind = models.CharField(max_length=16, choices=Kind.choices)
+    quantity = models.IntegerField()
+    lesson = models.ForeignKey(
+        Lesson,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="credit_entries",
+    )
+    reason = models.TextField(blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_credit_entries",
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["lesson", "kind"],
+                condition=Q(lesson__isnull=False) & Q(kind="RESERVE"),
+                name="uniq_lesson_reserve_credit",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.enrollment_id} {self.credit_type} {self.kind} {self.quantity}"

@@ -56,6 +56,11 @@ class Command(BaseCommand):
             if Lesson.objects.filter(learner=learner, start=start_dt).exists():
                 continue
             inst = instructors[idx % len(instructors)].user
+            if learner.prefers_female_instructor and inst.gender != inst.Gender.FEMALE:
+                women = [i.user for i in instructors if i.user.gender == inst.Gender.FEMALE]
+                if not women:
+                    continue
+                inst = women[idx % len(women)]
             veh = cars[idx % len(cars)]
             book_lesson(
                 learner,

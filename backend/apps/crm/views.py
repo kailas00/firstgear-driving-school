@@ -42,6 +42,7 @@ from .serializers import (
 )
 from .trials import (
     InvalidAssignment,
+    SlotTaken,
     OutsideHorizon,
     TrialFull,
     book_by_staff,
@@ -473,6 +474,8 @@ class TrialRequestViewSet(
                 vehicle=vehicle,
                 actor=request.user,
             )
+        except SlotTaken as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
         except InvalidAssignment as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(
@@ -569,11 +572,11 @@ def _parse_report_dates(request):
     return start, end
 
 
+from apps.core.csv import safe_csv_cell
+
+
 def _safe_csv_cell(value: str) -> str:
-    text = value or ""
-    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
-        return f"'{text}"
-    return text
+    return safe_csv_cell(value)
 
 
 class CrmSummaryReportView(APIView):

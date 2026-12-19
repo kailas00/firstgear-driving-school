@@ -86,3 +86,57 @@ def verify_code(user, purpose: str, code: str) -> bool:
         challenge.attempts += 1
         challenge.save(update_fields=["attempts", "updated_at"])
         return False
+
+
+def issue_phone_code(phone: str, purpose: str, *, user=None) -> None:
+    """Issue an OTP bound to a normalised phone number (reused by signup/reset)."""
+    if not phone:
+        raise ValueError("Phone number is required.")
+    now = timezone.now()
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    challenge_id = uuid.uuid4()
+
+    with transaction.atomic():
+        OtpChallenge.objects.filter(
+            phone=phone,
+            purpose=purpose,
+            used_at__isnull=True,
+        ).update(used_at=now, updated_at=now)
+        OtpChallenge.objects.create(
+            id=challenge_id,
+            user=user,
+            phone=phone,
+            purpose=purpose,
+            code_hash=_hash_code(challenge_id, code),
+            expires_at=now + OTP_TTL,
+        )
+        body = OTP_MESSAGE_TEMPLATE.format(code=code)
+        get_sender().send(phone, body)
+
+
+def verify_phone_code(phone: str, purpose: str, code: str) -> bool:
+    """Verify and consume an OTP bound to a normalised phone number."""
+    if not isinstance(code, str) or len(code) != 6 or not code.isdigit():
+        return False
+    now = timezone.now()
+    with transaction.atomic():
+        challenge = (
+            OtpChallenge.objects.select_for_update()
+            .filter(phone=phone, purpose=purpose, used_at__isnull=True)
+            .order_by("-created_at")
+            .first()
+        )
+        if challenge is None:
+            return False
+        if challenge.expires_at <= now or challenge.attempts >= MAX_ATTEMPTS:
+            return False
+
+        expected = _hash_code(challenge.id, code)
+        if hmac.compare_digest(challenge.code_hash, expected):
+            challenge.used_at = now
+            challenge.save(update_fields=["used_at", "updated_at"])
+            return True
+
+        challenge.attempts += 1
+        challenge.save(update_fields=["attempts", "updated_at"])
+        return False

@@ -9,10 +9,11 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import User
 from apps.core.permissions import HasRole
-from apps.learners.models import ParentLink
+from apps.learners.access import parent_can
 from apps.lessons.models import Lesson
 
 from .models import LocationPing
+from .routes import estimate_eta_with_method, resolve_pickup_coords
 from .services import estimate_eta_minutes
 
 TRACKING_WINDOW_BEFORE = timedelta(minutes=30)
@@ -100,9 +101,7 @@ class LessonLatestPingView(APIView):
             if lesson.learner is None or lesson.learner.user_id != user.id:
                 return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
         elif user.role == User.Role.PARENT:
-            if lesson.learner is None or not ParentLink.objects.filter(
-                parent=user, learner=lesson.learner
-            ).exists():
+            if lesson.learner is None or not parent_can(user, lesson.learner, "tracking"):
                 return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
 
         now = timezone.now()
@@ -123,19 +122,11 @@ class LessonLatestPingView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        pickup_lat = (
-            float(lesson.learner.pickup_lat)
-            if lesson.learner is not None and lesson.learner.pickup_lat is not None
-            else None
-        )
-        pickup_lng = (
-            float(lesson.learner.pickup_lng)
-            if lesson.learner is not None and lesson.learner.pickup_lng is not None
-            else None
-        )
+        pickup_lat, pickup_lng = resolve_pickup_coords(lesson.learner)
         eta = None
+        eta_method = None
         if pickup_lat is not None and pickup_lng is not None:
-            eta = estimate_eta_minutes(
+            eta, eta_method = estimate_eta_with_method(
                 float(ping.lat),
                 float(ping.lng),
                 pickup_lat,
@@ -148,9 +139,11 @@ class LessonLatestPingView(APIView):
                 "lat": float(ping.lat),
                 "lng": float(ping.lng),
                 "accuracy_m": ping.accuracy_m,
+                "simulated": ping.simulated,
                 "recorded_at": ping.recorded_at.isoformat(),
                 "pickup_lat": pickup_lat,
                 "pickup_lng": pickup_lng,
                 "eta_minutes": eta,
+                "eta_method": eta_method,
             }
         )

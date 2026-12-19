@@ -200,7 +200,7 @@ def otp_verify_view(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    login(request, user, backend=settings.AUTHENTICATION_BACKENDS[0])
     return Response(UserMeSerializer(user).data)
 
 
@@ -268,7 +268,7 @@ def otp_verify_2fa_view(request):
         )
 
     request.session.pop("pending_2fa", None)
-    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    login(request, user, backend=settings.AUTHENTICATION_BACKENDS[0])
     return Response(UserMeSerializer(user).data)
 
 

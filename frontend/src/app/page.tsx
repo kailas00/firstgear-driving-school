@@ -36,12 +36,24 @@ export default function HomePage() {
           <CarFront className="size-5 text-brand-olive" />
           <span>FirstGear</span>
         </Link>
-        <nav className="flex items-center gap-3">
+        <nav className="flex items-center gap-2 sm:gap-3">
+          <Link
+            href="/faq"
+            className="hidden rounded-full px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground sm:inline-block"
+          >
+            FAQ
+          </Link>
           <Link
             href="/login"
             className="rounded-full border border-border px-4 py-2 text-sm font-medium transition-colors hover:bg-muted"
           >
-            Staff login
+            Log in
+          </Link>
+          <Link
+            href="/signup"
+            className="rounded-full border border-border px-4 py-2 text-sm font-medium transition-colors hover:bg-muted"
+          >
+            Sign up
           </Link>
           <Link
             href="/enquire"
@@ -155,6 +167,60 @@ export default function HomePage() {
                 </div>
               </Link>
             ))}
+          </div>
+        </section>
+
+        <section className="space-y-4">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-brand-olive">
+            Compare packages
+          </p>
+          <div className="overflow-x-auto rounded-3xl border bg-card">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b text-xs uppercase tracking-wider text-muted-foreground">
+                <tr>
+                  <th className="px-5 py-3">Course</th>
+                  <th className="px-5 py-3">Lessons</th>
+                  <th className="px-5 py-3">Simulator</th>
+                  <th className="px-5 py-3">Pickup</th>
+                  <th className="px-5 py-3">RTO help</th>
+                  <th className="px-5 py-3 text-right">Fee</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                <tr>
+                  <td className="px-5 py-3 font-medium">Two-Wheeler</td>
+                  <td className="px-5 py-3 tabular-nums">10 × 30 min</td>
+                  <td className="px-5 py-3">—</td>
+                  <td className="px-5 py-3">—</td>
+                  <td className="px-5 py-3">—</td>
+                  <td className="px-5 py-3 text-right font-semibold tabular-nums">₹3,500</td>
+                </tr>
+                <tr>
+                  <td className="px-5 py-3 font-medium">Car Learner</td>
+                  <td className="px-5 py-3 tabular-nums">20 × 45 min</td>
+                  <td className="px-5 py-3">4</td>
+                  <td className="px-5 py-3">Yes</td>
+                  <td className="px-5 py-3">—</td>
+                  <td className="px-5 py-3 text-right font-semibold tabular-nums">₹7,500</td>
+                </tr>
+                <tr>
+                  <td className="px-5 py-3 font-medium">Car + Licence</td>
+                  <td className="px-5 py-3 tabular-nums">20 × 45 min</td>
+                  <td className="px-5 py-3">4</td>
+                  <td className="px-5 py-3">Yes</td>
+                  <td className="px-5 py-3">Yes</td>
+                  <td className="px-5 py-3 text-right font-semibold tabular-nums">₹10,500</td>
+                </tr>
+                <tr>
+                  <td className="px-5 py-3 font-medium">Refresher</td>
+                  <td className="px-5 py-3 tabular-nums">Per lesson × 60 min</td>
+                  <td className="px-5 py-3">—</td>
+                  <td className="px-5 py-3">—</td>
+                  <td className="px-5 py-3">—</td>
+                  <td className="px-5 py-3 text-right font-semibold tabular-nums">₹700</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </section>
 

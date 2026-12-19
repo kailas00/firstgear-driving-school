@@ -57,9 +57,11 @@ class LicenceDeadlinesView(APIView):
         if request.user.role == User.Role.LEARNER:
             qs = qs.filter(learner__user=request.user)
         elif request.user.role == User.Role.PARENT:
-            linked = ParentLink.objects.filter(parent=request.user).values_list(
-                "learner_id", flat=True
-            )
+            linked = ParentLink.objects.filter(
+                parent=request.user,
+                revoked_at__isnull=True,
+                can_view_progress=True,
+            ).values_list("learner_id", flat=True)
             qs = qs.filter(learner_id__in=linked)
 
         grouped: dict[str, list[dict]] = {

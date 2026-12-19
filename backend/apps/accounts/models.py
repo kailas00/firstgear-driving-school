@@ -60,6 +60,8 @@ class InstructorProfile(BaseModel):
     teaches_scooter = models.BooleanField(default=False)
     hourly_rate_paise = models.PositiveIntegerField(default=0)
     is_active = models.BooleanField(default=True)
+    show_on_website = models.BooleanField(default=False)
+    public_bio = models.TextField(blank=True)
 
     def __str__(self):
         return f"InstructorProfile({self.user.username})"
@@ -69,12 +71,17 @@ class OtpChallenge(BaseModel):
     class Purpose(models.TextChoices):
         LOGIN = "LOGIN", "Login"
         STAFF_2FA = "STAFF_2FA", "Staff 2FA"
+        SIGNUP = "SIGNUP", "Signup"
+        PASSWORD_RESET = "PASSWORD_RESET", "Password Reset"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
+        null=True,
+        blank=True,
         related_name="otp_challenges",
     )
+    phone = models.CharField(max_length=15, blank=True)
     purpose = models.CharField(max_length=20, choices=Purpose.choices)
     code_hash = models.CharField(max_length=64)
     expires_at = models.DateTimeField()
@@ -85,6 +92,7 @@ class OtpChallenge(BaseModel):
         ordering = ["-created_at"]
         indexes = [
             models.Index(fields=["user", "purpose", "used_at"]),
+            models.Index(fields=["phone", "purpose", "used_at"]),
         ]
 
     def __str__(self):

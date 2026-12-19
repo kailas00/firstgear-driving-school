@@ -1,0 +1,104 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Wrench } from "lucide-react";
+import { toast } from "sonner";
+import { apiFetch, ApiError } from "@/lib/api";
+import { useMe } from "@/lib/auth";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+
+interface MaintenanceRow {
+  id: string;
+  vehicle_name: string;
+  name: string;
+  next_due_date: string | null;
+  next_due_km: number | null;
+  countdown: { days_left: number | null; label: string; state: string };
+}
+
+export default function MaintenancePage() {
+  const { data: me } = useMe();
+  const qc = useQueryClient();
+
+  const { data: tasks = [], isLoading } = useQuery<MaintenanceRow[]>({
+    queryKey: ["maintenance-tasks"],
+    queryFn: () => apiFetch("/api/recovery/maintenance"),
+    enabled: !!me && ["OWNER", "STAFF", "MECHANIC"].includes(me.role),
+  });
+
+  const completeMutation = useMutation({
+    mutationFn: (id: string) =>
+      apiFetch(`/api/recovery/maintenance/${id}/complete`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      }),
+    onSuccess: () => {
+      toast.success("Maintenance marked done.");
+      qc.invalidateQueries({ queryKey: ["maintenance-tasks"] });
+    },
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : "Failed."),
+  });
+
+  const chipVariant = (state: string) => {
+    if (state === "overdue") return "destructive";
+    if (state === "today" || state === "soon") return "default";
+    return "secondary";
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-brand-olive">
+          Fleet health
+        </p>
+        <h1 className="text-3xl font-semibold tracking-tight">Maintenance timers</h1>
+        <p className="text-sm text-muted-foreground">
+          Countdowns calculate dynamically by date and odometer reading.
+        </p>
+      </div>
+
+      {isLoading && <p className="text-sm text-muted-foreground">Loading maintenance...</p>}
+      {!isLoading && tasks.length === 0 && (
+        <Card className="rounded-3xl">
+          <CardContent className="flex items-center gap-3 py-8 text-sm text-muted-foreground">
+            <Wrench className="size-5" />
+            No maintenance tasks configured yet.
+          </CardContent>
+        </Card>
+      )}
+      <div className="space-y-3">
+        {tasks.map((t) => (
+          <Card key={t.id} className="rounded-3xl">
+            <CardContent className="flex flex-wrap items-center justify-between gap-4 py-4">
+              <div>
+                <p className="font-semibold">
+                  {t.vehicle_name} · {t.name}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {t.next_due_date ? `Due date: ${t.next_due_date}` : "Mileage-based"}
+                  {t.next_due_km ? ` · ${t.next_due_km.toLocaleString("en-IN")} km` : ""}
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                <Badge variant={chipVariant(t.countdown.state)}>{t.countdown.label}</Badge>
+                {me && (me.role === "OWNER" || me.role === "STAFF") && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="rounded-full"
+                    disabled={completeMutation.isPending}
+                    onClick={() => completeMutation.mutate(t.id)}
+                  >
+                    Mark done
+                  </Button>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}

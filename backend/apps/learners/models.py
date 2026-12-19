@@ -13,6 +13,22 @@ class Learner(BaseModel):
     )
     date_of_birth = models.DateField(null=True, blank=True)
     address = models.TextField(blank=True)
+    class PickupMode(models.TextChoices):
+        HOME = "HOME", "Home"
+        STOP = "STOP", "Stop"
+
+    pickup_mode = models.CharField(
+        max_length=10,
+        choices=PickupMode.choices,
+        default=PickupMode.HOME,
+    )
+    pickup_stop = models.ForeignKey(
+        "tracking.PickupStop",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="learners",
+    )
     pickup_address = models.TextField(blank=True)
     pickup_lat = models.DecimalField(
         max_digits=9,
@@ -35,6 +51,7 @@ class Learner(BaseModel):
         related_name="preferred_by_learners",
         limit_choices_to={"role": "INSTRUCTOR"},
     )
+    profile_complete = models.BooleanField(default=True)
 
     class Meta:
         ordering = ["user__username"]
@@ -55,6 +72,11 @@ class ParentLink(BaseModel):
         on_delete=models.CASCADE,
         related_name="parent_links",
     )
+    relationship = models.CharField(max_length=50, blank=True)
+    can_view_progress = models.BooleanField(default=True)
+    can_view_payments = models.BooleanField(default=False)
+    can_receive_whatsapp = models.BooleanField(default=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["parent__username", "learner__user__username"]

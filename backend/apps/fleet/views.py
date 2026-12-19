@@ -104,6 +104,23 @@ class BreakdownViewSet(viewsets.GenericViewSet):
             )
             vehicle.status = Vehicle.Status.BROKEN_DOWN
             vehicle.save(update_fields=["status", "updated_at"])
+            try:
+                from datetime import timedelta
+
+                from apps.recovery.engine import FAR_FUTURE_DAYS, create_unavailability
+                from apps.recovery.models import Unavailability
+
+                create_unavailability(
+                    resource_type=Unavailability.ResourceType.VEHICLE,
+                    vehicle=vehicle,
+                    start=now,
+                    end=now + timedelta(days=FAR_FUTURE_DAYS),
+                    reason=Unavailability.Reason.BREAKDOWN,
+                    source_ref=f"breakdown:{breakdown.id}",
+                    created_by=request.user,
+                )
+            except Exception:
+                pass
 
             affected_qs = list(
                 Lesson.objects.filter(
@@ -206,5 +223,11 @@ class FleetAlertsCronView(APIView):
         if cache.get(cache_key):
             return Response({"alerts_count": 0, "skipped": True})
         alerts = fleet_alerts(today)
+        try:
+            from apps.recovery.maintenance import maintenance_alerts
+
+            maintenance_alerts(today)
+        except Exception:
+            pass
         cache.set(cache_key, True, timeout=86400)
         return Response({"alerts_count": len(alerts), "alerts": alerts})

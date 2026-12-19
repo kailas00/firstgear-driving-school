@@ -1,4 +1,7 @@
 from rest_framework import viewsets
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from apps.accounts.models import User
 from apps.core.permissions import ReadRolesWriteRoles
@@ -16,3 +19,12 @@ class CourseViewSet(viewsets.ModelViewSet):
             write_roles=[User.Role.OWNER],
         )
     ]
+
+
+class PublicCourseListView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        courses = Course.objects.filter(is_active=True).order_by("code")
+        return Response(CourseSerializer(courses, many=True).data)

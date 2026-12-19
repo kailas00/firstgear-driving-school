@@ -1,0 +1,243 @@
+from datetime import timedelta
+from decimal import Decimal
+
+from django.conf import settings
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework import serializers, status
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.accounts.models import User
+from apps.core.permissions import HasRole, IsStaffOrOwner
+from apps.learners.access import notifiable_parents
+from apps.learners.models import Learner
+from apps.lessons.models import Lesson
+from apps.notifications.senders import send_quietly
+
+from .models import LocationPing, PickupRoute, PickupStop
+from .routes import compute_route_path
+
+ON_MY_WAY_WINDOW_BEFORE = timedelta(minutes=30)
+
+
+class StopInputSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=120)
+    lat = serializers.DecimalField(
+        max_digits=9, decimal_places=6, min_value=Decimal("-90"), max_value=Decimal("90")
+    )
+    lng = serializers.DecimalField(
+        max_digits=9, decimal_places=6, min_value=Decimal("-180"), max_value=Decimal("180")
+    )
+    order = serializers.IntegerField(min_value=0, default=0)
+    minutes_from_start = serializers.IntegerField(min_value=0, default=0)
+    active = serializers.BooleanField(default=True)
+
+
+def _serialize_route(route: PickupRoute) -> dict:
+    return {
+        "id": str(route.id),
+        "name": route.name,
+        "shift": route.shift,
+        "path": route.path,
+        "active": route.active,
+        "stops": [
+            {
+                "id": str(s.id),
+                "name": s.name,
+                "lat": float(s.lat),
+                "lng": float(s.lng),
+                "order": s.order,
+                "minutes_from_start": s.minutes_from_start,
+                "active": s.active,
+            }
+            for s in route.stops.filter(active=True).order_by("order")
+        ],
+    }
+
+
+class PickupRouteListCreateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        routes = PickupRoute.objects.filter(active=True).prefetch_related("stops")
+        return Response([_serialize_route(r) for r in routes])
+
+    def post(self, request):
+        if request.user.role not in (User.Role.OWNER, User.Role.STAFF):
+            return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
+        name = str(request.data.get("name") or "").strip()
+        shift = str(request.data.get("shift") or PickupRoute.Shift.MORNING).upper()
+        stops_data = request.data.get("stops") or []
+        if not name or shift not in PickupRoute.Shift.values:
+            return Response({"detail": "name and valid shift are required."}, status=status.HTTP_400_BAD_REQUEST)
+        stop_ser = StopInputSerializer(data=stops_data, many=True)
+        stop_ser.is_valid(raise_exception=True)
+        validated_stops = stop_ser.validated_data
+        path = request.data.get("path")
+        if not path and validated_stops:
+            coords = [(float(s["lat"]), float(s["lng"])) for s in sorted(validated_stops, key=lambda x: x["order"])]
+            path = compute_route_path(coords)
+
+        with transaction.atomic():
+            route = PickupRoute.objects.create(
+                name=name,
+                shift=shift,
+                path=path or [],
+                active=bool(request.data.get("active", True)),
+            )
+            for idx, s in enumerate(validated_stops):
+                PickupStop.objects.create(
+                    route=route,
+                    name=s["name"],
+                    lat=s["lat"],
+                    lng=s["lng"],
+                    order=s.get("order", idx),
+                    minutes_from_start=s.get("minutes_from_start", idx * 10),
+                    active=s.get("active", True),
+                )
+        return Response(_serialize_route(route), status=status.HTTP_201_CREATED)
+
+
+class PickupRouteDetailView(APIView):
+    permission_classes = [IsStaffOrOwner]
+
+    def delete(self, request, route_id):
+        route = get_object_or_404(PickupRoute, pk=route_id)
+        route.active = False
+        route.save(update_fields=["active", "updated_at"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class MyPickupUpdateView(APIView):
+    permission_classes = [HasRole(User.Role.LEARNER, User.Role.STAFF, User.Role.OWNER)]
+
+    def patch(self, request):
+        if request.user.role == User.Role.LEARNER:
+            learner = get_object_or_404(Learner, user=request.user)
+            if request.data.get("learner_id") and str(request.data.get("learner_id")) != str(learner.id):
+                return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
+        else:
+            learner_id = request.data.get("learner_id")
+            if not learner_id:
+                return Response({"detail": "learner_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+            learner = get_object_or_404(Learner, pk=learner_id)
+
+        mode = str(request.data.get("mode") or "").upper()
+        if mode not in (Learner.PickupMode.HOME, Learner.PickupMode.STOP):
+            return Response({"detail": "mode must be HOME or STOP."}, status=status.HTTP_400_BAD_REQUEST)
+
+        if mode == Learner.PickupMode.STOP:
+            stop_id = request.data.get("stop_id")
+            stop = get_object_or_404(PickupStop, pk=stop_id)
+            if not stop.active:
+                return Response({"detail": "Selected stop is inactive."}, status=status.HTTP_400_BAD_REQUEST)
+            learner.pickup_mode = Learner.PickupMode.STOP
+            learner.pickup_stop = stop
+            learner.save(update_fields=["pickup_mode", "pickup_stop", "updated_at"])
+        else:
+            learner.pickup_mode = Learner.PickupMode.HOME
+            learner.pickup_stop = None
+            if "lat" in request.data and request.data["lat"] is not None:
+                learner.pickup_lat = Decimal(str(request.data["lat"]))
+            if "lng" in request.data and request.data["lng"] is not None:
+                learner.pickup_lng = Decimal(str(request.data["lng"]))
+            if "address" in request.data:
+                learner.pickup_address = str(request.data["address"] or "")
+            learner.save(
+                update_fields=["pickup_mode", "pickup_stop", "pickup_lat", "pickup_lng", "pickup_address", "updated_at"]
+            )
+        return Response(
+            {
+                "learner_id": str(learner.id),
+                "mode": learner.pickup_mode,
+                "stop_id": str(learner.pickup_stop_id) if learner.pickup_stop_id else None,
+                "pickup_address": learner.pickup_address,
+            }
+        )
+
+
+class OnMyWayView(APIView):
+    permission_classes = [HasRole(User.Role.INSTRUCTOR)]
+
+    def post(self, request, lesson_id):
+        lesson = get_object_or_404(
+            Lesson.objects.select_related("learner__user", "instructor"),
+            pk=lesson_id,
+        )
+        if lesson.instructor_id != request.user.id:
+            return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
+
+        now = timezone.now()
+        if now < lesson.start - ON_MY_WAY_WINDOW_BEFORE or now > lesson.end:
+            return Response(
+                {"detail": "On my way is allowed only from 30 minutes before start until lesson end."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if lesson.pickup_started_at is not None:
+            return Response(
+                {"detail": "Already sent.", "pickup_started_at": lesson.pickup_started_at.isoformat()},
+                status=status.HTTP_200_OK,
+            )
+
+        lesson.pickup_started_at = now
+        lesson.save(update_fields=["pickup_started_at", "updated_at"])
+
+        first_name = lesson.instructor.first_name or lesson.instructor.username
+        local_time = timezone.localtime(lesson.start).strftime("%I:%M %p").lstrip("0")
+        frontend_url = getattr(settings, "FRONTEND_URL", "http://localhost:3000").rstrip("/")
+        msg = (
+            f"FirstGear: {first_name} is on the way for your {local_time} lesson. "
+            f"Track the car: {frontend_url}/tracking?lesson={lesson.id}"
+        )
+        if lesson.learner is not None:
+            phones: list[str] = []
+            if lesson.learner.user.phone:
+                phones.append(lesson.learner.user.phone)
+            for parent in notifiable_parents(lesson.learner):
+                if parent.phone and parent.phone not in phones:
+                    phones.append(parent.phone)
+            for phone in phones:
+                send_quietly(phone, msg)
+
+        return Response({"detail": "On my way sent.", "pickup_started_at": now.isoformat()})
+
+
+class SimulateStepView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, lesson_id):
+        if not getattr(settings, "DEMO_MODE", False):
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        if request.user.role not in (User.Role.STAFF, User.Role.OWNER):
+            return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
+
+        lesson = get_object_or_404(Lesson, pk=lesson_id)
+        route = get_object_or_404(PickupRoute, pk=request.data.get("route_id"))
+        path = route.path or []
+        if not path:
+            return Response({"detail": "Route has no path points."}, status=status.HTTP_400_BAD_REQUEST)
+        idx = int(request.data.get("index", 0)) % len(path)
+        lat, lng = path[idx]
+        ping = LocationPing.objects.create(
+            lesson=lesson,
+            instructor=lesson.instructor,
+            lat=Decimal(str(round(float(lat), 6))),
+            lng=Decimal(str(round(float(lng), 6))),
+            simulated=True,
+            recorded_at=timezone.now(),
+        )
+        return Response(
+            {
+                "id": str(ping.id),
+                "lat": float(ping.lat),
+                "lng": float(ping.lng),
+                "simulated": True,
+                "index": idx,
+                "total_points": len(path),
+            },
+            status=status.HTTP_201_CREATED,
+        )

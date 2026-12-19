@@ -121,7 +121,7 @@ def book_lesson(
 
     try:
         with transaction.atomic():
-            return Lesson.objects.create(
+            lesson = Lesson.objects.create(
                 learner=learner,
                 enrollment=resolved_enrollment,
                 instructor=instructor,
@@ -134,6 +134,14 @@ def book_lesson(
                 pickup_required=pickup_required,
                 pickup_address=pickup_address or learner.pickup_address,
             )
+            if lesson.kind == Lesson.Kind.REGULAR and resolved_enrollment is not None:
+                from .credits import CreditEntry, reserve
+
+                if CreditEntry.objects.filter(
+                    enrollment=resolved_enrollment, kind=CreditEntry.Kind.GRANT
+                ).exists():
+                    reserve(lesson, actor=actor)
+            return lesson
     except IntegrityError as exc:
         raise SlotTaken("That slot is already taken.") from exc
 
@@ -147,6 +155,13 @@ def cancel_lesson(lesson: Lesson, *, actor=None, now=None) -> Lesson:
     is_late = (lesson.start - now) < LATE_CANCEL_WINDOW
     lesson.status = Lesson.Status.LATE_CANCELLED if is_late else Lesson.Status.CANCELLED
     lesson.save(update_fields=["status", "updated_at"])
+    if lesson.kind != Lesson.Kind.TRIAL and lesson.enrollment is not None:
+        from .credits import forfeit, release
+
+        if is_late:
+            forfeit(lesson, "Cancelled within cutoff window", actor=actor)
+        else:
+            release(lesson, "Cancelled before cutoff window", actor=actor)
     if lesson.enrollment is not None:
         sync_enrollment_used(lesson.enrollment)
     return lesson
@@ -195,6 +210,10 @@ def submit_report(
             SkillRating.objects.create(report=report, skill=skill, score=score)
         lesson.status = Lesson.Status.COMPLETED
         lesson.save(update_fields=["status", "updated_at"])
+        if lesson.kind != Lesson.Kind.TRIAL and lesson.enrollment is not None:
+            from .credits import consume
+
+            consume(lesson, actor=written_by)
         if lesson.enrollment is not None:
             sync_enrollment_used(lesson.enrollment)
         return report

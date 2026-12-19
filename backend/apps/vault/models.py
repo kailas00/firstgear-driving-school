@@ -30,12 +30,26 @@ class Document(BaseModel):
         LEARNER_LICENCE = "LEARNER_LICENCE", "Learner Licence"
         OTHER = "OTHER", "Other"
 
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        SUBMITTED = "SUBMITTED", "Submitted"
+        UNDER_REVIEW = "UNDER_REVIEW", "Under Review"
+        VERIFIED = "VERIFIED", "Verified"
+        REJECTED = "REJECTED", "Rejected"
+        REPLACEMENT_REQUIRED = "REPLACEMENT_REQUIRED", "Replacement Required"
+
     learner = models.ForeignKey(
         "learners.Learner",
         on_delete=models.CASCADE,
         related_name="documents",
     )
     doc_type = models.CharField(max_length=20, choices=DocType.choices)
+    status = models.CharField(
+        max_length=24,
+        choices=Status.choices,
+        default=Status.SUBMITTED,
+    )
+    review_note = models.TextField(blank=True)
     original_filename = models.CharField(max_length=255)
     content_type = models.CharField(max_length=100)
     size_bytes = models.PositiveIntegerField()
@@ -68,3 +82,38 @@ class Document(BaseModel):
 
     def __str__(self):
         return f"{self.learner} - {self.doc_type} ({self.original_filename})"
+
+
+class DocumentRequirement(BaseModel):
+    class AppliesTo(models.TextChoices):
+        ALL = "ALL", "All Learners"
+        UNDER_18 = "UNDER_18", "Under 18"
+        HAS_LL = "HAS_LL", "Has Learner Licence"
+        HAS_DRIVING_LICENCE = "HAS_DRIVING_LICENCE", "Has Driving Licence"
+
+    course = models.ForeignKey(
+        "courses.Course",
+        on_delete=models.CASCADE,
+        related_name="document_requirements",
+    )
+    doc_type = models.CharField(max_length=20, choices=Document.DocType.choices)
+    label = models.CharField(max_length=120)
+    required = models.BooleanField(default=True)
+    applies_to = models.CharField(
+        max_length=24,
+        choices=AppliesTo.choices,
+        default=AppliesTo.ALL,
+    )
+    sort_order = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["sort_order", "label"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["course", "doc_type"],
+                name="uniq_course_doc_requirement",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.course.code} - {self.label} ({self.applies_to})"

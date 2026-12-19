@@ -3,7 +3,7 @@ from datetime import date, timedelta
 
 from django.utils import timezone
 
-from apps.learners.models import ParentLink
+from apps.learners.access import notifiable_parents
 from apps.lessons.models import Lesson
 from apps.notifications.senders import get_sender
 
@@ -25,9 +25,9 @@ def _recipients_for_lesson(lesson: Lesson, today: date) -> list[str]:
         if lesson.learner.user.phone:
             phones.append(lesson.learner.user.phone)
         if _is_under_18(lesson.learner.date_of_birth, today):
-            for link in ParentLink.objects.filter(learner=lesson.learner).select_related("parent"):
-                if link.parent.phone and link.parent.phone not in phones:
-                    phones.append(link.parent.phone)
+            for parent in notifiable_parents(lesson.learner):
+                if parent.phone and parent.phone not in phones:
+                    phones.append(parent.phone)
     elif lesson.enquiry is not None and lesson.enquiry.contact.phone:
         phones.append(lesson.enquiry.contact.phone)
     return phones

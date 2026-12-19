@@ -19,6 +19,7 @@ from rest_framework.viewsets import GenericViewSet
 from apps.accounts.models import User
 from apps.core.net import client_ip
 from apps.core.permissions import HasRole, IsOwner, IsStaffOrOwner
+from apps.learners.access import parent_can
 from apps.learners.models import Enrollment, ParentLink
 
 from .models import Invoice, Payment
@@ -52,7 +53,7 @@ def _can_view_invoice(user, invoice: Invoice) -> bool:
     if user.role == User.Role.LEARNER:
         return invoice.learner.user_id == user.id
     if user.role == User.Role.PARENT:
-        return ParentLink.objects.filter(parent=user, learner=invoice.learner).exists()
+        return parent_can(user, invoice.learner, "payments")
     return False
 
 
@@ -73,7 +74,11 @@ class InvoiceViewSet(GenericViewSet):
         if user.role == User.Role.LEARNER:
             return qs.filter(learner__user=user)
         if user.role == User.Role.PARENT:
-            linked = ParentLink.objects.filter(parent=user).values_list("learner_id", flat=True)
+            linked = ParentLink.objects.filter(
+                parent=user,
+                revoked_at__isnull=True,
+                can_view_payments=True,
+            ).values_list("learner_id", flat=True)
             return qs.filter(learner_id__in=linked)
         return qs.none()
 

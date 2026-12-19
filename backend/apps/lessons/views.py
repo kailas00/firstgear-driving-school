@@ -11,6 +11,7 @@ from rest_framework.viewsets import GenericViewSet
 from apps.accounts.models import User
 from apps.core.permissions import HasRole
 from apps.fleet.models import Vehicle
+from apps.learners.access import parent_can
 from apps.learners.models import Learner, ParentLink
 
 from .booking import (
@@ -56,7 +57,11 @@ class LessonViewSet(GenericViewSet):
         elif user.role == User.Role.LEARNER:
             qs = qs.filter(learner__user=user)
         elif user.role == User.Role.PARENT:
-            linked = ParentLink.objects.filter(parent=user).values_list("learner_id", flat=True)
+            linked = ParentLink.objects.filter(
+                parent=user,
+                revoked_at__isnull=True,
+                can_view_progress=True,
+            ).values_list("learner_id", flat=True)
             qs = qs.filter(learner_id__in=linked)
         else:
             return qs.none()
@@ -200,9 +205,8 @@ class LearnerProgressView(APIView):
         learner = get_object_or_404(Learner.objects.select_related("user"), pk=learner_id)
         if request.user.role == User.Role.LEARNER and learner.user_id != request.user.id:
             return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
-        if (
-            request.user.role == User.Role.PARENT
-            and not ParentLink.objects.filter(parent=request.user, learner=learner).exists()
+        if request.user.role == User.Role.PARENT and not parent_can(
+            request.user, learner, "progress"
         ):
             return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
         return Response(learner_progress(learner))

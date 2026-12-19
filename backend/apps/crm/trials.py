@@ -1,6 +1,6 @@
 from datetime import date, datetime, timedelta
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
@@ -30,6 +30,10 @@ class OutsideHorizon(ValueError):
 
 class InvalidAssignment(ValueError):
     """Raised when confirming a trial with an invalid instructor or vehicle."""
+
+
+class SlotTaken(InvalidAssignment):
+    """Raised when the instructor or vehicle already has a lesson at that time."""
 
 
 def available_slots(vehicle_type: str, today: date | None = None) -> list[dict]:
@@ -202,17 +206,26 @@ def confirm(
         )
         end = start + timedelta(minutes=minutes)
 
-        lesson = Lesson.objects.create(
-            enquiry=enquiry,
-            instructor=instructor,
-            vehicle=vehicle,
-            start=start,
-            end=end,
-            kind=Lesson.Kind.TRIAL,
-            status=Lesson.Status.SCHEDULED,
-            pickup_required=bool(enquiry.pickup_address),
-            pickup_address=enquiry.pickup_address,
-        )
+        try:
+            with transaction.atomic():
+                lesson = Lesson.objects.create(
+                    enquiry=enquiry,
+                    instructor=instructor,
+                    vehicle=vehicle,
+                    start=start,
+                    end=end,
+                    kind=Lesson.Kind.TRIAL,
+                    status=Lesson.Status.SCHEDULED,
+                    pickup_required=bool(enquiry.pickup_address),
+                    pickup_address=enquiry.pickup_address,
+                )
+        except IntegrityError as exc:
+            if "overlapping" in str(exc):
+                raise SlotTaken(
+                    "That vehicle or instructor already has a lesson at this time. "
+                    "Pick another vehicle or instructor."
+                ) from exc
+            raise
 
         trial_request.status = TrialRequest.Status.CONFIRMED
         trial_request.confirmed_lesson = lesson

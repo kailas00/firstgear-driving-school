@@ -63,6 +63,20 @@ def available_vehicles(vehicle_type: str):
             status__in=[Breakdown.Status.OPEN, Breakdown.Status.IN_PROGRESS]
         ).values_list("vehicle_id", flat=True)
     )
+    try:
+        from apps.recovery.models import Unavailability
+
+        now = timezone.now()
+        broken_vehicle_ids.update(
+            Unavailability.objects.filter(
+                resource_type=Unavailability.ResourceType.VEHICLE,
+                active=True,
+                start__lte=now,
+                end__gt=now,
+            ).values_list("vehicle_id", flat=True)
+        )
+    except Exception:
+        pass
     return list(
         Vehicle.objects.filter(
             vehicle_type=vehicle_type,

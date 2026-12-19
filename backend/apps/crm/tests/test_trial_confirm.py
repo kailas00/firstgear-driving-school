@@ -9,7 +9,7 @@ from rest_framework.test import APIClient
 from apps.accounts.models import User
 from apps.crm.intake import intake
 from apps.crm.models import Enquiry, TrialRequest, TrialWindow
-from apps.crm.trials import InvalidAssignment, confirm, request_trial
+from apps.crm.trials import InvalidAssignment, SlotTaken, confirm, request_trial
 from apps.fleet.models import Vehicle
 from apps.lessons.models import Lesson
 
@@ -70,8 +70,8 @@ class TrialConfirmTests(TestCase):
         e, _ = intake(phone="9876520001", name="Trial Confirm", source=Enquiry.Source.WEBSITE)
         req = request_trial(e, self.window_today, self.today, actor=self.staff, today=self.today)
 
-        with self.captureOnCommitCallbacks(execute=True):
-            with patch("apps.crm.trials.send_quietly") as mock_send:
+        with patch("apps.crm.trials.send_quietly") as mock_send:
+            with self.captureOnCommitCallbacks(execute=True):
                 lesson = confirm(req, instructor=self.inst1, vehicle=self.car, actor=self.staff)
 
         self.assertEqual(lesson.kind, Lesson.Kind.TRIAL)
@@ -81,6 +81,32 @@ class TrialConfirmTests(TestCase):
         self.assertEqual(req.status, TrialRequest.Status.CONFIRMED)
         self.assertEqual(e.status, Enquiry.Status.TRIAL_BOOKED)
         mock_send.assert_called_once()
+
+    def test_confirm_same_vehicle_same_time_is_slot_taken(self):
+        e1, _ = intake(phone="9876520011", name="Clash One", source=Enquiry.Source.CALL)
+        e2, _ = intake(phone="9876520012", name="Clash Two", source=Enquiry.Source.CALL)
+        r1 = request_trial(e1, self.window_today, self.today, actor=self.staff, today=self.today)
+        r2 = request_trial(e2, self.window_today, self.today, actor=self.staff, today=self.today)
+        confirm(r1, instructor=self.inst1, vehicle=self.car, actor=self.staff)
+        with self.assertRaises(SlotTaken):
+            confirm(r2, instructor=self.inst2, vehicle=self.car, actor=self.staff)
+        r2.refresh_from_db()
+        self.assertEqual(r2.status, TrialRequest.Status.REQUESTED)
+
+    def test_confirm_endpoint_returns_409_when_slot_taken(self):
+        e1, _ = intake(phone="9876520013", name="Api One", source=Enquiry.Source.CALL)
+        e2, _ = intake(phone="9876520014", name="Api Two", source=Enquiry.Source.CALL)
+        r1 = request_trial(e1, self.window_today, self.today, actor=self.staff, today=self.today)
+        r2 = request_trial(e2, self.window_today, self.today, actor=self.staff, today=self.today)
+        confirm(r1, instructor=self.inst1, vehicle=self.car, actor=self.staff)
+        self.client.force_authenticate(user=self.staff)
+        res = self.client.post(
+            f"/api/crm/trial-requests/{r2.id}/confirm",
+            {"instructor_id": str(self.inst2.id), "vehicle_id": str(self.car.id)},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 409)
+        self.assertIn("already has a lesson", res.json()["detail"])
 
     def test_confirm_rejects_wrong_vehicle_type(self):
         e, _ = intake(phone="9876520002", name="Wrong Vehicle", source=Enquiry.Source.WEBSITE)
@@ -93,8 +119,15 @@ class TrialConfirmTests(TestCase):
         e2, _ = intake(phone="9876520004", name="Lead Two", source=Enquiry.Source.CALL)
         r1 = request_trial(e1, self.window_today, self.today, actor=self.staff, today=self.today)
         r2 = request_trial(e2, self.window_today, self.today, actor=self.staff, today=self.today)
+        second_car = Vehicle.objects.create(
+            name="Car TC 2",
+            registration_number="MH12TC0003",
+            vehicle_type=Vehicle.VehicleType.CAR,
+            make_model="Swift",
+            is_dual_control=True,
+        )
         confirm(r1, instructor=self.inst1, vehicle=self.car, actor=self.staff)
-        confirm(r2, instructor=self.inst2, vehicle=self.car, actor=self.staff)
+        confirm(r2, instructor=self.inst2, vehicle=second_car, actor=self.staff)
 
         self.client.force_authenticate(user=self.inst1)
         data = self.client.get("/api/crm/my-trials").json()

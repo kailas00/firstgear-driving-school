@@ -5,7 +5,8 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import User
 from apps.core.permissions import HasRole, IsLearner
-from apps.learners.models import Learner, ParentLink
+from apps.learners.access import parent_can
+from apps.learners.models import Learner
 from apps.lessons.models import Lesson
 
 from .models import PracticeSession
@@ -90,7 +91,7 @@ class LearnerReadinessView(APIView):
         if user.role == User.Role.LEARNER and learner.user_id != user.id:
             return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
         if user.role == User.Role.PARENT:
-            if not ParentLink.objects.filter(parent=user, learner=learner).exists():
+            if not parent_can(user, learner, "progress"):
                 return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
         if user.role == User.Role.INSTRUCTOR:
             if not Lesson.objects.filter(instructor=user, learner=learner).exists():

@@ -22,9 +22,11 @@ import {
   MapPin,
   Menu,
   ReceiptText,
+  RefreshCw,
   ShieldCheck,
   UserCheck,
   Users,
+  Wrench,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -55,6 +57,10 @@ const ICON_MAP: Record<NavIconKey, React.ComponentType<{ className?: string }>> 
     courses: BookOpen,
     vehicles: Car,
     instructors: UserCheck,
+    maintenance: Wrench,
+    recovery: RefreshCw,
+    reports: BarChart3,
+    guardians: Users,
   };
 
 export function AppShell({ children }: { children: React.ReactNode }) {

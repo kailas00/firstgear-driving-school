@@ -73,7 +73,7 @@ class PrivacyAndLockoutTests(TestCase):
 
     def test_overview_permissions_and_query_budget(self):
         self.client.force_authenticate(user=self.staff)
-        with self.assertNumQueries(10):
+        with self.assertNumQueries(8):
             res = self.client.get(f"/api/privacy/learners/{self.learner.id}/overview")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
 

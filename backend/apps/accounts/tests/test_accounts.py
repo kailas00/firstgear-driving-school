@@ -32,7 +32,7 @@ class AccountsAndAccessTests(TestCase):
     def test_health_works_logged_out(self):
         res = self.client.get("/api/health")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
-        self.assertEqual(res.json(), {"status": "ok"})
+        self.assertEqual(res.json(), {"status": "ok", "db": "ok"})
 
     def test_me_requires_login(self):
         res = self.client.get("/api/auth/me")

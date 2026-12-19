@@ -50,6 +50,9 @@ class Command(BaseCommand):
         if not seed_password:
             raise CommandError("SEED_PASSWORD environment variable is required.")
 
+        # Login lockout and rate limits keep their counters in this table.
+        call_command("createcachetable")
+
         call_command("seed_demo")
         call_command("seed_questions")
         call_command("seed_schedule")

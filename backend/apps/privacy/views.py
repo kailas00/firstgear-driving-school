@@ -16,6 +16,7 @@ from apps.core.audit import record
 from apps.core.permissions import HasRole, IsStaffOrOwner
 from apps.crm.models import Enquiry
 from apps.crm.phone import InvalidPhone, normalize_phone
+from apps.learners.access import parent_can
 from apps.learners.models import Enrollment, Learner, ParentLink
 from apps.lessons.models import Lesson
 from apps.licensing.models import LicenceRecord
@@ -175,7 +176,7 @@ class LearnerOverviewView(APIView):
             if learner.user_id != user.id:
                 return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
         elif user.role == User.Role.PARENT:
-            if not ParentLink.objects.filter(parent=user, learner=learner).exists():
+            if not parent_can(user, learner, "progress"):
                 return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
         elif user.role == User.Role.INSTRUCTOR:
             if not Lesson.objects.filter(instructor=user, learner=learner).exists():
@@ -236,9 +237,7 @@ class LearnerDataExportView(APIView):
         user = request.user
         if user.role == User.Role.LEARNER and learner.user_id != user.id:
             return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
-        if user.role == User.Role.PARENT and not ParentLink.objects.filter(
-            parent=user, learner=learner
-        ).exists():
+        if user.role == User.Role.PARENT and not parent_can(user, learner, "progress"):
             return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
 
         hour_bucket = timezone.now().strftime("%Y%m%d%H")
