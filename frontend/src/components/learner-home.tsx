@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { ArrowRight, CalendarDays, CheckCircle2, Receipt, Wallet } from "lucide-react";
 import { ApiError, apiFetch } from "@/lib/api";
 import { DemoCheckout } from "@/components/billing/demo-checkout";
+import { AttendancePin } from "@/components/credits/attendance-pin";
 import { formatPaise } from "@/lib/money";
 import { useT } from "@/lib/i18n";
 
@@ -61,6 +62,13 @@ export function LearnerHome({ role }: { role: "LEARNER" | "PARENT" }) {
   });
 
   const qc = useQueryClient();
+  const nextScheduled = (lessons.data ?? []).find((l) => l.status === "SCHEDULED");
+  const nextPinQuery = useQuery<{ pin: string }, ApiError>({
+    queryKey: ["lesson-pin", nextScheduled?.id],
+    queryFn: () => apiFetch<{ pin: string }>(`/api/lessons/${nextScheduled!.id}/pin`),
+    enabled: role === "LEARNER" && Boolean(nextScheduled?.id),
+    retry: false,
+  });
   const demo = useQuery<{ enabled: boolean }>({
     queryKey: ["demo-status"],
     queryFn: () => apiFetch<{ enabled: boolean }>("/api/auth/demo"),
@@ -112,6 +120,11 @@ export function LearnerHome({ role }: { role: "LEARNER" | "PARENT" }) {
               <p className="mt-1 text-sm text-muted-foreground">
                 {next.instructor_name} · {next.vehicle_name}
               </p>
+              {role === "LEARNER" && nextPinQuery.data?.pin && (
+                <div className="mt-3">
+                  <AttendancePin pin={nextPinQuery.data.pin} />
+                </div>
+              )}
             </>
           ) : (
             <>

@@ -129,6 +129,8 @@ export function InstructorHome({ mode = "dashboard" }: { mode?: "dashboard" | "t
   const qc = useQueryClient();
   const [selectedStopId, setSelectedStopId] = useState<string | null>(null);
   const [activeLesson, setActiveLesson] = useState<LessonItem | null>(null);
+  const [pinTarget, setPinTarget] = useState<LessonItem | null>(null);
+  const [pinCode, setPinCode] = useState("");
   const [notes, setNotes] = useState("");
   const [scores, setScores] = useState<Record<string, number>>(() =>
     Object.fromEntries(SKILLS.map((s) => [s, 3]))
@@ -143,7 +145,33 @@ export function InstructorHome({ mode = "dashboard" }: { mode?: "dashboard" | "t
     mutationFn: (id: string) => apiFetch(`/api/lessons/${id}/start`, { method: "POST" }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["instructor-overview"] });
+      setPinTarget(null);
+      setPinCode("");
       toast.success("Lesson started.");
+    },
+    onError: (err: ApiError) => toast.error(err.message),
+  });
+
+  const startPinMutation = useMutation({
+    mutationFn: ({ id, pin }: { id: string; pin: string }) =>
+      apiFetch(`/api/lessons/${id}/start-pin`, {
+        method: "POST",
+        body: JSON.stringify({ pin }),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["instructor-overview"] });
+      setPinTarget(null);
+      setPinCode("");
+      toast.success("Attendance PIN verified. Lesson started.");
+    },
+    onError: (err: ApiError) => toast.error(err.message),
+  });
+
+  const noShowMutation = useMutation({
+    mutationFn: (id: string) => apiFetch(`/api/lessons/${id}/no-show`, { method: "POST" }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["instructor-overview"] });
+      toast.success("Marked as no-show.");
     },
     onError: (err: ApiError) => toast.error(err.message),
   });
@@ -405,16 +433,33 @@ export function InstructorHome({ mode = "dashboard" }: { mode?: "dashboard" | "t
                         </Button>
                       )}
                       {lesson.status === "SCHEDULED" && !lesson.started_at && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="rounded-full"
-                          disabled={startMutation.isPending}
-                          onClick={() => startMutation.mutate(lesson.id)}
-                        >
-                          <Play className="size-3.5" />
-                          Start
-                        </Button>
+                        <>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="rounded-full"
+                            onClick={() => {
+                              setPinTarget(lesson);
+                              setPinCode("");
+                            }}
+                          >
+                            <Play className="size-3.5" />
+                            Start
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="rounded-full text-destructive"
+                            disabled={noShowMutation.isPending}
+                            onClick={() => {
+                              if (window.confirm(`Mark ${lesson.learner_name} as no-show?`)) {
+                                noShowMutation.mutate(lesson.id);
+                              }
+                            }}
+                          >
+                            No-show
+                          </Button>
+                        </>
                       )}
                       {!lesson.has_report && lesson.status !== "CANCELLED" && (
                         <Button
@@ -477,6 +522,59 @@ export function InstructorHome({ mode = "dashboard" }: { mode?: "dashboard" | "t
           </CardContent>
         </Card>
       )}
+
+      {/* Start / attendance PIN dialog */}
+      <Dialog
+        open={Boolean(pinTarget)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPinTarget(null);
+            setPinCode("");
+          }
+        }}
+      >
+        <DialogContent className="rounded-3xl sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Start lesson — {pinTarget?.learner_name}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <p className="text-xs text-muted-foreground">
+              Ask the learner for their 4-digit attendance PIN, or start directly if offline.
+            </p>
+            <div className="space-y-1.5">
+              <Label htmlFor="att-pin">4-digit PIN</Label>
+              <Input
+                id="att-pin"
+                inputMode="numeric"
+                maxLength={4}
+                value={pinCode}
+                onChange={(e) => setPinCode(e.target.value.replace(/\D/g, ""))}
+                placeholder="1234"
+                className="text-center text-xl tracking-[0.4em]"
+              />
+            </div>
+          </div>
+          <DialogFooter className="flex-col gap-2 sm:flex-row">
+            <Button
+              variant="outline"
+              className="rounded-full"
+              disabled={startMutation.isPending}
+              onClick={() => pinTarget && startMutation.mutate(pinTarget.id)}
+            >
+              Start without PIN
+            </Button>
+            <Button
+              className="rounded-full"
+              disabled={pinCode.length !== 4 || startPinMutation.isPending}
+              onClick={() =>
+                pinTarget && startPinMutation.mutate({ id: pinTarget.id, pin: pinCode })
+              }
+            >
+              Verify &amp; start
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Skill report dialog */}
       <Dialog

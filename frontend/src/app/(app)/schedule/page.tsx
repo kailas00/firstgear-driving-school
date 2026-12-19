@@ -285,6 +285,23 @@ function ScheduleContent() {
     onError: (err: ApiError) => toast.error(err.message),
   });
 
+  const noShowMutation = useMutation({
+    mutationFn: (id: string) =>
+      apiFetch<LessonRow>(`/api/lessons/${id}/no-show`, { method: "POST" }),
+    onSuccess: () => {
+      for (const key of [
+        "lessons-month",
+        "lesson-slots",
+        "learner-progress",
+        "instructor-overview",
+      ]) {
+        qc.invalidateQueries({ queryKey: [key] });
+      }
+      toast.success("Marked as no-show. Lesson hour used.");
+    },
+    onError: (err: ApiError) => toast.error(err.message),
+  });
+
   const slots = slotsQuery.data ?? [];
 
   return (
@@ -571,6 +588,7 @@ function ScheduleContent() {
         instructorOptions={instructorOptions}
         onChangeInstructorFilter={setInstructorFilter}
         onCancel={(id) => cancelMutation.mutate(id)}
+        onNoShow={(id) => noShowMutation.mutate(id)}
       />
     </div>
   );
@@ -586,6 +604,7 @@ function DayPlan({
   instructorOptions,
   onChangeInstructorFilter,
   onCancel,
+  onNoShow,
 }: {
   selectedDate: string;
   lessons: LessonRow[];
@@ -596,6 +615,7 @@ function DayPlan({
   instructorOptions: [string, string][];
   onChangeInstructorFilter: (val: string) => void;
   onCancel: (id: string) => void;
+  onNoShow: (id: string) => void;
 }) {
   const [open, setOpen] = useState<LessonRow | null>(null);
   const visible = lessons.filter((l) => l.status !== "CANCELLED");
@@ -754,6 +774,20 @@ function DayPlan({
             </p>
           </div>
           <div className="flex gap-2">
+            {isStaff && open.status === "SCHEDULED" && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="rounded-full"
+                onClick={() => {
+                  if (!window.confirm("Mark this lesson as a no-show? The lesson hour will be used up.")) return;
+                  onNoShow(open.id);
+                  setOpen(null);
+                }}
+              >
+                No-show
+              </Button>
+            )}
             {canCancel && open.status === "SCHEDULED" && (
               <Button
                 size="sm"

@@ -26,7 +26,7 @@ interface OverviewResponse {
     pickup_address: string;
     prefers_female_instructor: boolean;
   };
-  parents?: { id: string; name: string; phone_masked: string }[];
+  parents?: { id: string; name: string; phone_masked: string; phone?: string }[];
   enrollments?: {
     id: string;
     course_name: string;
@@ -170,7 +170,7 @@ function Learner360Content() {
                 <div key={p.id}>
                   <p className="text-xs text-muted-foreground">Linked parent</p>
                   <p className="font-medium">
-                    {p.name} ({p.phone_masked})
+                    {p.name} ({p.phone || p.phone_masked})
                   </p>
                 </div>
               ))}
