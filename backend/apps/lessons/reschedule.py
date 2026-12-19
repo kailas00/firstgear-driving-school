@@ -96,6 +96,8 @@ def move_lesson(lesson, new_start, *, now=None) -> Lesson:
         raise MoveError("That time isn't free any more. Pick another one.")
     with transaction.atomic():
         lesson = Lesson.objects.select_for_update().get(pk=lesson.pk)
+        if lesson.status != Lesson.Status.SCHEDULED:
+            raise MoveError("Only upcoming lessons can be moved.")
         lesson.start = new_start
         lesson.end = new_start + timedelta(hours=hours)
         lesson.instructor_id = slot["instructor_id"]

@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
@@ -358,3 +358,102 @@ class HourBookingTests(LessonConstraintTests):
         for s in slots:
             start = timezone.localtime(timezone.datetime.fromisoformat(s["start"]))
             self.assertEqual(start.minute, 0)
+
+
+class SmartBookingTests(TestCase):
+    """Fair instructor choice and a waitlist that fills itself."""
+
+    def setUp(self):
+        from apps.accounts.models import InstructorProfile
+        from apps.fleet.models import Vehicle as V
+
+        self.V = V
+        self.busy = User.objects.create_user(username="a_busy", password="x", role=User.Role.INSTRUCTOR,
+                                             phone="+919966100001")
+        self.idle = User.objects.create_user(username="b_idle", password="x", role=User.Role.INSTRUCTOR,
+                                             phone="+919966100002")
+        for u in (self.busy, self.idle):
+            InstructorProfile.objects.create(user=u, teaches_car=True)
+        self.car1 = V.objects.create(name="C1", registration_number="MH12WL0001",
+                                     vehicle_type=V.VehicleType.CAR, make_model="Swift")
+        self.car2 = V.objects.create(name="C2", registration_number="MH12WL0002",
+                                     vehicle_type=V.VehicleType.CAR, make_model="Swift")
+        self.day = timezone.localdate() + timedelta(days=2)
+        tz = timezone.get_current_timezone()
+        self.at = lambda h: timezone.make_aware(datetime.combine(self.day, time(h)), tz)
+        self.l1 = self._learner("wl1")
+        self.l2 = self._learner("wl2")
+
+    def _learner(self, name):
+        n = len(name) + sum(map(ord, name))
+        u = User.objects.create_user(username=name, password="x", role=User.Role.LEARNER,
+                                     phone=f"+91997710{n:04d}")
+        return Learner.objects.create(user=u)
+
+    def test_least_busy_instructor_gets_the_booking(self):
+        Lesson.objects.create(learner=self.l1, instructor=self.busy, vehicle=self.car1,
+                              start=self.at(7), end=self.at(9), status=Lesson.Status.SCHEDULED,
+                              kind=Lesson.Kind.TRIAL)
+        lesson = book_lesson(self.l2, self.at(10), self.V.VehicleType.CAR, kind=Lesson.Kind.TRIAL)
+        self.assertEqual(lesson.instructor_id, self.idle.id)
+
+    def test_cancelled_time_goes_to_first_learner_waiting(self):
+        from apps.lessons.models import WaitlistEntry
+        from apps.lessons.waitlist import fill_from_waitlist
+
+        self.car2.delete()
+        self.idle.delete()
+        # Fill the only car all day.
+        taken = []
+        for h in range(6, 20):
+            taken.append(Lesson.objects.create(
+                learner=self.l1, instructor=self.busy, vehicle=self.car1, start=self.at(h),
+                end=self.at(h + 1) if h < 19 else self.at(19) + timedelta(hours=1),
+                status=Lesson.Status.SCHEDULED, kind=Lesson.Kind.TRIAL))
+        course = Course.objects.create(
+            code=Course.Code.CAR_LEARNER, name="Car", vehicle_type=Course.VehicleType.CAR,
+            price_paise=100, pricing=Course.Pricing.PER_COURSE, lesson_count=10, lesson_minutes=60, extra_lesson_price_paise=45000,
+        )
+        Enrollment.objects.create(learner=self.l2, course=course, lessons_total=10,
+                                  start_date=date.today(), price_paise=100)
+        entry = WaitlistEntry.objects.create(learner=self.l2, on_date=self.day, from_hour=9, to_hour=13)
+        self.assertEqual(fill_from_waitlist(self.day), [])
+        taken[4].status = Lesson.Status.CANCELLED  # 10 am frees up
+        taken[4].save()
+        booked = fill_from_waitlist(self.day)
+        self.assertEqual(len(booked), 1)
+        self.assertEqual(booked[0].start, self.at(10))
+        entry.refresh_from_db()
+        self.assertEqual(entry.status, WaitlistEntry.Status.BOOKED)
+
+
+class WaitlistApiTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.u = User.objects.create_user(username="wa1", password="x", role=User.Role.LEARNER,
+                                          phone="+919977200001")
+        Learner.objects.create(user=self.u)
+        self.day = (timezone.localdate() + timedelta(days=3)).isoformat()
+
+    def test_join_see_place_and_leave(self):
+        self.client.force_authenticate(user=self.u)
+        res = self.client.post("/api/lessons/waitlist", {"on_date": self.day, "hours": 2,
+                                                        "from_hour": 9, "to_hour": 13}, format="json")
+        self.assertEqual(res.status_code, 201, res.content)
+        self.assertEqual(res.json()["place"], 1)
+        again = self.client.post("/api/lessons/waitlist", {"on_date": self.day}, format="json")
+        self.assertEqual(again.status_code, 409)
+        self.assertEqual(len(self.client.get("/api/lessons/waitlist").json()), 1)
+        self.assertEqual(self.client.delete(f"/api/lessons/waitlist/{res.json()['id']}").status_code, 204)
+        self.assertEqual(self.client.get("/api/lessons/waitlist").json(), [])
+
+    def test_bad_times_and_other_people_refused(self):
+        self.client.force_authenticate(user=self.u)
+        bad = self.client.post("/api/lessons/waitlist", {"on_date": self.day, "hours": 3,
+                                                        "from_hour": 18, "to_hour": 20}, format="json")
+        self.assertEqual(bad.status_code, 400)
+        mine = self.client.post("/api/lessons/waitlist", {"on_date": self.day}, format="json").json()
+        other = User.objects.create_user(username="wa2", password="x", role=User.Role.LEARNER,
+                                         phone="+919977200002")
+        self.client.force_authenticate(user=other)
+        self.assertEqual(self.client.delete(f"/api/lessons/waitlist/{mine['id']}").status_code, 404)

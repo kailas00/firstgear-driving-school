@@ -54,6 +54,13 @@ class MoveLessonView(APIView):
         own = lesson.learner is not None and lesson.learner.user_id == request.user.id
         if not (role in STAFF or (role == User.Role.LEARNER and own)):
             return Response({"detail": "You can't move this lesson."}, status=status.HTTP_403_FORBIDDEN)
+        # Learners only move lessons that lost their car; anything else follows the normal
+        # cancel rules (late-cancel fee), so it can't be dodged by "moving" instead.
+        if role not in STAFF and not needs_new_time(Lesson.objects.filter(pk=lesson.pk)).exists():
+            return Response(
+                {"detail": "This lesson still has its car. To change it, cancel and book again."},
+                status=status.HTTP_409_CONFLICT,
+            )
         try:
             new_start = datetime.fromisoformat(str(request.data.get("start", "")))
         except ValueError:

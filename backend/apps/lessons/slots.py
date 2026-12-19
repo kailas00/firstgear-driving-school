@@ -96,6 +96,12 @@ def available_vehicles(vehicle_type: str):
     )
 
 
+def _day_hours(rows, instructor_id) -> float:
+    return sum(
+        (r["end"] - r["start"]).total_seconds() / 3600 for r in rows if r["instructor_id"] == instructor_id
+    )
+
+
 def find_slots(
     on_date: date,
     vehicle_type: str,
@@ -150,8 +156,9 @@ def find_slots(
                     continue
                 if any(_overlaps(cursor, slot_end, b0, b1) for b0, b1 in inst_busy.get(prof.user_id, ())):
                     continue
-                chosen_inst = prof.user_id
-                break
+                # Fair share: the free instructor with the fewest hours booked that day.
+                if chosen_inst is None or _day_hours(scheduled, prof.user_id) < _day_hours(scheduled, chosen_inst):
+                    chosen_inst = prof.user_id
 
             chosen_veh = None
             if chosen_inst is not None:

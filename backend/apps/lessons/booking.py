@@ -96,17 +96,20 @@ def book_lesson(
     resolved_enrollment, extra_fee = _resolve_enrollment(learner, kind, enrollment, hours)
 
     if instructor is None:
-        candidates = eligible_instructors(vehicle_type, learner=learner)
-        for prof in candidates:
+        from .balance import least_busy
+
+        free = []
+        for prof in eligible_instructors(vehicle_type, learner=learner):
             busy = Lesson.objects.filter(
                 instructor=prof.user,
                 status=Lesson.Status.SCHEDULED,
                 start__lt=end,
                 end__gt=start,
             ).exists()
-            if not busy:
-                instructor = prof.user
-                break
+            if not busy and not _instructor_blocked(prof.user, start, end):
+                free.append(prof.user)
+        # Spread the work: the instructor with the fewest hours that day gets it.
+        instructor = least_busy(free, start)
         if instructor is None:
             raise SlotTaken("No free instructor available for that slot.")
     elif learner.prefers_female_instructor and instructor.gender != User.Gender.FEMALE:
@@ -160,6 +163,14 @@ def book_lesson(
         raise SlotTaken("That slot is already taken.") from exc
 
 
+def _instructor_blocked(user, start, end) -> bool:
+    from apps.recovery.models import Unavailability
+
+    return Unavailability.objects.filter(
+        active=True, instructor=user, start__lt=end, end__gt=start
+    ).exists()
+
+
 def cancel_lesson(lesson: Lesson, *, actor=None, now=None) -> Lesson:
     if now is None:
         now = timezone.now()
@@ -178,6 +189,13 @@ def cancel_lesson(lesson: Lesson, *, actor=None, now=None) -> Lesson:
             release(lesson, "Cancelled before cutoff window", actor=actor)
     if lesson.enrollment is not None:
         sync_enrollment_used(lesson.enrollment)
+    # The freed time goes to the first learner waiting for that day.
+    from django.db import transaction
+
+    from .waitlist import fill_from_waitlist
+
+    day = timezone.localtime(lesson.start).date()
+    transaction.on_commit(lambda: fill_from_waitlist(day))
     return lesson
 
 

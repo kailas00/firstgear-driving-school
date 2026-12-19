@@ -239,3 +239,13 @@ class NeedsNewTimeTests(SmartBreakdownTests):
         self.assertEqual(
             self.client.post(f"/api/lessons/{lesson.id}/move", {"start": night}, format="json").status_code, 409
         )
+
+
+class MoveRulesTests(SmartBreakdownTests):
+    def test_learner_cannot_move_a_lesson_that_still_has_its_car(self):
+        tomorrow = timezone.localtime() + timedelta(days=1)
+        lesson = self._lesson(tomorrow.replace(hour=10, minute=0, second=0, microsecond=0))
+        self.client.force_authenticate(user=self.learner_user)
+        start = (lesson.start + timedelta(hours=2)).isoformat()
+        res = self.client.post(f"/api/lessons/{lesson.id}/move", {"start": start}, format="json")
+        self.assertEqual(res.status_code, 409)

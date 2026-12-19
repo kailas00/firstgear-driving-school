@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { ApiError, apiFetch } from "@/lib/api";
 import { RequireRole, useMe } from "@/lib/auth";
 import { NeedsNewTimeCard } from "@/components/rescheduling/needs-new-time-card";
+import { WaitlistButton } from "@/components/rescheduling/waitlist-button";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -349,6 +350,7 @@ function ScheduleContent() {
                 {t(
                   "No free time that day for this length. Try another day or a shorter session.",
                 )}
+                {isLearner && <WaitlistButton date={date} hours={hours} />}
               </p>
             ) : (
               <div className="flex flex-wrap gap-2">

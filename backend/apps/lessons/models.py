@@ -239,3 +239,28 @@ class CreditEntry(BaseModel):
 
     def __str__(self):
         return f"{self.enrollment_id} {self.credit_type} {self.kind} {self.quantity}"
+
+
+class WaitlistEntry(BaseModel):
+    """A learner waiting for a time on a full day. Filled by itself when a time frees up."""
+
+    class Status(models.TextChoices):
+        WAITING = "WAITING", "Waiting"
+        BOOKED = "BOOKED", "Booked"
+        CANCELLED = "CANCELLED", "Cancelled"
+        EXPIRED = "EXPIRED", "Expired"
+
+    learner = models.ForeignKey("learners.Learner", on_delete=models.CASCADE, related_name="waitlist")
+    on_date = models.DateField()
+    hours = models.PositiveSmallIntegerField(default=1)
+    vehicle_type = models.CharField(max_length=16, default="CAR")
+    from_hour = models.PositiveSmallIntegerField(default=6)
+    to_hour = models.PositiveSmallIntegerField(default=20)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.WAITING)
+    lesson = models.ForeignKey(
+        "lessons.Lesson", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["created_at"]
+        indexes = [models.Index(fields=["on_date", "status"])]
