@@ -1,5 +1,6 @@
 """Waitlist: when a full day frees up, the first learner waiting is booked by itself."""
 
+import logging
 from datetime import datetime
 
 from django.db import transaction
@@ -10,11 +11,12 @@ from apps.notifications.senders import send_quietly
 from .models import WaitlistEntry
 
 MAX_WAITING_PER_LEARNER = 3
+logger = logging.getLogger(__name__)
 
 
 def fill_from_waitlist(on_date, *, now=None) -> list:
     """Book waiting learners into any free time on that day, first come first served."""
-    from .booking import BookingError, book_lesson
+    from .booking import book_lesson
     from .slots import find_slots
 
     now = now or timezone.now()
@@ -34,7 +36,8 @@ def fill_from_waitlist(on_date, *, now=None) -> list:
                     entry.status = WaitlistEntry.Status.BOOKED
                     entry.lesson = lesson
                     entry.save(update_fields=["status", "lesson", "updated_at"])
-            except BookingError:
+            except Exception:  # SlotTaken, InsufficientCredits, anything: skip, never break the caller
+                logger.info("Waitlist entry %s not booked at %s", entry.id, start, exc_info=True)
                 continue
             when = timezone.localtime(start).strftime("%d %b, %I:%M %p")
             phone = entry.learner.user.phone

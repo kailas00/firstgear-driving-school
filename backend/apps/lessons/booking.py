@@ -195,7 +195,7 @@ def cancel_lesson(lesson: Lesson, *, actor=None, now=None) -> Lesson:
     from .waitlist import fill_from_waitlist
 
     day = timezone.localtime(lesson.start).date()
-    transaction.on_commit(lambda: fill_from_waitlist(day))
+    transaction.on_commit(lambda: fill_from_waitlist(day), robust=True)
     return lesson
 
 

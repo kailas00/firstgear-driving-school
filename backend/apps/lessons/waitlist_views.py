@@ -76,6 +76,11 @@ class WaitlistView(APIView):
         vehicle_type = (
             learner.enrollments.filter(status="ACTIVE").values_list("course__vehicle_type", flat=True).first()
         )
+        if vehicle_type is None:
+            return Response(
+                {"detail": "Join a course first, then you can wait for a time."},
+                status=status.HTTP_409_CONFLICT,
+            )
         entry = WaitlistEntry.objects.create(
             learner=learner, on_date=on_date, hours=hours, from_hour=from_hour, to_hour=to_hour,
             vehicle_type=vehicle_type or "CAR",

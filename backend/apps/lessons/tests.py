@@ -432,7 +432,14 @@ class WaitlistApiTests(TestCase):
         self.client = APIClient()
         self.u = User.objects.create_user(username="wa1", password="x", role=User.Role.LEARNER,
                                           phone="+919977200001")
-        Learner.objects.create(user=self.u)
+        learner = Learner.objects.create(user=self.u)
+        course = Course.objects.create(
+            code=Course.Code.CAR_LEARNER, name="Car", vehicle_type=Course.VehicleType.CAR,
+            price_paise=100, pricing=Course.Pricing.PER_COURSE, lesson_count=10, lesson_minutes=60,
+            extra_lesson_price_paise=45000,
+        )
+        Enrollment.objects.create(learner=learner, course=course, lessons_total=10,
+                                  start_date=date.today(), price_paise=100)
         self.day = (timezone.localdate() + timedelta(days=3)).isoformat()
 
     def test_join_see_place_and_leave(self):
