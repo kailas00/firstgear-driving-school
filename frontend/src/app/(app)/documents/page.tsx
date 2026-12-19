@@ -58,7 +58,7 @@ function DocumentsContent() {
           <div className="flex size-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
             <ShieldAlert className="size-6" />
           </div>
-          <h1 className="text-2xl font-semibold">Access denied</h1>
+          <h1 className="text-3xl font-semibold tracking-tight">Access denied</h1>
           <p className="text-sm text-muted-foreground">
             You do not have permission to view encrypted learner documents.
             Every blocked attempt is logged.
@@ -73,9 +73,6 @@ function DocumentsContent() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-olive">
-          Security showcase · DPDP 2023
-        </p>
         <h1 className="text-3xl font-semibold tracking-tight">
           Encrypted document vault
         </h1>

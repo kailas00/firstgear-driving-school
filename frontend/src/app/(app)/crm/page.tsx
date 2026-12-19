@@ -44,9 +44,6 @@ function CrmInboxContent() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-olive">
-            FirstGear CRM
-          </p>
           <h1 className="text-3xl font-semibold tracking-tight">Inbox</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">

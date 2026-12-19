@@ -98,9 +98,6 @@ function TodayContent() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-olive">
-          Instructor daily view
-        </p>
         <h1 className="text-3xl font-semibold tracking-tight">Today</h1>
         <p className="text-sm text-muted-foreground">
           Start each lesson and record the 1–5 skill report right after.

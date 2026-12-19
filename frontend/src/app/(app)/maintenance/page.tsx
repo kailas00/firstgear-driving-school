@@ -50,9 +50,6 @@ export default function MaintenancePage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-brand-olive">
-          Fleet health
-        </p>
         <h1 className="text-3xl font-semibold tracking-tight">Maintenance timers</h1>
         <p className="text-sm text-muted-foreground">
           Countdowns calculate dynamically by date and odometer reading.

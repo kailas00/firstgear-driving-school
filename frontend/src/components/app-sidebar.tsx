@@ -18,6 +18,7 @@ import {
   History,
   Inbox,
   LayoutDashboard,
+  CircleHelp,
   LogOut,
   MapPin,
   Menu,
@@ -37,6 +38,9 @@ import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { FirstVisitGuide, replayGuide } from "@/components/tutorial/first-visit-guide";
+import { ROLE_STEPS } from "@/components/tutorial/guide-steps";
+import { LanguageSwitcher, useT } from "@/lib/i18n";
 
 const ICON_MAP: Record<NavIconKey, React.ComponentType<{ className?: string }>> =
   {
@@ -69,6 +73,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const { data: me } = useMe();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const t = useT();
   const [loggingOut, setLoggingOut] = useState(false);
 
   const navItems = me ? getNavForRole(me.role) : [];
@@ -141,7 +146,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               )}
             >
               <Icon className={cn("size-4 shrink-0", isActive && "text-accent")} />
-              <span>{item.label}</span>
+              <span>{t(item.label)}</span>
             </Link>
           );
         })}
@@ -150,12 +155,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <Separator />
 
       <div className="space-y-3 p-4">
+        <LanguageSwitcher />
         {me && (
           <div className="space-y-1">
             <p className="truncate text-sm font-medium">{fullName}</p>
-            <Badge variant="secondary">{me.role}</Badge>
+            <Badge variant="secondary">{t(me.role.charAt(0) + me.role.slice(1).toLowerCase())}</Badge>
           </div>
         )}
+        <Button
+          variant="ghost"
+          size="sm"
+          className="w-full justify-start gap-2"
+          onClick={() => {
+            setMobileOpen(false);
+            replayGuide();
+          }}
+        >
+          <CircleHelp className="size-4" />
+          <span>{t("Show me around")}</span>
+        </Button>
         <Button
           variant="outline"
           size="sm"
@@ -164,7 +182,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           disabled={loggingOut}
         >
           <LogOut className="size-4" />
-          <span>{loggingOut ? "Logging out..." : "Logout"}</span>
+          <span>{loggingOut ? t("Logging out...") : t("Logout")}</span>
         </Button>
       </div>
     </div>
@@ -172,6 +190,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen bg-background">
+      {me && <FirstVisitGuide key={me.role} steps={ROLE_STEPS[me.role]} storageKey={`fg-guide-${me.role}`} />}
       {/* Desktop sidebar */}
       <aside className="hidden w-64 shrink-0 border-r bg-card md:block">
         <div className="sticky top-0 h-screen">{sidebarContent}</div>

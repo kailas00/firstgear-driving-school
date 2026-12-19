@@ -7,6 +7,8 @@ import { getNavForRole } from "@/config/nav";
 import { ApiError, apiFetch } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import { formatPaise } from "@/lib/money";
+import { useT } from "@/lib/i18n";
+import { LearnerHome } from "@/components/learner-home";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -39,6 +41,8 @@ interface InsightsSummary {
 export default function DashboardPage() {
   const { data: me } = useMe();
   const isOwner = me?.role === "OWNER";
+  const t = useT();
+  const isLearnerSide = me?.role === "LEARNER" || me?.role === "PARENT";
   const displayName = me ? me.first_name.trim() || me.username : "";
   const links = me
     ? getNavForRole(me.role).filter((item) => item.href !== "/dashboard")
@@ -57,16 +61,13 @@ export default function DashboardPage() {
   return (
     <div className="space-y-8">
       <div className="space-y-1">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-olive">
-          FirstGear workspace
-        </p>
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-3xl font-semibold tracking-tight">
-            Welcome{displayName ? `, ${displayName}` : ""}
+            {t("Welcome")}{displayName ? `, ${displayName}` : ""}
           </h1>
           {me && (
             <Badge variant="secondary" className="rounded-full">
-              {me.role}
+              {t(me.role.charAt(0) + me.role.slice(1).toLowerCase())}
             </Badge>
           )}
         </div>
@@ -202,7 +203,9 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {links.length > 0 && (
+      {me && isLearnerSide && <LearnerHome role={me.role as "LEARNER" | "PARENT"} />}
+
+      {!isOwner && !isLearnerSide && links.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {links.map((item) => (
             <Link key={item.href} href={item.href} className="group block">

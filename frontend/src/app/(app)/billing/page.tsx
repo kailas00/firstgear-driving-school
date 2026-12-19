@@ -8,6 +8,7 @@ import { ApiError, apiFetch } from "@/lib/api";
 import { RequireRole, useMe } from "@/lib/auth";
 import { formatPaise } from "@/lib/money";
 import { StatusBadge } from "@/components/status-badge";
+import { useT } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -68,6 +69,7 @@ function BillingContent() {
   const { data: me } = useMe();
   const qc = useQueryClient();
   const isStaff = me?.role === "OWNER" || me?.role === "STAFF";
+  const t = useT();
   const isOwner = me?.role === "OWNER";
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -166,13 +168,9 @@ function BillingContent() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-olive">
-          GST &amp; receipts
-        </p>
-        <h1 className="text-3xl font-semibold tracking-tight">Billing</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">{t("Fees")}</h1>
         <p className="text-sm text-muted-foreground">
-          School fees carry 18% GST. RTO government fees are itemized separately
-          with 0% tax.
+          {t("Tap a bill to see details or pay.")}
         </p>
       </div>
 
@@ -181,7 +179,7 @@ function BillingContent() {
       ) : invoices.length === 0 ? (
         <Card className="rounded-3xl">
           <CardContent className="py-10 text-center text-sm text-muted-foreground">
-            No invoices yet.
+            {t("No bills yet.")}
           </CardContent>
         </Card>
       ) : (
@@ -199,22 +197,28 @@ function BillingContent() {
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold">
-                    {inv.number || "Draft invoice"}
+                    {inv.number || t("Draft bill")}
                   </span>
                   <StatusBadge status={inv.status} />
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {inv.learner_name} · Paid {formatPaise(inv.paid_paise)} of{" "}
-                  {formatPaise(inv.total_paise)}
+                  {inv.learner_name} · {t("Paid")} {formatPaise(inv.paid_paise)} / {formatPaise(inv.total_paise)}
                 </p>
               </div>
-              <div className="text-right">
-                <p className="text-lg font-semibold tabular-nums">
-                  {formatPaise(inv.balance_paise)}
-                </p>
-                <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                  Balance due
-                </p>
+              <div className="flex items-center gap-4 sm:text-right">
+                <div>
+                  <p className="text-lg font-semibold tabular-nums">
+                    {formatPaise(inv.balance_paise)}
+                  </p>
+                  <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                    {t("Still to pay")}
+                  </p>
+                </div>
+                {inv.balance_paise > 0 && (
+                  <span className="rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">
+                    {isStaff ? t("Open") : t("Pay")}
+                  </span>
+                )}
               </div>
             </button>
           ))}
@@ -229,7 +233,7 @@ function BillingContent() {
       >
         <DialogContent className="max-h-[90vh] overflow-y-auto rounded-3xl sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle>{detail?.number || "Invoice details"}</DialogTitle>
+            <DialogTitle>{detail?.number || t("Bill details")}</DialogTitle>
           </DialogHeader>
 
           {!detail ? (
@@ -254,26 +258,26 @@ function BillingContent() {
                 ))}
                 <div className="space-y-1 border-t pt-2 text-xs text-muted-foreground">
                   <div className="flex justify-between">
-                    <span>School fee subtotal</span>
+                    <span>{t("School fee")}</span>
                     <span className="tabular-nums">
                       {formatPaise(detail.subtotal_paise)}
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span>GST</span>
+                    <span>{t("GST (tax)")}</span>
                     <span className="tabular-nums">
                       {formatPaise(detail.gst_paise)}
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span>RTO govt fee (untaxed)</span>
+                    <span>{t("Government licence fee")}</span>
                     <span className="tabular-nums">
                       {formatPaise(detail.govt_fee_paise)}
                     </span>
                   </div>
                 </div>
                 <div className="flex justify-between border-t pt-2 text-base font-semibold">
-                  <span>Total</span>
+                  <span>{t("Total")}</span>
                   <span className="tabular-nums">
                     {formatPaise(detail.total_paise)}
                   </span>
@@ -286,7 +290,7 @@ function BillingContent() {
                   className="inline-flex items-center gap-1.5 rounded-full border border-border px-4 py-1.5 font-medium hover:bg-muted"
                 >
                   <FileText className="size-3.5" />
-                  <span>Receipt PDF</span>
+                  <span>{t("Download receipt")}</span>
                 </a>
                 <Button
                   size="sm"
@@ -295,7 +299,7 @@ function BillingContent() {
                   onClick={() => loadUpi(detail.id)}
                 >
                   <QrCode className="size-3.5" />
-                  <span>UPI link</span>
+                  <span>{t("Pay by UPI QR")}</span>
                 </Button>
                 {detail.balance_paise > 0 && (
                   <>
@@ -309,7 +313,7 @@ function BillingContent() {
                       }
                     >
                       <Link2 className="size-3.5" />
-                      <span>{isStaff && !demoEnabled ? "Send pay link" : "Pay now"}</span>
+                      <span>{isStaff && !demoEnabled ? t("Send pay link") : t("Pay now")}</span>
                     </Button>
                     {demoEnabled && (
                       <DemoCheckout
@@ -418,10 +422,10 @@ function BillingContent() {
 
               <div className="space-y-2">
                 <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Payments (append-only)
+                  {t("Payments made")}
                 </p>
                 {detail.payments.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">No payments yet.</p>
+                  <p className="text-xs text-muted-foreground">{t("No payments yet.")}</p>
                 ) : (
                   <ul className="space-y-2">
                     {detail.payments.map((p) => (

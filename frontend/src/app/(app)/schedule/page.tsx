@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useT } from "@/lib/i18n";
 
 interface LessonRow {
   id: string;
@@ -76,6 +77,8 @@ function ScheduleContent() {
   const [vehicleType, setVehicleType] = useState<"CAR" | "SCOOTER">("CAR");
   const [learnerId, setLearnerId] = useState("");
   const [kind, setKind] = useState<"REGULAR" | "EXTRA">("REGULAR");
+  const [picked, setPicked] = useState<SlotOption | null>(null);
+  const t = useT();
 
   const lessonsQuery = useQuery<LessonRow[], ApiError>({
     queryKey: ["lessons-list"],
@@ -129,7 +132,9 @@ function ScheduleContent() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["lessons-list"] });
       qc.invalidateQueries({ queryKey: ["lesson-slots"] });
-      toast.success("Lesson booked");
+      qc.invalidateQueries({ queryKey: ["lessons-home"] });
+      setPicked(null);
+      toast.success(t("Lesson booked. You can see it in the list."));
     },
     onError: (err: ApiError) => toast.error(err.message),
   });
@@ -166,10 +171,7 @@ function ScheduleContent() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-olive">
-          Zero double-booking · PostgreSQL exclusion constraints
-        </p>
-        <h1 className="text-3xl font-semibold tracking-tight">Schedule</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">{t("Your lessons")}</h1>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -222,7 +224,7 @@ function ScheduleContent() {
                               onClick={() => cancelMutation.mutate(lesson.id)}
                             >
                               <XCircle className="size-3.5" />
-                              <span>Cancel</span>
+                              <span>{t("Cancel")}</span>
                             </Button>
                           )}
                         </div>
@@ -238,12 +240,8 @@ function ScheduleContent() {
             <Card className="rounded-3xl">
               <CardHeader>
                 <CardTitle className="text-base">
-                  Skill progress (
-                  {Math.max(
-                    0,
-                    progressQuery.data.lessons_total - progressQuery.data.lessons_used
-                  )}{" "}
-                  of {progressQuery.data.lessons_total} lessons left)
+                  {t("Skills")} ({progressQuery.data.lessons_used} / {progressQuery.data.lessons_total}{" "}
+                  {t("lessons done")})
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-2.5">
@@ -279,7 +277,7 @@ function ScheduleContent() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <CalendarPlus className="size-4" />
-                <span>Book a lesson</span>
+                <span>{t("Book a lesson")}</span>
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -352,13 +350,16 @@ function ScheduleContent() {
 
               <div className="space-y-2 pt-1">
                 <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Available slots
+                  {t("Pick a time")}
                 </p>
+                {isStaff && !learnerId && (
+                  <p className="text-xs text-muted-foreground">{t("Choose a learner first.")}</p>
+                )}
                 {slotsQuery.isLoading ? (
                   <Skeleton className="h-24 w-full rounded-xl" />
                 ) : (slotsQuery.data ?? []).length === 0 ? (
                   <p className="text-xs text-muted-foreground">
-                    No open slots for this date.
+                    {t("No free times on this day. Try another date.")}
                   </p>
                 ) : (
                   <div className="flex max-h-72 flex-wrap gap-2 overflow-y-auto">
@@ -367,13 +368,30 @@ function ScheduleContent() {
                         key={`${slot.start}-${slot.instructor_id}`}
                         type="button"
                         disabled={(isStaff && !learnerId) || bookMutation.isPending}
-                        onClick={() => bookMutation.mutate(slot)}
-                        className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium tabular-nums transition-colors hover:border-primary hover:bg-primary hover:text-primary-foreground disabled:opacity-50"
+                        onClick={() => setPicked(picked?.start === slot.start && picked.instructor_id === slot.instructor_id ? null : slot)}
+                        aria-pressed={picked?.start === slot.start && picked.instructor_id === slot.instructor_id}
+                        className={`rounded-full border px-3 py-1.5 text-xs font-medium tabular-nums transition-colors disabled:opacity-50 ${
+                          picked?.start === slot.start && picked.instructor_id === slot.instructor_id
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border bg-background hover:border-foreground/40"
+                        }`}
                       >
                         {formatTime(slot.start)}
                       </button>
                     ))}
                   </div>
+                )}
+                {picked && (slotsQuery.data ?? []).some((s) => s.start === picked.start && s.instructor_id === picked.instructor_id) && (
+                  <button
+                    type="button"
+                    disabled={bookMutation.isPending || (isStaff && !learnerId)}
+                    onClick={() => bookMutation.mutate(picked)}
+                    className="mt-2 inline-flex h-11 w-full items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
+                  >
+                    {bookMutation.isPending
+                      ? t("Booking...")
+                      : `${t("Book this lesson")} · ${formatTime(picked.start)}`}
+                  </button>
                 )}
               </div>
             </CardContent>

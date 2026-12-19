@@ -146,7 +146,9 @@ The seed creates these users. The password for all of them is whatever you put i
 | `learner1` | Learner |
 | `parent1` | Parent |
 
-Or skip all that and use **Demo mode** at `/demo`, which signs you in for you.
+With `DEMO_MODE=True` the login page also shows a **Try it as…** box: one click logs you in as any of these, no password and no WhatsApp needed.
+
+Opening the site from another device on the same Wi-Fi (`http://<laptop-ip>:3000`) works too in demo/dev mode. Logins and buttons from `localhost` and private network addresses are trusted, so changing Wi-Fi doesn't break anything.
 
 ## WhatsApp codes (optional)
 
@@ -163,11 +165,28 @@ OPENWA_SESSION_ID=your-session-id
 
 A word of warning: automated messages from a personal number can get it banned. Use a spare number and go slowly.
 
+## Google sign-in (optional)
+
+1. In Google Cloud Console, create an OAuth client ID of type **Web application**.
+2. Add your site's address (for example `http://localhost:3000`) under **Authorised JavaScript origins**.
+3. Put the client ID in `backend/.env` and restart the backend:
+
+```env
+GOOGLE_CLIENT_ID=1234567890-abc.apps.googleusercontent.com
+```
+
+The login page then shows Google's own button. The backend checks the Google token (right app, verified email) before logging anyone in. New Google users become learners. Staff and instructors still use username and password.
+
+## Languages and the first-visit guide
+
+Learners can switch the home page, login, sign up, their home screen, lessons and fees between English, हिन्दी and മലയാളം (the switch is top right, or at the bottom of the menu). The choice is remembered on the device. Translations live in `frontend/src/lib/i18n.tsx`. English text is the key, so a missing translation just shows English.
+
+New visitors get a short guide that points at each part of the screen ("this is for that"). It shows once per role. **Show me around** in the menu plays it again.
+
 ## Demo mode
 
 `DEMO_MODE=True` turns on:
 
-- `/demo`, a 36 step guided tour that switches roles for you and points at each feature
 - one-click login as any role
 - a test checkout (UPI / card / net banking) that sends a correctly signed Razorpay event to the real webhook, so the signature check and invoice update are the real code
 

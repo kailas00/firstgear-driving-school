@@ -22,7 +22,7 @@ class CronSecretTests(SimpleTestCase):
 
         ok_query = rf.post("/api/cron/lesson-reminders?key=super-secret-cron")
         ok_query.query_params = {"key": "super-secret-cron"}
-        self.assertTrue(verify_cron_secret(ok_query))
+        self.assertFalse(verify_cron_secret(ok_query))
 
         missing = SimpleNamespace(headers={}, query_params={})
         self.assertFalse(verify_cron_secret(missing))
@@ -63,3 +63,25 @@ class CronAuthorizedTests(SimpleTestCase):
     def test_empty_secret_never_authorizes(self):
         self.assertFalse(cron_authorized(self.rf.get("/", HTTP_X_CRON_SECRET="")))
         self.assertFalse(cron_authorized(self.rf.get("/", HTTP_AUTHORIZATION="Bearer ")))
+
+
+class LocalNetworkCsrfTests(SimpleTestCase):
+    def test_local_origins(self):
+        from apps.core.csrf import is_local_origin
+
+        for ok in ("http://localhost:3100", "http://192.168.1.7:3100", "http://10.0.0.4:3000", "http://127.0.0.1:3000"):
+            self.assertTrue(is_local_origin(ok), ok)
+        for bad in ("https://evil.example.com", "http://8.8.8.8", "null", "", "ftp://192.168.1.2"):
+            self.assertFalse(is_local_origin(bad), bad)
+
+    def test_only_trusted_in_debug_or_demo(self):
+        from django.test import RequestFactory, override_settings
+
+        from apps.core.csrf import LocalNetworkCsrfMiddleware
+
+        mw = LocalNetworkCsrfMiddleware(lambda r: None)
+        req = RequestFactory().post("/x", HTTP_ORIGIN="http://192.168.1.7:3100")
+        with override_settings(DEBUG=False, DEMO_MODE=False, CSRF_TRUSTED_ORIGINS=[]):
+            self.assertFalse(mw._origin_verified(req))
+        with override_settings(DEBUG=False, DEMO_MODE=True, CSRF_TRUSTED_ORIGINS=[]):
+            self.assertTrue(mw._origin_verified(req))

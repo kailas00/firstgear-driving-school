@@ -88,9 +88,6 @@ export default function GuardiansPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-brand-olive">
-          Privacy & consent
-        </p>
         <h1 className="text-3xl font-semibold tracking-tight">Parent / guardian access</h1>
         <p className="text-sm text-muted-foreground">
           Guardians are always view-only. You can change permissions or revoke access at any time (max 4 active).

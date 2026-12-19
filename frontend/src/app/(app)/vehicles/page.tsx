@@ -183,9 +183,6 @@ function VehiclesContent() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-olive">
-          Fleet operations
-        </p>
         <h1 className="text-3xl font-semibold tracking-tight">Vehicles</h1>
       </div>
 

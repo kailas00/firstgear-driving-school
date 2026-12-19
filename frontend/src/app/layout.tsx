@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { QueryProvider } from "@/lib/auth";
 import { Toaster } from "@/components/ui/sonner";
-import { DemoTour } from "@/components/demo/demo-tour";
+import { LanguageProvider } from "@/lib/i18n";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -32,8 +32,7 @@ export default function RootLayout({
     >
       <body className="min-h-full bg-background text-foreground font-sans">
         <QueryProvider>
-          {children}
-          <DemoTour />
+          <LanguageProvider>{children}</LanguageProvider>
           <Toaster richColors position="top-right" />
         </QueryProvider>
       </body>

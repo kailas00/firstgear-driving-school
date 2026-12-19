@@ -118,9 +118,6 @@ export default function ReportsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-brand-olive">
-            Financials & payroll
-          </p>
           <h1 className="text-3xl font-semibold tracking-tight">Reports</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -128,13 +125,13 @@ export default function ReportsPage() {
             type="date"
             value={from}
             onChange={(e) => setFrom(e.target.value)}
-            className="h-9 rounded-full border bg-background px-3 text-sm"
+            className="h-10 rounded-xl border border-input bg-background px-3 text-sm"
           />
           <input
             type="date"
             value={to}
             onChange={(e) => setTo(e.target.value)}
-            className="h-9 rounded-full border bg-background px-3 text-sm"
+            className="h-10 rounded-xl border border-input bg-background px-3 text-sm"
           />
           <a
             href={`/api/reports/revenue.csv?from=${from}&to=${to}`}

@@ -70,12 +70,25 @@ def _audit(request, action_name: str, target_type: str, target_id: str, metadata
     )
 
 
+def _safe_media_path(rel_path: str) -> Path | None:
+    if not rel_path:
+        return None
+    base = Path(settings.MEDIA_ROOT).resolve()
+    target = (base / rel_path).resolve()
+    try:
+        if os.path.commonpath([str(base), str(target)]) != str(base):
+            return None
+    except ValueError:
+        return None
+    return target
+
+
 def _erase_document(doc: Document) -> bool:
     if doc.erased_at is not None:
         return False
     if doc.storage_path:
-        file_path = Path(settings.MEDIA_ROOT) / doc.storage_path
-        if file_path.exists():
+        file_path = _safe_media_path(doc.storage_path)
+        if file_path is not None and file_path.exists():
             try:
                 file_path.unlink()
             except OSError:
@@ -292,8 +305,8 @@ class DocumentViewSet(GenericViewSet):
             )
 
         vault_key = get_object_or_404(VaultKey, version=doc.key_version)
-        file_path = Path(settings.MEDIA_ROOT) / doc.storage_path
-        if not doc.storage_path or not file_path.exists():
+        file_path = _safe_media_path(doc.storage_path)
+        if file_path is None or not file_path.exists():
             return Response(
                 {"detail": "This document is no longer available."},
                 status=status.HTTP_410_GONE,
@@ -343,6 +356,7 @@ class DocumentViewSet(GenericViewSet):
         response = HttpResponse(plaintext, content_type=doc.content_type)
         response["Content-Disposition"] = f'attachment; filename="{safe_name}"'
         response["X-Content-Type-Options"] = "nosniff"
+        response["Cache-Control"] = "no-store"
         return response
 
     def destroy(self, request, pk=None):

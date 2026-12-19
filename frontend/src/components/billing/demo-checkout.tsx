@@ -53,7 +53,7 @@ export function DemoCheckout({
     onSuccess: (data) => {
       setResult(data);
       onPaid();
-      toast.success("Payment captured and verified");
+      toast.success("Payment done. Thank you!");
     },
     onError: (err) => toast.error(err.message),
   });

@@ -41,84 +41,84 @@ export interface NavItem {
 const DASHBOARD: NavItem = {
   label: "Dashboard",
   href: "/dashboard",
-  description: "Overview and quick links for your role.",
+  description: "Your main screen.",
   icon: "dashboard",
 };
 
 const INBOX: NavItem = {
   label: "Inbox",
   href: "/crm",
-  description: "Every enquiry, reply timer, trial request and follow-up.",
+  description: "People who asked about lessons. Reply to them here.",
   icon: "inbox",
 };
 
 const CRM_REPORT: NavItem = {
   label: "CRM report",
   href: "/crm/report",
-  description: "Conversion by source, staff performance and lost reasons.",
+  description: "How many enquiries became learners, and why others did not.",
   icon: "report",
 };
 
 const TRIAL_WINDOWS: NavItem = {
   label: "Trial times",
   href: "/crm/trial-windows",
-  description: "Configure daily trial windows and capacity.",
+  description: "Set the times when free trial lessons can be booked.",
   icon: "trialWindows",
 };
 
 const MY_TRIALS: NavItem = {
   label: "My trials",
   href: "/crm/my-trials",
-  description: "View assigned trial lessons and record verdicts.",
+  description: "Free trial lessons you are teaching. Say how each went.",
   icon: "myTrials",
 };
 
 const TODAY: NavItem = {
   label: "Today",
   href: "/today",
-  description: "Today's lessons and skill reports.",
+  description: "Your lessons today. Start pickup and mark skills.",
   icon: "today",
 };
 
 const SCHEDULE: NavItem = {
   label: "Schedule",
   href: "/schedule",
-  description: "Book and manage conflict-free driving lessons.",
+  description: "Book, move or cancel driving lessons.",
   icon: "schedule",
 };
 
 const BILLING: NavItem = {
   label: "Billing",
   href: "/billing",
-  description: "GST invoices, instalments, UPI links and receipts.",
+  description: "Fees: who has paid and who still owes.",
   icon: "billing",
 };
 
 const LICENCES: NavItem = {
   label: "Licences",
   href: "/licences",
-  description: "30-day wait and 6-month LL expiry board.",
+  description: "Licence steps, test dates and deadlines.",
   icon: "licences",
 };
 
 const PRACTICE: NavItem = {
   label: "Practice",
   href: "/practice",
-  description: "RTO mock tests and readiness score.",
+  description: "Practice questions for the licence test.",
   icon: "practice",
 };
 
 const DOCUMENTS: NavItem = {
   label: "Documents",
   href: "/documents",
-  description: "Post-quantum encrypted document vault.",
+  description: "ID and photos, stored safely.",
   icon: "documents",
 };
 
 const TRACKING: NavItem = {
   label: "Tracking",
   href: "/tracking",
-  description: "Live pickup location and ETA.",
+  description: "See the pickup car on a map.",
   icon: "tracking",
 };
 

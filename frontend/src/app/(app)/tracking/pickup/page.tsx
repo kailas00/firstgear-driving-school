@@ -45,9 +45,6 @@ export default function PickupChoicePage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-brand-olive">
-          Pickup preference
-        </p>
         <h1 className="text-3xl font-semibold tracking-tight">Choose where we pick you up</h1>
         <p className="text-sm text-muted-foreground">
           Use your saved home address or pick a named stop along one of our Pune routes.

@@ -73,11 +73,11 @@ def log_audit(
 
 
 def verify_cron_secret(request) -> bool:
-    """Verify X-Cron-Secret header (or ?key= fallback for Vercel free cron) in constant time."""
+    """Verify X-Cron-Secret header in constant time (never accept query-string secrets)."""
     expected = getattr(settings, "CRON_SECRET", "") or ""
     if not expected:
         return False
-    provided = request.headers.get("X-Cron-Secret") or request.query_params.get("key") or ""
+    provided = request.headers.get("X-Cron-Secret") or ""
     if not provided:
         return False
     return hmac.compare_digest(str(provided), str(expected))

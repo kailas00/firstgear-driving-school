@@ -1,0 +1,298 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useSyncExternalStore } from "react";
+
+export type Lang = "en" | "hi" | "ml";
+
+export const LANGS: { code: Lang; label: string; name: string }[] = [
+  { code: "en", label: "EN", name: "English" },
+  { code: "hi", label: "हिं", name: "हिन्दी" },
+  { code: "ml", label: "മല", name: "മലയാളം" },
+];
+
+/**
+ * English text is the key. A missing translation falls back to English, so a
+ * screen never shows a blank or a raw key.
+ */
+const DICT: Record<string, { hi: string; ml: string }> = {
+  // Landing
+  "Learn to drive in Pune, stress free.": {
+    hi: "पुणे में बिना तनाव के गाड़ी चलाना सीखें।",
+    ml: "പൂനെയിൽ ടെൻഷനില്ലാതെ ഡ്രൈവിംഗ് പഠിക്കൂ.",
+  },
+  "Cars with a second brake for the instructor, scooters, checked instructors, and pickup from home.": {
+    hi: "इंस्ट्रक्टर के लिए दूसरे ब्रेक वाली कारें, स्कूटर, जाँचे हुए इंस्ट्रक्टर और घर से पिकअप।",
+    ml: "ഇൻസ്ട്രക്ടർക്ക് രണ്ടാം ബ്രേക്കുള്ള കാറുകൾ, സ്കൂട്ടറുകൾ, പരിശോധിച്ച ഇൻസ്ട്രക്ടർമാർ, വീട്ടിൽ നിന്ന് പിക്കപ്പ്.",
+  },
+  "Start with one free trial lesson, no payment required.": {
+    hi: "एक मुफ़्त ट्रायल क्लास से शुरू करें, कोई पैसा नहीं।",
+    ml: "ഒരു സൗജന്യ ട്രയൽ ക്ലാസിൽ തുടങ്ങൂ, പണം വേണ്ട.",
+  },
+  "Book a free trial": { hi: "मुफ़्त ट्रायल बुक करें", ml: "സൗജന്യ ട്രയൽ ബുക്ക് ചെയ്യൂ" },
+  "Already decided? Create account": { hi: "तय कर लिया? खाता बनाएँ", ml: "തീരുമാനിച്ചോ? അക്കൗണ്ട് ഉണ്ടാക്കൂ" },
+  Courses: { hi: "कोर्स", ml: "കോഴ്സുകൾ" },
+  "Open daily, 6 AM to 8 PM. Women instructors available on request.": {
+    hi: "रोज़ खुला, सुबह 6 से रात 8 बजे तक। माँगने पर महिला इंस्ट्रक्टर उपलब्ध।",
+    ml: "എല്ലാ ദിവസവും രാവിലെ 6 മുതൽ രാത്രി 8 വരെ. ആവശ്യപ്പെട്ടാൽ വനിതാ ഇൻസ്ട്രക്ടർ ലഭ്യം.",
+  },
+  "10 rides, 30 min each": { hi: "10 राइड, हर एक 30 मिनट", ml: "10 റൈഡ്, ഓരോന്നും 30 മിനിറ്റ്" },
+  "20 lessons, 45 min, home pickup, 4 simulator runs": {
+    hi: "20 क्लास, 45 मिनट, घर से पिकअप, 4 सिम्युलेटर अभ्यास",
+    ml: "20 ക്ലാസ്, 45 മിനിറ്റ്, വീട്ടിൽ നിന്ന് പിക്കപ്പ്, 4 സിമുലേറ്റർ പരിശീലനം",
+  },
+  "Car Learner, plus help with licence office paperwork": {
+    hi: "कार लर्नर, साथ में लाइसेंस ऑफ़िस के कागज़ों में मदद",
+    ml: "കാർ ലേണർ, ഒപ്പം ലൈസൻസ് ഓഫീസ് പേപ്പർ ജോലികളിൽ സഹായം",
+  },
+  "1-hour traffic and parking lessons": {
+    hi: "1 घंटे की ट्रैफ़िक और पार्किंग क्लास",
+    ml: "1 മണിക്കൂർ ട്രാഫിക്, പാർക്കിംഗ് ക്ലാസുകൾ",
+  },
+  "/ lesson": { hi: "/ क्लास", ml: "/ ക്ലാസ്" },
+
+  // Login and sign up
+  "Log in": { hi: "लॉग इन", ml: "ലോഗിൻ" },
+  "Logging in...": { hi: "लॉग इन हो रहा है...", ml: "ലോഗിൻ ചെയ്യുന്നു..." },
+  "Enter your username and password. No WhatsApp code is needed.": {
+    hi: "अपना यूज़रनेम और पासवर्ड डालें। WhatsApp कोड की ज़रूरत नहीं।",
+    ml: "നിങ്ങളുടെ യൂസർനെയിമും പാസ്‌വേഡും നൽകൂ. WhatsApp കോഡ് വേണ്ട.",
+  },
+  Username: { hi: "यूज़रनेम", ml: "യൂസർനെയിം" },
+  Password: { hi: "पासवर्ड", ml: "പാസ്‌വേഡ്" },
+  "Forgot password?": { hi: "पासवर्ड भूल गए?", ml: "പാസ്‌വേഡ് മറന്നോ?" },
+  or: { hi: "या", ml: "അല്ലെങ്കിൽ" },
+  "Continue with Google": { hi: "Google से जारी रखें", ml: "Google ഉപയോഗിച്ച് തുടരൂ" },
+  "Use WhatsApp code instead": { hi: "इसके बजाय WhatsApp कोड इस्तेमाल करें", ml: "പകരം WhatsApp കോഡ് ഉപയോഗിക്കൂ" },
+  "Create account": { hi: "खाता बनाएँ", ml: "അക്കൗണ്ട് ഉണ്ടാക്കൂ" },
+  "Try it as…": { hi: "इस रूप में आज़माएँ…", ml: "ഇങ്ങനെ പരീക്ഷിക്കൂ…" },
+  "One click logs you in as a sample person. No password needed.": {
+    hi: "एक क्लिक में सैंपल व्यक्ति के रूप में लॉग इन। पासवर्ड नहीं चाहिए।",
+    ml: "ഒരു ക്ലിക്കിൽ സാമ്പിൾ ആളായി ലോഗിൻ. പാസ്‌വേഡ് വേണ്ട.",
+  },
+  "Book a free trial ": { hi: "मुफ़्त ट्रायल बुक करें", ml: "സൗജന്യ ട്രയൽ ബുക്ക് ചെയ്യൂ" },
+  "Full name": { hi: "पूरा नाम", ml: "മുഴുവൻ പേര്" },
+  "Mobile number": { hi: "मोबाइल नंबर", ml: "മൊബൈൽ നമ്പർ" },
+  "Email (optional)": { hi: "ईमेल (ज़रूरी नहीं)", ml: "ഇമെയിൽ (നിർബന്ധമില്ല)" },
+  "Send WhatsApp code": { hi: "WhatsApp कोड भेजें", ml: "WhatsApp കോഡ് അയയ്ക്കൂ" },
+  "Already have an account?": { hi: "पहले से खाता है?", ml: "ഇതിനകം അക്കൗണ്ട് ഉണ്ടോ?" },
+
+  // Roles
+  Owner: { hi: "मालिक", ml: "ഉടമ" },
+  Staff: { hi: "स्टाफ़", ml: "സ്റ്റാഫ്" },
+  Instructor: { hi: "इंस्ट्रक्टर", ml: "ഇൻസ്ട്രക്ടർ" },
+  Learner: { hi: "लर्नर", ml: "പഠിതാവ്" },
+  Parent: { hi: "माता-पिता", ml: "രക്ഷിതാവ്" },
+  Mechanic: { hi: "मैकेनिक", ml: "മെക്കാനിക്" },
+
+  // App menu (learner and parent first)
+  Dashboard: { hi: "होम", ml: "ഹോം" },
+  Schedule: { hi: "मेरी क्लास", ml: "എന്റെ ക്ലാസുകൾ" },
+  Practice: { hi: "टेस्ट अभ्यास", ml: "ടെസ്റ്റ് പരിശീലനം" },
+  Tracking: { hi: "कार कहाँ है", ml: "കാർ എവിടെ" },
+  Billing: { hi: "फ़ीस", ml: "ഫീസ്" },
+  Licences: { hi: "लाइसेंस", ml: "ലൈസൻസ്" },
+  Documents: { hi: "मेरे कागज़", ml: "എന്റെ രേഖകൾ" },
+  Guardians: { hi: "अभिभावक", ml: "രക്ഷിതാക്കൾ" },
+  "Show me around": { hi: "मुझे घुमाकर दिखाएँ", ml: "എനിക്ക് ചുറ്റും കാണിക്കൂ" },
+  Logout: { hi: "लॉग आउट", ml: "ലോഗൗട്ട്" },
+  "Logging out...": { hi: "लॉग आउट हो रहा है...", ml: "ലോഗൗട്ട് ചെയ്യുന്നു..." },
+  Welcome: { hi: "नमस्ते", ml: "സ്വാഗതം" },
+
+  // Guide
+  Skip: { hi: "छोड़ें", ml: "ഒഴിവാക്കൂ" },
+  Next: { hi: "आगे", ml: "അടുത്തത്" },
+  "Got it": { hi: "समझ गया", ml: "മനസ്സിലായി" },
+  of: { hi: "में से", ml: "/" },
+  "Start here": { hi: "यहाँ से शुरू करें", ml: "ഇവിടെ തുടങ്ങൂ" },
+  "Book one free lesson. No payment. We call you to fix the time.": {
+    hi: "एक मुफ़्त क्लास बुक करें। कोई पैसा नहीं। समय तय करने के लिए हम आपको फ़ोन करेंगे।",
+    ml: "ഒരു സൗജന്യ ക്ലാസ് ബുക്ക് ചെയ്യൂ. പണം വേണ്ട. സമയം ഉറപ്പിക്കാൻ ഞങ്ങൾ വിളിക്കും.",
+  },
+  "Courses and prices": { hi: "कोर्स और दाम", ml: "കോഴ്സുകളും നിരക്കും" },
+  "Every course and what it costs, all in one list.": {
+    hi: "हर कोर्स और उसका दाम, एक ही सूची में।",
+    ml: "എല്ലാ കോഴ്സുകളും അവയുടെ നിരക്കും ഒരു ലിസ്റ്റിൽ.",
+  },
+  "Already learning with us?": { hi: "पहले से हमारे साथ सीख रहे हैं?", ml: "ഇതിനകം ഞങ്ങളോടൊപ്പം പഠിക്കുന്നുണ്ടോ?" },
+  "Log in here to see your lessons, fees and test dates.": {
+    hi: "अपनी क्लास, फ़ीस और टेस्ट की तारीख़ देखने के लिए यहाँ लॉग इन करें।",
+    ml: "ക്ലാസുകൾ, ഫീസ്, ടെസ്റ്റ് തീയതികൾ കാണാൻ ഇവിടെ ലോഗിൻ ചെയ്യൂ.",
+  },
+  "Your lessons": { hi: "आपकी क्लास", ml: "നിങ്ങളുടെ ക്ലാസുകൾ" },
+  "Book a lesson or cancel one you cannot make.": {
+    hi: "क्लास बुक करें, या जिसमें नहीं आ सकते उसे रद्द करें।",
+    ml: "ക്ലാസ് ബുക്ക് ചെയ്യൂ, വരാൻ കഴിയാത്തത് റദ്ദാക്കൂ.",
+  },
+  Fees: { hi: "फ़ीस", ml: "ഫീസ്" },
+  "See what you owe and pay online.": {
+    hi: "देखें कितना बाकी है और ऑनलाइन भुगतान करें।",
+    ml: "എത്ര ബാക്കിയുണ്ടെന്ന് കണ്ട് ഓൺലൈനായി അടയ്ക്കൂ.",
+  },
+  "Test practice": { hi: "टेस्ट अभ्यास", ml: "ടെസ്റ്റ് പരിശീലനം" },
+  "Practice questions for the licence test.": {
+    hi: "लाइसेंस टेस्ट के अभ्यास प्रश्न।",
+    ml: "ലൈസൻസ് ടെസ്റ്റിനുള്ള പരിശീലന ചോദ്യങ്ങൾ.",
+  },
+  "Where is my car?": { hi: "मेरी कार कहाँ है?", ml: "എന്റെ കാർ എവിടെ?" },
+  "See the pickup car on a map before your lesson.": {
+    hi: "क्लास से पहले पिकअप कार नक्शे पर देखें।",
+    ml: "ക്ലാസിന് മുമ്പ് പിക്കപ്പ് കാർ മാപ്പിൽ കാണൂ.",
+  },
+  "Your papers": { hi: "आपके कागज़", ml: "നിങ്ങളുടെ രേഖകൾ" },
+  "Upload your ID and photos safely. Only the school can see them.": {
+    hi: "अपना पहचान पत्र और फ़ोटो सुरक्षित अपलोड करें। सिर्फ़ स्कूल इन्हें देख सकता है।",
+    ml: "തിരിച്ചറിയൽ രേഖയും ഫോട്ടോയും സുരക്ഷിതമായി അപ്‌ലോഡ് ചെയ്യൂ. സ്കൂളിന് മാത്രമേ കാണാൻ കഴിയൂ.",
+  },
+  Lessons: { hi: "क्लास", ml: "ക്ലാസുകൾ" },
+  "Your child's lessons, past and coming up.": {
+    hi: "आपके बच्चे की पिछली और आने वाली क्लास।",
+    ml: "നിങ്ങളുടെ കുട്ടിയുടെ കഴിഞ്ഞതും വരാനിരിക്കുന്നതുമായ ക്ലാസുകൾ.",
+  },
+  "See what is owed and pay online.": {
+    hi: "देखें कितना बाकी है और ऑनलाइन भुगतान करें।",
+    ml: "എത്ര ബാക്കിയുണ്ടെന്ന് കണ്ട് ഓൺലൈനായി അടയ്ക്കൂ.",
+  },
+  "Where is the car?": { hi: "कार कहाँ है?", ml: "കാർ എവിടെ?" },
+  "See the car on a map during a lesson.": {
+    hi: "क्लास के दौरान कार नक्शे पर देखें।",
+    ml: "ക്ലാസ് നടക്കുമ്പോൾ കാർ മാപ്പിൽ കാണൂ.",
+  },
+
+  // Learner home
+  "What would you like to do?": { hi: "आप क्या करना चाहेंगे?", ml: "നിങ്ങൾക്ക് എന്താണ് ചെയ്യേണ്ടത്?" },
+  "Book or cancel a lesson": { hi: "क्लास बुक या रद्द करें", ml: "ക്ലാസ് ബുക്ക് ചെയ്യൂ അല്ലെങ്കിൽ റദ്ദാക്കൂ" },
+  "Pay your fees": { hi: "फ़ीस भरें", ml: "ഫീസ് അടയ്ക്കൂ" },
+  "Practise for the licence test": { hi: "लाइसेंस टेस्ट का अभ्यास करें", ml: "ലൈസൻസ് ടെസ്റ്റിന് പരിശീലിക്കൂ" },
+  "See where the pickup car is": { hi: "देखें पिकअप कार कहाँ है", ml: "പിക്കപ്പ് കാർ എവിടെയെന്ന് കാണൂ" },
+  "Your licence steps and test dates": { hi: "आपके लाइसेंस के कदम और टेस्ट की तारीख़", ml: "ലൈസൻസ് ഘട്ടങ്ങളും ടെസ്റ്റ് തീയതികളും" },
+  "Upload your ID and photos": { hi: "पहचान पत्र और फ़ोटो अपलोड करें", ml: "തിരിച്ചറിയൽ രേഖയും ഫോട്ടോയും അപ്‌ലോഡ് ചെയ്യൂ" },
+  "Choose what a parent can see": { hi: "चुनें कि माता-पिता क्या देख सकते हैं", ml: "രക്ഷിതാവിന് എന്ത് കാണാമെന്ന് തിരഞ്ഞെടുക്കൂ" },
+  "Your next lesson": { hi: "आपकी अगली क्लास", ml: "നിങ്ങളുടെ അടുത്ത ക്ലാസ്" },
+  "No lesson booked yet": { hi: "अभी कोई क्लास बुक नहीं", ml: "ഇതുവരെ ക്ലാസ് ബുക്ക് ചെയ്തിട്ടില്ല" },
+  "Book one now": { hi: "अभी बुक करें", ml: "ഇപ്പോൾ ബുക്ക് ചെയ്യൂ" },
+  "Fees to pay": { hi: "भरने वाली फ़ीस", ml: "അടയ്ക്കാനുള്ള ഫീസ്" },
+  "Pay now": { hi: "अभी भुगतान करें", ml: "ഇപ്പോൾ അടയ്ക്കൂ" },
+  "Nothing to pay": { hi: "कुछ भी बाकी नहीं", ml: "ഒന്നും അടയ്ക്കാനില്ല" },
+  "Lesson booked. You can see it in the list.": { hi: "क्लास बुक हो गई। आप इसे सूची में देख सकते हैं।", ml: "ക്ലാസ് ബുക്ക് ചെയ്തു. ലിസ്റ്റിൽ കാണാം." },
+  Skills: { hi: "कौशल", ml: "കഴിവുകൾ" },
+  "lessons done": { hi: "क्लास पूरी", ml: "ക്ലാസുകൾ കഴിഞ്ഞു" },
+  "Pick a time": { hi: "समय चुनें", ml: "സമയം തിരഞ്ഞെടുക്കൂ" },
+  "Choose a learner first.": { hi: "पहले लर्नर चुनें।", ml: "ആദ്യം പഠിതാവിനെ തിരഞ്ഞെടുക്കൂ." },
+  "No free times on this day. Try another date.": { hi: "इस दिन कोई समय खाली नहीं। दूसरी तारीख़ आज़माएँ।", ml: "ഈ ദിവസം ഒഴിവുള്ള സമയമില്ല. മറ്റൊരു തീയതി നോക്കൂ." },
+  "Booking...": { hi: "बुक हो रहा है...", ml: "ബുക്ക് ചെയ്യുന്നു..." },
+  "Book this lesson": { hi: "यह क्लास बुक करें", ml: "ഈ ക്ലാസ് ബുക്ക് ചെയ്യൂ" },
+  Cancel: { hi: "रद्द करें", ml: "റദ്ദാക്കൂ" },
+  "Book a lesson": { hi: "क्लास बुक करें", ml: "ക്ലാസ് ബുക്ക് ചെയ്യൂ" },
+  "Tap a bill to see details or pay.": { hi: "विवरण देखने या भुगतान करने के लिए बिल पर टैप करें।", ml: "വിവരങ്ങൾ കാണാനോ അടയ്ക്കാനോ ബില്ലിൽ ടാപ്പ് ചെയ്യൂ." },
+  "No bills yet.": { hi: "अभी कोई बिल नहीं।", ml: "ഇതുവരെ ബില്ലുകളില്ല." },
+  "Draft bill": { hi: "ड्राफ़्ट बिल", ml: "ഡ്രാഫ്റ്റ് ബിൽ" },
+  Paid: { hi: "भुगतान हुआ", ml: "അടച്ചു" },
+  "Still to pay": { hi: "बाकी", ml: "ബാക്കി" },
+  Pay: { hi: "भुगतान करें", ml: "അടയ്ക്കൂ" },
+  Open: { hi: "खोलें", ml: "തുറക്കൂ" },
+  "Not paid": { hi: "भुगतान नहीं हुआ", ml: "അടച്ചിട്ടില്ല" },
+  "Part paid": { hi: "कुछ भुगतान हुआ", ml: "ഭാഗികമായി അടച്ചു" },
+  Booked: { hi: "बुक है", ml: "ബുക്ക് ചെയ്തു" },
+  "Cancelled late": { hi: "देर से रद्द", ml: "വൈകി റദ്ദാക്കി" },
+  Cancelled: { hi: "रद्द", ml: "റദ്ദാക്കി" },
+  Done: { hi: "पूरा", ml: "കഴിഞ്ഞു" },
+  Missed: { hi: "छूट गई", ml: "നഷ്ടമായി" },
+  "Bill details": { hi: "बिल का विवरण", ml: "ബിൽ വിവരങ്ങൾ" },
+  "School fee": { hi: "स्कूल फ़ीस", ml: "സ്കൂൾ ഫീസ്" },
+  "GST (tax)": { hi: "GST (टैक्स)", ml: "GST (നികുതി)" },
+  "Government licence fee": { hi: "सरकारी लाइसेंस फ़ीस", ml: "സർക്കാർ ലൈസൻസ് ഫീസ്" },
+  Total: { hi: "कुल", ml: "ആകെ" },
+  "Download receipt": { hi: "रसीद डाउनलोड करें", ml: "രസീത് ഡൗൺലോഡ് ചെയ്യൂ" },
+  "Pay by UPI QR": { hi: "UPI QR से भुगतान", ml: "UPI QR വഴി അടയ്ക്കൂ" },
+  "Send pay link": { hi: "भुगतान लिंक भेजें", ml: "പേയ്‌മെന്റ് ലിങ്ക് അയയ്ക്കൂ" },
+  "Payments made": { hi: "किए गए भुगतान", ml: "അടച്ച തുകകൾ" },
+  "No payments yet.": { hi: "अभी कोई भुगतान नहीं।", ml: "ഇതുവരെ പണമടച്ചിട്ടില്ല." },
+  Language: { hi: "भाषा", ml: "ഭാഷ" },
+};
+
+const LangContext = createContext<{ lang: Lang; setLang: (l: Lang) => void }>({
+  lang: "en",
+  setLang: () => {},
+});
+
+const STORAGE_KEY = "fg-lang";
+
+const CHANGE_EVENT = "fg-lang-change";
+
+function subscribe(onChange: () => void) {
+  window.addEventListener(CHANGE_EVENT, onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener(CHANGE_EVENT, onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
+function readLang(): Lang {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  return saved === "hi" || saved === "ml" ? saved : "en";
+}
+
+export function LanguageProvider({ children }: { children: React.ReactNode }) {
+  // The server always draws English; the browser switches to the saved choice.
+  const lang = useSyncExternalStore(subscribe, readLang, () => "en" as Lang);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+
+  const setLang = useCallback((l: Lang) => {
+    localStorage.setItem(STORAGE_KEY, l);
+    window.dispatchEvent(new Event(CHANGE_EVENT));
+  }, []);
+
+  return <LangContext.Provider value={{ lang, setLang }}>{children}</LangContext.Provider>;
+}
+
+export function useLang() {
+  return useContext(LangContext);
+}
+
+/** t("English text") returns the text in the chosen language, or English if there is no translation. */
+export function useT() {
+  const { lang } = useLang();
+  return useCallback(
+    (text: string) => {
+      if (lang === "en") return text;
+      return DICT[text]?.[lang] ?? text;
+    },
+    [lang]
+  );
+}
+
+/** For server components: renders one translated string. */
+export function T({ children }: { children: string }) {
+  const t = useT();
+  return <>{t(children)}</>;
+}
+
+export function LanguageSwitcher({ className = "" }: { className?: string }) {
+  const { lang, setLang } = useLang();
+  return (
+    <div
+      role="group"
+      aria-label="Language"
+      className={`inline-flex items-center rounded-full border border-input bg-card p-0.5 ${className}`}
+    >
+      {LANGS.map((l) => (
+        <button
+          key={l.code}
+          type="button"
+          onClick={() => setLang(l.code)}
+          aria-pressed={lang === l.code}
+          title={l.name}
+          className={`rounded-full px-2.5 py-1 text-xs font-semibold transition-colors ${
+            lang === l.code ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          {l.label}
+        </button>
+      ))}
+    </div>
+  );
+}

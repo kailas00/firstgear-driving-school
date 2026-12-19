@@ -314,7 +314,104 @@ DEMO_USERNAMES = {
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def demo_status_view(request):
-    return Response({"enabled": bool(settings.DEMO_MODE)})
+    return Response(
+        {
+            "enabled": bool(settings.DEMO_MODE),
+            "roles": list(DEMO_USERNAMES.keys()) if settings.DEMO_MODE else [],
+            "usernames": DEMO_USERNAMES if settings.DEMO_MODE else {},
+        }
+    )
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def google_status_view(request):
+    client_id = getattr(settings, "GOOGLE_CLIENT_ID", "") or ""
+    return Response({"enabled": bool(client_id), "client_id": client_id})
+
+
+@ratelimit(key=_ip_rate_key, rate="30/h", method="POST", block=False)
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def google_login_view(request):
+    """Verify a Google ID token when GOOGLE_CLIENT_ID is configured."""
+    if getattr(request, "limited", False):
+        return Response({"detail": RATE_LIMIT_MSG}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+
+    client_id = getattr(settings, "GOOGLE_CLIENT_ID", "") or ""
+    if not client_id:
+        return Response(
+            {"detail": "Google sign-in is not turned on yet. Use your username and password."},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+    credential = str(request.data.get("credential") or "").strip()
+    if not credential:
+        return Response(
+            {"detail": "Google sign-in token is missing."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    import requests
+
+    try:
+        resp = requests.get(
+            "https://oauth2.googleapis.com/tokeninfo",
+            params={"id_token": credential},
+            timeout=5,
+        )
+    except requests.RequestException:
+        return Response(
+            {"detail": "Could not reach Google right now. Use your username and password."},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+    if resp.status_code != 200:
+        return Response(
+            {"detail": "Invalid Google sign-in token."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    info = resp.json()
+    if info.get("aud") != client_id or str(info.get("email_verified")).lower() != "true":
+        return Response(
+            {"detail": "Google account email could not be verified."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    email = str(info.get("email") or "").strip().lower()
+    if not email:
+        return Response({"detail": "No email on Google account."}, status=status.HTTP_400_BAD_REQUEST)
+
+    user = User.objects.filter(email__iexact=email, is_active=True).first()
+    if user is not None and user.role not in (User.Role.LEARNER, User.Role.PARENT):
+        return Response(
+            {"detail": "Staff and instructor accounts must sign in with username and password."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    if user is None:
+        from apps.accounts.signup import _generate_username
+        from apps.learners.models import Learner
+
+        full_name = str(info.get("name") or email.split("@", 1)[0]).strip()
+        first_name = str(info.get("given_name") or full_name.split(" ", 1)[0])[:150]
+        last_name = str(info.get("family_name") or "")[:150]
+        user = User.objects.create(
+            username=_generate_username(full_name, "0000"),
+            email=email,
+            first_name=first_name,
+            last_name=last_name,
+            role=User.Role.LEARNER,
+        )
+        user.set_unusable_password()
+        user.save(update_fields=["password"])
+        Learner.objects.create(user=user, profile_complete=False)
+
+    login(request, user, backend=settings.AUTHENTICATION_BACKENDS[0])
+    return Response(UserMeSerializer(user).data)
+
+
+google_login_view.csrf_exempt = False
 
 
 @ratelimit(key=_ip_rate_key, rate="120/h", method="POST", block=False)
@@ -337,3 +434,6 @@ def demo_login_view(request):
         )
     login(request, user, backend=settings.AUTHENTICATION_BACKENDS[0])
     return Response(UserMeSerializer(user).data)
+
+
+demo_login_view.csrf_exempt = False

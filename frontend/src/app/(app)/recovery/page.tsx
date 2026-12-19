@@ -63,9 +63,6 @@ export default function RecoveryPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-brand-olive">
-          Smart rescheduling
-        </p>
         <h1 className="text-3xl font-semibold tracking-tight">Recovery plans</h1>
         <p className="text-sm text-muted-foreground">
           No plan is applied automatically. Staff or owner reviews and approves each option.

@@ -95,9 +95,6 @@ function TrackingContent() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-olive">
-          Pickup window · 30m before start
-        </p>
         <h1 className="text-3xl font-semibold tracking-tight">Live pickup tracking</h1>
         <p className="text-sm text-muted-foreground">
           Location is shared only during the pickup window and purged after 24 hours.

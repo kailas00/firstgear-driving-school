@@ -36,9 +36,6 @@ function CrmReportContent() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-olive">
-            Owner analytics
-          </p>
           <h1 className="text-3xl font-semibold tracking-tight">CRM report</h1>
         </div>
 

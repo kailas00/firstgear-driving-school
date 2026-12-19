@@ -56,7 +56,7 @@ MIDDLEWARE = [
     "django.contrib.sessions.middleware.SessionMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.common.CommonMiddleware",
-    "django.middleware.csrf.CsrfViewMiddleware",
+    "apps.core.csrf.LocalNetworkCsrfMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -141,6 +141,7 @@ CANCELLATION_CUTOFF_HOURS = config("CANCELLATION_CUTOFF_HOURS", default=3, cast=
 PARTIAL_LESSON_THRESHOLD_PERCENT = config("PARTIAL_LESSON_THRESHOLD_PERCENT", default=50, cast=int)
 AVERAGE_SPEED_KMPH = config("AVERAGE_SPEED_KMPH", default=25, cast=float)
 DEMO_MODE = config("DEMO_MODE", default=False, cast=bool)
+GOOGLE_CLIENT_ID = config("GOOGLE_CLIENT_ID", default="")
 FRONTEND_URL = config("FRONTEND_URL", default="http://localhost:3000")
 RECOVERY_WEIGHTS = {
     "same_time": 40,
@@ -209,26 +210,13 @@ if DEBUG:
 else:
     CRM_WHATSAPP_WEBHOOK_SECRET = config("CRM_WHATSAPP_WEBHOOK_SECRET")
 
-# Shared settings used by several features (added once here so parallel work doesn't collide)
-MEDIA_URL = "/media/"
-MEDIA_ROOT = Path(config("MEDIA_ROOT", default=str(BASE_DIR / "media")))
-CRON_SECRET = config("CRON_SECRET", default="")
-VAULT_MASTER_KEY = config("VAULT_MASTER_KEY", default="")
-RAZORPAY_KEY_ID = config("RAZORPAY_KEY_ID", default="")
-RAZORPAY_KEY_SECRET = config("RAZORPAY_KEY_SECRET", default="")
-RAZORPAY_WEBHOOK_SECRET = config("RAZORPAY_WEBHOOK_SECRET", default="")
-SCHOOL_UPI_ID = config("SCHOOL_UPI_ID", default="firstgear@upi")
+# Shared school fee setting
 RTO_FEE_PAISE = config("RTO_FEE_PAISE", default=0, cast=int)
-OPENWA_URL = config("OPENWA_URL", default="http://localhost:2785")
-OPENWA_API_KEY = config("OPENWA_API_KEY", default="")
-OPENWA_SESSION_ID = config("OPENWA_SESSION_ID", default="")
-OPENWA_WEBHOOK_SECRET = config("OPENWA_WEBHOOK_SECRET", default="")
-STAFF_WHATSAPP_2FA = config("STAFF_WHATSAPP_2FA", default=False, cast=bool)
 
 # Django REST Framework
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework.authentication.SessionAuthentication",
+        "apps.core.csrf.LocalNetworkSessionAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",

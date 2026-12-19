@@ -113,9 +113,6 @@ function Learner360Content() {
 
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-olive">
-            Learner 360
-          </p>
           <h1 className="text-3xl font-semibold tracking-tight">
             {d.profile.full_name}
           </h1>

@@ -71,9 +71,6 @@ export default function TrackingRoutesPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-brand-olive">
-          Pickup routes
-        </p>
         <h1 className="text-3xl font-semibold tracking-tight">Routes & stops</h1>
         <p className="text-sm text-muted-foreground">
           Manage Pune pickup routes and numbered stops. A web page cannot track location in the background; keep the instructor screen open while sharing.
@@ -100,7 +97,7 @@ export default function TrackingRoutesPage() {
               <div className="space-y-1.5">
                 <Label>Shift</Label>
                 <select
-                  className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                  className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
                   value={shift}
                   onChange={(e) => setShift(e.target.value)}
                 >

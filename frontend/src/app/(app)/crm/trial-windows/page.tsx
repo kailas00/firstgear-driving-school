@@ -110,9 +110,6 @@ function TrialWindowsContent() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-olive">
-            Owner settings
-          </p>
           <h1 className="text-3xl font-semibold tracking-tight">Trial times</h1>
           <p className="text-sm text-muted-foreground">
             Control which trial windows appear on the public booking page for

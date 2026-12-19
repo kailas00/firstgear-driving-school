@@ -94,9 +94,6 @@ export default function DocumentRequirementsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-brand-olive">
-          Owner config
-        </p>
         <h1 className="text-3xl font-semibold tracking-tight">Document requirements</h1>
         <p className="text-sm text-muted-foreground">
           Changes apply only to enrolments created afterwards; existing checklists stay unchanged.
@@ -122,7 +119,7 @@ export default function DocumentRequirementsPage() {
             <div className="space-y-1.5">
               <Label>Course</Label>
               <select
-                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
                 value={course || courses[0]?.id || ""}
                 onChange={(e) => setCourse(e.target.value)}
               >
@@ -136,7 +133,7 @@ export default function DocumentRequirementsPage() {
             <div className="space-y-1.5">
               <Label>Document type</Label>
               <select
-                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
                 value={docType}
                 onChange={(e) => setDocType(e.target.value)}
               >
@@ -150,7 +147,7 @@ export default function DocumentRequirementsPage() {
             <div className="space-y-1.5">
               <Label>Applies to</Label>
               <select
-                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
                 value={appliesTo}
                 onChange={(e) => setAppliesTo(e.target.value)}
               >

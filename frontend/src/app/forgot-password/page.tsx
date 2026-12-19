@@ -58,21 +58,18 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F6F4EE] px-4 py-10 text-[#111111]">
+    <div className="min-h-screen bg-background px-4 py-10 text-foreground">
       <div className="mx-auto max-w-md space-y-6">
-        <Link href="/" className="inline-flex items-center gap-2 text-lg font-semibold">
-          <CarFront className="size-5 text-[#3F5A0E]" />
+        <Link href="/" className="inline-flex items-center gap-2 text-lg font-semibold tracking-tight">
+          <CarFront className="size-5 text-brand-olive" />
           <span>FirstGear</span>
         </Link>
 
-        <div className="rounded-3xl border bg-white p-6 shadow-xs sm:p-8">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#3F5A0E]">
-            Account recovery
-          </p>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight">Reset password</h1>
+        <div className="rounded-3xl border bg-card p-6 sm:p-8">
+          <h1 className="text-3xl font-semibold tracking-tight">Reset password</h1>
 
           {message && (
-            <div className="mt-4 rounded-2xl bg-[#D6F24C]/35 px-4 py-3 text-sm">
+            <div className="mt-4 rounded-2xl bg-accent/35 px-4 py-3 text-sm text-foreground">
               {message}
             </div>
           )}
@@ -92,7 +89,7 @@ export default function ForgotPasswordPage() {
               <Button
                 type="submit"
                 disabled={busy}
-                className="w-full rounded-full bg-[#111111] text-white hover:bg-[#111111]/90"
+                className="w-full rounded-full"
               >
                 {busy ? "Sending..." : "Send reset code"}
               </Button>
@@ -124,7 +121,7 @@ export default function ForgotPasswordPage() {
               <Button
                 type="submit"
                 disabled={busy}
-                className="w-full rounded-full bg-[#111111] text-white hover:bg-[#111111]/90"
+                className="w-full rounded-full"
               >
                 {busy ? "Updating..." : "Set new password"}
               </Button>

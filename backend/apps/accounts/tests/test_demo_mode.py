@@ -12,13 +12,13 @@ class DemoModeTests(TestCase):
         )
 
     def test_off_by_default(self):
-        self.assertEqual(self.client.get("/api/auth/demo").json(), {"enabled": False})
+        self.assertFalse(self.client.get("/api/auth/demo").json()["enabled"])
         res = self.client.post("/api/auth/demo/login", {"role": "OWNER"}, format="json")
         self.assertEqual(res.status_code, 404)
 
     @override_settings(DEMO_MODE=True)
     def test_login_as_role_when_enabled(self):
-        self.assertEqual(self.client.get("/api/auth/demo").json(), {"enabled": True})
+        self.assertTrue(self.client.get("/api/auth/demo").json()["enabled"])
         res = self.client.post("/api/auth/demo/login", {"role": "OWNER"}, format="json")
         self.assertEqual(res.status_code, 200)
         self.assertEqual(self.client.get("/api/auth/me").status_code, 200)

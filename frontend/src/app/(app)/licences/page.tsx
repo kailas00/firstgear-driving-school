@@ -43,9 +43,6 @@ function LicencesContent() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-olive">
-          RTO compliance
-        </p>
         <h1 className="text-3xl font-semibold tracking-tight">
           Licence deadlines
         </h1>

@@ -3,17 +3,19 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, CarFront } from "lucide-react";
+import { ArrowRight, CarFront } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch, ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { LanguageSwitcher, useT } from "@/lib/i18n";
 
 type Step = "details" | "otp" | "password";
 
 export default function SignupPage() {
   const router = useRouter();
+  const t = useT();
   const [step, setStep] = useState<Step>("details");
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
@@ -28,7 +30,6 @@ export default function SignupPage() {
     setBusy(true);
     setMessage("");
     try {
-      await apiFetch("/api/auth/csrf");
       const res = await apiFetch<{ detail: string }>("/api/auth/signup/start", {
         method: "POST",
         body: JSON.stringify({ full_name: fullName, phone, email }),
@@ -36,7 +37,7 @@ export default function SignupPage() {
       setMessage(res.detail);
       setStep("otp");
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "We could not send the code. Please try again.");
+      toast.error(err instanceof ApiError ? err.message : "Could not send code.");
     } finally {
       setBusy(false);
     }
@@ -45,7 +46,7 @@ export default function SignupPage() {
   function handleCodeNext(e: React.FormEvent) {
     e.preventDefault();
     if (!/^\d{6}$/.test(code.trim())) {
-      toast.error("Enter the 6-digit code from WhatsApp from WhatsApp.");
+      toast.error("Enter the 6-digit code sent to your WhatsApp.");
       return;
     }
     setStep("password");
@@ -59,38 +60,38 @@ export default function SignupPage() {
         method: "POST",
         body: JSON.stringify({ phone, code: code.trim(), password }),
       });
-      toast.success("Welcome to FirstGear!");
+      toast.success("Account created.");
       router.replace("/dashboard");
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Sign up did not work. Please try again.");
+      toast.error(err instanceof ApiError ? err.message : "Sign-up failed.");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div className="min-h-screen bg-[#F6F4EE] px-4 py-10 text-[#111111]">
+    <div className="min-h-screen bg-background px-4 py-10 text-foreground">
       <div className="mx-auto max-w-md space-y-6">
-        <Link href="/" className="inline-flex items-center gap-2 text-lg font-semibold">
-          <CarFront className="size-5 text-[#3F5A0E]" />
-          <span>FirstGear</span>
-        </Link>
+        <div className="flex items-center justify-between">
+          <Link href="/" className="inline-flex items-center gap-2 text-lg font-semibold tracking-tight">
+            <CarFront className="size-5 text-brand-olive" />
+            <span>FirstGear</span>
+          </Link>
+          <LanguageSwitcher />
+        </div>
 
-        <div className="rounded-3xl border bg-white p-6 shadow-xs sm:p-8">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#3F5A0E]">
-            Sign up to learn
-          </p>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight">
-            {step === "details" && "Create your account"}
-            {step === "otp" && "Enter the code we sent"}
-            {step === "password" && "Set your password"}
+        <div className="rounded-3xl border bg-card p-6 sm:p-8">
+          <h1 className="text-3xl font-semibold tracking-tight">
+            {step === "details" && t("Create account")}
+            {step === "otp" && "Enter code"}
+            {step === "password" && "Set password"}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Step {step === "details" ? 1 : step === "otp" ? 2 : 3} of 3
           </p>
 
           {message && (
-            <div className="mt-4 rounded-2xl bg-[#D6F24C]/35 px-4 py-3 text-sm">
+            <div className="mt-4 rounded-2xl bg-accent/35 px-4 py-3 text-sm text-foreground">
               {message}
             </div>
           )}
@@ -98,7 +99,7 @@ export default function SignupPage() {
           {step === "details" && (
             <form onSubmit={handleStart} className="mt-6 space-y-4">
               <div className="space-y-1.5">
-                <Label htmlFor="full-name">Full name</Label>
+                <Label htmlFor="full-name">{t("Full name")}</Label>
                 <Input
                   id="full-name"
                   required
@@ -108,7 +109,7 @@ export default function SignupPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="phone">Mobile number</Label>
+                <Label htmlFor="phone">{t("Mobile number")}</Label>
                 <Input
                   id="phone"
                   required
@@ -118,7 +119,7 @@ export default function SignupPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="email">Email (optional)</Label>
+                <Label htmlFor="email">{t("Email (optional)")}</Label>
                 <Input
                   id="email"
                   type="email"
@@ -127,13 +128,9 @@ export default function SignupPage() {
                   placeholder="you@example.com"
                 />
               </div>
-              <Button
-                type="submit"
-                disabled={busy}
-                className="w-full rounded-full bg-[#111111] text-white hover:bg-[#111111]/90"
-              >
-                {busy ? "Sending code..." : "Send WhatsApp code"}
-                <ArrowUpRight className="ml-1 size-4" />
+              <Button type="submit" disabled={busy} className="h-11 w-full rounded-full">
+                {busy ? "..." : t("Send WhatsApp code")}
+                <ArrowRight className="ml-1 size-4" />
               </Button>
             </form>
           )}
@@ -157,15 +154,12 @@ export default function SignupPage() {
                 <Button
                   type="button"
                   variant="outline"
-                  className="flex-1 rounded-full"
+                  className="h-11 flex-1 rounded-full"
                   onClick={() => setStep("details")}
                 >
                   Back
                 </Button>
-                <Button
-                  type="submit"
-                  className="flex-1 rounded-full bg-[#111111] text-white hover:bg-[#111111]/90"
-                >
+                <Button type="submit" className="h-11 flex-1 rounded-full">
                   Continue
                 </Button>
               </div>
@@ -190,16 +184,12 @@ export default function SignupPage() {
                 <Button
                   type="button"
                   variant="outline"
-                  className="flex-1 rounded-full"
+                  className="h-11 flex-1 rounded-full"
                   onClick={() => setStep("otp")}
                 >
                   Back
                 </Button>
-                <Button
-                  type="submit"
-                  disabled={busy}
-                  className="flex-1 rounded-full bg-[#111111] text-white hover:bg-[#111111]/90"
-                >
+                <Button type="submit" disabled={busy} className="h-11 flex-1 rounded-full">
                   {busy ? "Creating..." : "Create account"}
                 </Button>
               </div>
@@ -207,9 +197,9 @@ export default function SignupPage() {
           )}
 
           <p className="mt-6 text-center text-sm text-muted-foreground">
-            Already have an account?{" "}
-            <Link href="/login" className="font-medium text-[#111111] underline">
-              Log in
+            {t("Already have an account?")}{" "}
+            <Link href="/login" className="font-medium text-foreground underline underline-offset-4">
+              {t("Log in")}
             </Link>
           </p>
         </div>

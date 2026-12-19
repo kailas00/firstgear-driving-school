@@ -249,6 +249,8 @@ class InvoiceViewSet(GenericViewSet):
         filename = (invoice.number or str(invoice.id)).replace("/", "-")
         response = HttpResponse(pdf_bytes, content_type="application/pdf")
         response["Content-Disposition"] = f'attachment; filename="{filename}.pdf"'
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Cache-Control"] = "no-store"
         return response
 
     @action(detail=True, methods=["get"], url_path="upi")
@@ -323,6 +325,11 @@ class RazorpayWebhookView(APIView):
             return Response({"detail": "Missing invoice reference."}, status=status.HTTP_400_BAD_REQUEST)
 
         invoice = get_object_or_404(Invoice, pk=invoice_id)
+        if invoice.status in (Invoice.Status.VOID, Invoice.Status.PAID):
+            return Response({"detail": "Invoice cannot accept payment."}, status=status.HTTP_200_OK)
+        currency = str(payment_entity.get("currency") or "INR").upper()
+        if currency != "INR":
+            return Response({"detail": "Unsupported currency."}, status=status.HTTP_400_BAD_REQUEST)
         amount = int(payment_entity.get("amount") or 0)
         if amount <= 0:
             return Response({"detail": "Invalid payment amount."}, status=status.HTTP_400_BAD_REQUEST)

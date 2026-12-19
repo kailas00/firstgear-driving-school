@@ -49,9 +49,6 @@ function AuditContent() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-olive">
-          Security &amp; compliance
-        </p>
         <h1 className="text-3xl font-semibold tracking-tight">Audit log</h1>
         <p className="text-sm text-muted-foreground">
           Append-only record of sensitive actions. Passwords, OTPs, secrets, and

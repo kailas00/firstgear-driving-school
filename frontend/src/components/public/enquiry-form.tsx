@@ -215,7 +215,7 @@ export function PublicEnquiryForm() {
       </div>
 
       <div className="space-y-2">
-        <Label>Which course interests you? (the trial itself is free)</Label>
+        <Label>Which course? (you can change it later)</Label>
         {courses === null && !coursesError && (
           <p className="text-sm text-muted-foreground">Loading courses...</p>
         )}
@@ -263,107 +263,13 @@ export function PublicEnquiryForm() {
         </div>
       </div>
 
-      <div className="space-y-2">
-        <Label>Who is learning?</Label>
-        <div className="flex gap-2">
-          {(["SELF", "CHILD"] as const).map((option) => (
-            <button
-              key={option}
-              type="button"
-              onClick={() => setForWhom(option)}
-              className={cn(
-                "rounded-full border px-4 py-2 text-sm font-medium transition-colors",
-                forWhom === option
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-background hover:bg-muted"
-              )}
-            >
-              {option === "SELF" ? "For myself" : "For my child"}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {forWhom === "CHILD" && (
-        <div className="grid gap-4 rounded-2xl bg-muted/50 p-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="pub-child-name">Learner&apos;s name</Label>
-            <Input
-              id="pub-child-name"
-              placeholder="e.g. Diya Deshmukh"
-              value={learnerName}
-              onChange={(e) => setLearnerName(e.target.value)}
-              className="h-11 rounded-xl bg-card"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="pub-child-dob">Date of birth</Label>
-            <Input
-              id="pub-child-dob"
-              type="date"
-              value={learnerDob}
-              onChange={(e) => setLearnerDob(e.target.value)}
-              className="h-11 rounded-xl bg-card"
-            />
-          </div>
-        </div>
-      )}
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor="pub-time">Preferred time</Label>
-          <Input
-            id="pub-time"
-            placeholder="e.g. Morning 7–9 AM"
-            value={preferredTime}
-            onChange={(e) => setPreferredTime(e.target.value)}
-            className="h-11 rounded-xl"
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="pub-pickup">Your area or a nearby landmark</Label>
-          <Input
-            id="pub-pickup"
-            placeholder="e.g. Baner, near Balewadi High St"
-            value={pickupAddress}
-            onChange={(e) => setPickupAddress(e.target.value)}
-            className="h-11 rounded-xl"
-          />
-        </div>
-      </div>
-
-      <div className="space-y-2">
-        <Label>Anything we should know? (optional)</Label>
-        <div className="flex flex-wrap gap-2">
-          {TAG_OPTIONS.map((tag) => {
-            const active = tags.includes(tag.value);
-            return (
-              <button
-                key={tag.value}
-                type="button"
-                onClick={() => toggleTag(tag.value)}
-                className={cn(
-                  "rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors",
-                  active
-                    ? "border-brand-olive bg-accent text-accent-foreground"
-                    : "border-border bg-background text-muted-foreground hover:text-foreground"
-                )}
-              >
-                {tag.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
       <div className="space-y-2 rounded-2xl border bg-background p-4">
         <div>
           <p className="text-sm font-semibold">
-            Free trial lesson (optional, no payment)
+            Pick a time for your free trial (optional)
           </p>
           <p className="text-xs text-muted-foreground">
-            Choose a preferred {trialVehicleType.toLowerCase()} window in
-            the next 7 days. Our team will call to confirm your instructor.
+            No payment. We call you to confirm.
           </p>
         </div>
         <TrialSlotPicker
@@ -372,6 +278,107 @@ export function PublicEnquiryForm() {
           onSelect={setTrialSlot}
         />
       </div>
+
+      <details className="group rounded-2xl border bg-background p-4">
+        <summary className="cursor-pointer list-none text-sm font-semibold">
+          <span className="group-open:hidden">+ Add more details (optional)</span>
+          <span className="hidden group-open:inline">− Hide extra details</span>
+        </summary>
+        <div className="mt-4 space-y-6">
+        <div className="space-y-2">
+          <Label>Who is learning?</Label>
+          <div className="flex gap-2">
+            {(["SELF", "CHILD"] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                onClick={() => setForWhom(option)}
+                className={cn(
+                  "rounded-full border px-4 py-2 text-sm font-medium transition-colors",
+                  forWhom === option
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-background hover:bg-muted"
+                )}
+              >
+                {option === "SELF" ? "For myself" : "For my child"}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {forWhom === "CHILD" && (
+          <div className="grid gap-4 rounded-2xl bg-muted/50 p-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="pub-child-name">Learner&apos;s name</Label>
+              <Input
+                id="pub-child-name"
+                placeholder="e.g. Diya Deshmukh"
+                value={learnerName}
+                onChange={(e) => setLearnerName(e.target.value)}
+                className="h-11 rounded-xl bg-card"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="pub-child-dob">Date of birth</Label>
+              <Input
+                id="pub-child-dob"
+                type="date"
+                value={learnerDob}
+                onChange={(e) => setLearnerDob(e.target.value)}
+                className="h-11 rounded-xl bg-card"
+              />
+            </div>
+          </div>
+        )}
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="pub-time">Preferred time</Label>
+            <Input
+              id="pub-time"
+              placeholder="e.g. Morning 7–9 AM"
+              value={preferredTime}
+              onChange={(e) => setPreferredTime(e.target.value)}
+              className="h-11 rounded-xl"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="pub-pickup">Your area or a nearby landmark</Label>
+            <Input
+              id="pub-pickup"
+              placeholder="e.g. Baner, near Balewadi High St"
+              value={pickupAddress}
+              onChange={(e) => setPickupAddress(e.target.value)}
+              className="h-11 rounded-xl"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <Label>Anything we should know? (optional)</Label>
+          <div className="flex flex-wrap gap-2">
+            {TAG_OPTIONS.map((tag) => {
+              const active = tags.includes(tag.value);
+              return (
+                <button
+                  key={tag.value}
+                  type="button"
+                  onClick={() => toggleTag(tag.value)}
+                  className={cn(
+                    "rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors",
+                    active
+                      ? "border-brand-olive bg-accent text-accent-foreground"
+                      : "border-border bg-background text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {tag.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        </div>
+      </details>
 
       <label className="flex items-start gap-2.5 text-sm text-muted-foreground">
         <input
