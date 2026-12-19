@@ -1,7 +1,50 @@
-from django.db import transaction
+from datetime import date, datetime, time
 
-from .models import Activity, Contact, Enquiry
+from django.db import transaction
+from django.utils import timezone
+
+from apps.courses.models import Course
+
+from .assignment import assign_new
+from .models import Activity, Contact, Enquiry, FollowUp
 from .phone import normalize_phone
+
+
+def _add_years(dob: date, years: int) -> date:
+    try:
+        return date(dob.year + years, dob.month, dob.day)
+    except ValueError:
+        # Handle Feb 29 on non-leap years: legally eligible the next day (Mar 1).
+        return date(dob.year + years, 3, 1)
+
+
+def _apply_under_age_followup(enquiry: Enquiry, *, actor=None) -> None:
+    if enquiry.for_whom != Enquiry.ForWhom.CHILD or not enquiry.learner_date_of_birth:
+        return
+
+    vehicle_type = (
+        enquiry.course_interest.vehicle_type
+        if enquiry.course_interest is not None
+        else Course.VehicleType.CAR
+    )
+    min_age = 16 if vehicle_type == Course.VehicleType.SCOOTER else 18
+    eligible_on = _add_years(enquiry.learner_date_of_birth, min_age)
+    today = timezone.localdate()
+
+    if today < eligible_on:
+        if Enquiry.Tag.AGE_PENDING not in enquiry.tags:
+            enquiry.tags = [*enquiry.tags, Enquiry.Tag.AGE_PENDING]
+            enquiry.save(update_fields=["tags", "updated_at"])
+
+        tz = timezone.get_current_timezone()
+        due_at = timezone.make_aware(datetime.combine(eligible_on, time(10, 0)), tz)
+        FollowUp.objects.create(
+            enquiry=enquiry,
+            due_at=due_at,
+            assigned_to=enquiry.assigned_to,
+            note=f"Eligible for {vehicle_type.lower()} licence (turns {min_age}).",
+            created_by=actor,
+        )
 
 
 def intake(
@@ -58,4 +101,6 @@ def intake(
             actor=actor,
             external_id=external_id,
         )
+        assign_new(enquiry)
+        _apply_under_age_followup(enquiry, actor=actor)
         return enquiry, True

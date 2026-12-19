@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Activity, Contact, Enquiry
+from .models import Activity, Contact, Enquiry, FollowUp, StaffDuty
 
 
 @admin.register(Contact)
@@ -37,3 +37,17 @@ class ActivityAdmin(admin.ModelAdmin):
     list_display = ("enquiry", "kind", "actor", "external_id", "created_at")
     list_filter = ("kind", "created_at")
     search_fields = ("summary", "external_id", "enquiry__contact__name", "enquiry__contact__phone")
+
+
+@admin.register(StaffDuty)
+class StaffDutyAdmin(admin.ModelAdmin):
+    list_display = ("user", "on_duty_date", "last_assigned_at")
+    list_filter = ("on_duty_date",)
+    search_fields = ("user__username", "user__first_name", "user__last_name")
+
+
+@admin.register(FollowUp)
+class FollowUpAdmin(admin.ModelAdmin):
+    list_display = ("enquiry", "due_at", "assigned_to", "done_at", "created_by")
+    list_filter = ("done_at", "due_at")
+    search_fields = ("note", "enquiry__contact__name", "enquiry__contact__phone")

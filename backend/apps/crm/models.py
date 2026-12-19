@@ -197,3 +197,52 @@ class Activity(BaseModel):
 
     def __str__(self):
         return f"{self.kind}: {self.summary[:50]}"
+
+
+class StaffDuty(BaseModel):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="crm_duty",
+    )
+    on_duty_date = models.DateField(null=True, blank=True)
+    last_assigned_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["user__username"]
+        verbose_name_plural = "staff duties"
+
+    def __str__(self):
+        return f"{self.user.username} ({self.on_duty_date or 'off'})"
+
+
+class FollowUp(BaseModel):
+    enquiry = models.ForeignKey(
+        Enquiry,
+        on_delete=models.CASCADE,
+        related_name="followups",
+    )
+    due_at = models.DateTimeField()
+    assigned_to = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="crm_followups",
+    )
+    note = models.TextField(blank=True)
+    done_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_crm_followups",
+    )
+
+    class Meta:
+        ordering = ["due_at", "created_at"]
+
+    def __str__(self):
+        status = "done" if self.done_at else "open"
+        return f"FollowUp({self.enquiry.contact.name}, {status})"
