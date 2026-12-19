@@ -8,15 +8,14 @@ def _candidates(request) -> list[str]:
     auth = request.headers.get("Authorization", "")
     if auth.startswith("Bearer "):
         values.append(auth[len("Bearer "):])
-    values.append(request.GET.get("key", ""))
     return [v for v in values if v]
 
 
 def cron_authorized(request) -> bool:
     """True when the request carries CRON_SECRET.
 
-    Accepts the X-Cron-Secret header, "Authorization: Bearer <secret>" (what Vercel Cron sends)
-    or ?key=<secret>. Always False when CRON_SECRET is empty, so an unset secret never opens the door.
+    Accepts the X-Cron-Secret header or "Authorization: Bearer <secret>" (what Vercel Cron sends).
+    Never from the query string, so the secret stays out of access logs. Always False when CRON_SECRET is empty, so an unset secret never opens the door.
     """
     expected = settings.CRON_SECRET or ""
     if not expected:
