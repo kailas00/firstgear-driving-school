@@ -5,10 +5,13 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  BarChart3,
   BookOpen,
+  CalendarClock,
   Car,
   CarFront,
-  ClipboardList,
+  ClipboardCheck,
+  Inbox,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -28,7 +31,10 @@ import { Separator } from "@/components/ui/separator";
 const ICON_MAP: Record<NavIconKey, React.ComponentType<{ className?: string }>> =
   {
     dashboard: LayoutDashboard,
-    enquiries: ClipboardList,
+    inbox: Inbox,
+    report: BarChart3,
+    trialWindows: CalendarClock,
+    myTrials: ClipboardCheck,
     learners: Users,
     courses: BookOpen,
     vehicles: Car,
@@ -90,7 +96,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           const Icon = ICON_MAP[item.icon];
           const isActive =
             pathname === item.href ||
-            (item.href !== "/dashboard" && pathname.startsWith(`${item.href}/`));
+            (item.href !== "/dashboard" &&
+              item.href !== "/crm" &&
+              pathname.startsWith(`${item.href}/`)) ||
+            (item.href === "/crm" &&
+              pathname.startsWith("/crm/") &&
+              !pathname.startsWith("/crm/report") &&
+              !pathname.startsWith("/crm/trial-windows") &&
+              !pathname.startsWith("/crm/my-trials"));
 
           return (
             <Link

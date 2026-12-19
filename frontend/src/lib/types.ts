@@ -19,7 +19,7 @@ export interface Me {
   first_name: string;
   last_name: string;
   role: Role;
-  phone: string;
+  phone: string | null;
 }
 
 export interface LoginPayload {
@@ -31,7 +31,7 @@ export interface Course {
   id: string;
   code: string;
   name: string;
-  vehicle_type: string;
+  vehicle_type: "CAR" | "SCOOTER" | string;
   price_paise: number;
   pricing: string;
   lesson_count: number | null;
@@ -44,46 +44,246 @@ export interface Vehicle {
   id: string;
   name: string;
   registration_number: string;
-  vehicle_type: string;
+  vehicle_type: "CAR" | "SCOOTER" | string;
   make_model: string;
   is_dual_control: boolean;
   status: string;
   odometer_km: number;
 }
 
-export type EnquirySource = "CALL" | "WALK_IN" | "WHATSAPP" | "WEBSITE";
+export type EnquirySource =
+  | "CALL"
+  | "MISSED_CALL"
+  | "WALK_IN"
+  | "WHATSAPP"
+  | "WEBSITE"
+  | "GOOGLE"
+  | "REFERRAL";
+
+export type EnquiryStatus =
+  | "NEW"
+  | "CONTACTED"
+  | "TRIAL_REQUESTED"
+  | "TRIAL_BOOKED"
+  | "TRIAL_DONE"
+  | "ENROLLED"
+  | "LOST";
+
+export type EnquiryTag =
+  | "FIRST_TIMER"
+  | "NERVOUS"
+  | "FEMALE_INSTRUCTOR"
+  | "EARLY_MORNING"
+  | "WEEKEND_ONLY"
+  | "LICENCE_HOLDER"
+  | "NEEDS_PICKUP"
+  | "AGE_PENDING";
+
+export type LostReason =
+  | "PRICE"
+  | "TIMING"
+  | "DISTANCE"
+  | "OTHER_SCHOOL"
+  | "NOT_ELIGIBLE"
+  | "NO_RESPONSE"
+  | "OTHER";
+
+export type ActivityKind =
+  | "CALL_OUT"
+  | "CALL_IN"
+  | "MISSED_CALL"
+  | "WHATSAPP_IN"
+  | "WHATSAPP_OUT"
+  | "VISIT"
+  | "NOTE"
+  | "STATUS_CHANGE"
+  | "ASSIGNMENT"
+  | "TRIAL_EVENT";
+
+export type ForWhom = "SELF" | "CHILD";
+
+export type TrialVerdict =
+  | "READY_TO_ENROL"
+  | "NEEDS_MORE_TIME"
+  | "NOT_INTERESTED";
+
+export interface Contact {
+  id: string;
+  phone: string;
+  name: string;
+  email: string;
+  consent_at: string | null;
+  consent_version: string;
+  preferred_language: "EN" | "HI" | "MR";
+  notes: string;
+  enquiries_count: number;
+  created_at: string;
+}
+
+export interface Activity {
+  id: string;
+  enquiry: string;
+  kind: ActivityKind;
+  summary: string;
+  actor: string | null;
+  actor_name: string | null;
+  created_at: string;
+}
+
+export interface FollowUp {
+  id: string;
+  enquiry: string;
+  enquiry_name: string;
+  enquiry_phone: string;
+  due_at: string;
+  assigned_to: string | null;
+  assigned_to_name: string | null;
+  note: string;
+  done_at: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface TrialSlot {
+  window_id: string;
+  date: string;
+  start_time: string;
+  available: boolean;
+}
+
+export interface TrialWindow {
+  id: string;
+  weekday: number | null;
+  date: string | null;
+  start_time: string;
+  vehicle_type: "CAR" | "SCOOTER";
+  capacity: number;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface TrialRequest {
+  id: string;
+  enquiry: string;
+  enquiry_name: string;
+  enquiry_phone: string;
+  window: string;
+  date: string;
+  start_time: string;
+  vehicle_type: "CAR" | "SCOOTER";
+  status: "REQUESTED" | "CONFIRMED" | "DECLINED" | "CANCELLED";
+  confirmed_lesson: string | null;
+  confirmed_by: string | null;
+  confirmed_by_name: string | null;
+  decline_reason: string;
+  created_at: string;
+}
 
 export interface Enquiry {
   id: string;
   name: string;
   phone: string;
-  source: EnquirySource | string;
+  source: EnquirySource;
   course_interest: string | null;
   course_interest_name: string | null;
   has_learner_licence: boolean;
   preferred_time: string;
   pickup_address: string;
-  status: string;
+  status: EnquiryStatus;
   notes: string;
   created_at: string;
+  contact_id: string;
+  for_whom: ForWhom;
+  learner_name: string;
+  learner_date_of_birth: string | null;
+  source_detail: string;
+  tags: EnquiryTag[];
+  assigned_to: string | null;
+  assigned_to_name: string | null;
+  first_contacted_at: string | null;
+  is_overdue: boolean;
+  lost_reason: LostReason | "";
+  lost_note: string;
+  converted_learner: string | null;
+}
+
+export interface EnquiryDetail extends Enquiry {
+  activities: Activity[];
+  followups: FollowUp[];
+  trial_requests: TrialRequest[];
+  allowed_next_statuses: EnquiryStatus[];
 }
 
 export interface CreateEnquiryPayload {
   name: string;
   phone: string;
   source: EnquirySource;
-  course_interest: string | null;
-  has_learner_licence: boolean;
-  preferred_time: string;
+  source_detail?: string;
+  course_interest?: string | null;
+  has_learner_licence?: boolean;
+  preferred_time?: string;
+  pickup_address?: string;
+  notes?: string;
+  for_whom?: ForWhom;
+  learner_name?: string;
+  learner_date_of_birth?: string | null;
+  tags?: EnquiryTag[];
+}
+
+export interface DutyStatus {
+  user_id: string;
+  name: string;
+  on_duty: boolean;
+  on_duty_date: string;
+  staff?: {
+    user_id: string;
+    name: string;
+    role: Role;
+    on_duty: boolean;
+  }[];
+}
+
+export interface MyTrial {
+  lesson_id: string;
+  start: string;
+  end: string;
+  status: string;
+  learner_name: string;
   pickup_address: string;
   notes: string;
+  tags: EnquiryTag[];
+  phone: string | null;
+}
+
+export interface CrmSummary {
+  start: string;
+  end: string;
+  total_enquiries: number;
+  by_source: {
+    source: string;
+    enquiries: number;
+    enrolled: number;
+    conversion_pct: number;
+  }[];
+  by_staff: {
+    user_id: string;
+    name: string;
+    assigned: number;
+    enrolled: number;
+    conversion_pct: number;
+  }[];
+  avg_first_response_minutes: number | null;
+  lost_reasons: {
+    reason: string;
+    count: number;
+  }[];
 }
 
 export interface Learner {
   id: string;
   username: string;
   full_name: string;
-  phone: string;
+  phone: string | null;
   date_of_birth: string | null;
   pickup_address: string;
   prefers_female_instructor: boolean;

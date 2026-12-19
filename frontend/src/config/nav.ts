@@ -2,7 +2,10 @@ import type { Role } from "@/lib/types";
 
 export type NavIconKey =
   | "dashboard"
-  | "enquiries"
+  | "inbox"
+  | "report"
+  | "trialWindows"
+  | "myTrials"
   | "learners"
   | "courses"
   | "vehicles"
@@ -22,11 +25,32 @@ const DASHBOARD: NavItem = {
   icon: "dashboard",
 };
 
-const ENQUIRIES: NavItem = {
-  label: "Enquiries",
-  href: "/enquiries",
-  description: "Track incoming enquiries and add new leads.",
-  icon: "enquiries",
+const INBOX: NavItem = {
+  label: "Inbox",
+  href: "/crm",
+  description: "Every enquiry, reply timer, trial request and follow-up.",
+  icon: "inbox",
+};
+
+const CRM_REPORT: NavItem = {
+  label: "CRM report",
+  href: "/crm/report",
+  description: "Conversion by source, staff performance and lost reasons.",
+  icon: "report",
+};
+
+const TRIAL_WINDOWS: NavItem = {
+  label: "Trial times",
+  href: "/crm/trial-windows",
+  description: "Configure daily trial windows and capacity.",
+  icon: "trialWindows",
+};
+
+const MY_TRIALS: NavItem = {
+  label: "My trials",
+  href: "/crm/my-trials",
+  description: "View assigned trial lessons and record verdicts.",
+  icon: "myTrials",
 };
 
 const LEARNERS: NavItem = {
@@ -58,9 +82,18 @@ const INSTRUCTORS: NavItem = {
 };
 
 export const NAV_BY_ROLE: Record<Role, readonly NavItem[]> = {
-  OWNER: [DASHBOARD, ENQUIRIES, LEARNERS, COURSES, VEHICLES, INSTRUCTORS],
-  STAFF: [DASHBOARD, ENQUIRIES, LEARNERS, COURSES, VEHICLES, INSTRUCTORS],
-  INSTRUCTOR: [DASHBOARD, VEHICLES],
+  OWNER: [
+    DASHBOARD,
+    INBOX,
+    CRM_REPORT,
+    TRIAL_WINDOWS,
+    LEARNERS,
+    COURSES,
+    VEHICLES,
+    INSTRUCTORS,
+  ],
+  STAFF: [DASHBOARD, INBOX, LEARNERS, COURSES, VEHICLES, INSTRUCTORS],
+  INSTRUCTOR: [DASHBOARD, MY_TRIALS, VEHICLES],
   MECHANIC: [DASHBOARD, VEHICLES],
   LEARNER: [DASHBOARD],
   PARENT: [DASHBOARD],
