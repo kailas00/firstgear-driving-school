@@ -38,3 +38,29 @@ class PhoneLoginTests(TestCase):
             format="json",
         )
         self.assertEqual(res.status_code, 200)
+
+
+class PhoneLoginLockoutTests(TestCase):
+    def test_failures_by_mobile_number_lock_the_account(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        User.objects.create_user(
+            username="lock_me_9999",
+            password="Strong-pass-2026!",
+            role=User.Role.LEARNER,
+            phone="+919000022222",
+        )
+        client = APIClient()
+        for _ in range(6):
+            client.post(
+                "/api/auth/login",
+                {"username": "9000022222", "password": "wrong-wrong-wrong"},
+                format="json",
+            )
+        # Correct password is refused while locked, whether by number or username.
+        for who in ("9000022222", "lock_me_9999"):
+            res = client.post(
+                "/api/auth/login", {"username": who, "password": "Strong-pass-2026!"}, format="json"
+            )
+            self.assertEqual(res.status_code, 400, who)
