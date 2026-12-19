@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     "apps.licensing",
     "apps.billing",
     "apps.vault",
+    "apps.crm",
 ]
 
 MIDDLEWARE = [
@@ -135,6 +136,26 @@ if not DEBUG:
 
 # Notifications
 WHATSAPP_PROVIDER = config("WHATSAPP_PROVIDER", default="console")
+
+# Cache (used by django-ratelimit and per-phone rate checks)
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "django_cache",
+    }
+}
+
+# CRM settings
+CRM_WORK_START = config("CRM_WORK_START", default="06:00")
+CRM_WORK_END = config("CRM_WORK_END", default="20:00")
+CRM_RESPONSE_MINUTES = config("CRM_RESPONSE_MINUTES", default=30, cast=int)
+if DEBUG:
+    CRM_WHATSAPP_WEBHOOK_SECRET = config(
+        "CRM_WHATSAPP_WEBHOOK_SECRET",
+        default="dev-whatsapp-webhook-secret",
+    )
+else:
+    CRM_WHATSAPP_WEBHOOK_SECRET = config("CRM_WHATSAPP_WEBHOOK_SECRET")
 
 # Django REST Framework
 REST_FRAMEWORK = {
