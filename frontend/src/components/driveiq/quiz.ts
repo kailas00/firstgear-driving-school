@@ -25,12 +25,12 @@ type Action =
 
 export function transition(state: Quiz, action: Action): Quiz {
   if (action.type === "reset") return initial;
-  if (action.type === "start") return { ...initial, phase: "playing" };
+  if (action.type === "start") return { ...initial, phase: "question" };
   if (!("id" in action) || action.id !== state.currentQuestion) return state;
   switch (action.type) {
     case "restart":
       if (state.phase !== "question" && state.phase !== "playing") return state;
-      return { ...state, selectedAnswer: null, phase: "playing" };
+      return { ...state, selectedAnswer: null, phase: "question" };
     case "checkpoint":
       return state.phase === "playing" ? { ...state, phase: "question" } : state;
     case "select":
@@ -38,13 +38,16 @@ export function transition(state: Quiz, action: Action): Quiz {
       return { ...state, selectedAnswer: action.answer };
     case "submit":
       if (state.phase !== "question" || state.selectedAnswer !== action.answer) return state;
-      return { ...state, phase: "outcome", answers: [...state.answers, action.answer] };
+      return { ...state, phase: "outcome", finished: true, answers: [...state.answers, action.answer] };
     case "finish":
       if (state.phase !== "outcome" || state.finished) return state;
       return { ...state, finished: true, phase: action.id === scenarios.length ? "results" : "outcome" };
     case "next":
       if (state.phase !== "outcome" || !state.finished) return state;
-      return { ...initial, phase: "playing", currentQuestion: action.id + 1, answers: state.answers };
+      if (action.id >= scenarios.length) {
+        return { ...state, phase: "results" };
+      }
+      return { ...initial, phase: "question", currentQuestion: action.id + 1, answers: state.answers };
   }
 }
 
