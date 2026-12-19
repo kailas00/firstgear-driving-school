@@ -100,6 +100,15 @@ def _rate_limit_key(group, request):
     return client_ip(request)
 
 
+def _enquiry_rate(group, request):
+    # Demo mode is for showing the app to people from one machine, so be generous there.
+    return "300/h" if settings.DEMO_MODE else "5/h"
+
+
+def _phone_daily_limit() -> int:
+    return 100 if settings.DEMO_MODE else 3
+
+
 class PublicCoursesView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
@@ -137,7 +146,7 @@ class PublicTrialSlotsView(APIView):
 
 @method_decorator(csrf_exempt, name="dispatch")
 @method_decorator(
-    ratelimit(key=_rate_limit_key, rate="5/h", method="POST", block=False),
+    ratelimit(key=_rate_limit_key, rate=_enquiry_rate, method="POST", block=False),
     name="dispatch",
 )
 class PublicEnquiryView(APIView):
@@ -167,7 +176,7 @@ class PublicEnquiryView(APIView):
         today = timezone.localdate()
         phone_key = f"crm_pub_phone:{phone}:{today.isoformat()}"
         phone_count = cache.get(phone_key, 0)
-        if phone_count >= 3:
+        if phone_count >= _phone_daily_limit():
             return Response(
                 {"detail": RATE_LIMIT_DETAIL},
                 status=status.HTTP_429_TOO_MANY_REQUESTS,

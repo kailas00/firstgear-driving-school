@@ -215,7 +215,7 @@ export function PublicEnquiryForm() {
       </div>
 
       <div className="space-y-2">
-        <Label>Which course interests you?</Label>
+        <Label>Which course interests you? (the trial itself is free)</Label>
         {courses === null && !coursesError && (
           <p className="text-sm text-muted-foreground">Loading courses...</p>
         )}
@@ -359,7 +359,7 @@ export function PublicEnquiryForm() {
       <div className="space-y-2 rounded-2xl border bg-background p-4">
         <div>
           <p className="text-sm font-semibold">
-            Request a trial lesson (optional)
+            Free trial lesson (optional, no payment)
           </p>
           <p className="text-xs text-muted-foreground">
             Choose a preferred {trialVehicleType.toLowerCase()} window in
