@@ -1,4 +1,7 @@
+import csv
+
 from django.db.models import Q
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
@@ -7,6 +10,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
+from apps.core.models import AuditLog
 from apps.core.permissions import HasRole, IsOwner, IsStaffOrOwner, ReadRolesWriteRoles
 from apps.fleet.models import Vehicle
 from apps.lessons.models import Lesson
@@ -16,6 +20,7 @@ from .conversion import ConversionError, convert
 from .intake import intake
 from .models import Activity, Contact, Enquiry, FollowUp, StaffDuty, TrialRequest, TrialWindow
 from .pipeline import TransitionError, change_status, log_activity
+from .reports import crm_summary, export_queryset
 from .serializers import (
     ActivitySerializer,
     BookTrialSerializer,
@@ -547,3 +552,91 @@ class MyTrialDoneView(APIView):
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(_serialize_my_trial(lesson, timezone.localdate()))
+
+
+def _parse_report_dates(request):
+    from datetime import date as date_cls, timedelta
+
+    today = timezone.localdate()
+    default_start = today - timedelta(days=29)
+    raw_start = request.query_params.get("start")
+    raw_end = request.query_params.get("end")
+    try:
+        start = date_cls.fromisoformat(raw_start) if raw_start else default_start
+        end = date_cls.fromisoformat(raw_end) if raw_end else today
+    except ValueError:
+        return None, None
+    return start, end
+
+
+def _safe_csv_cell(value: str) -> str:
+    text = value or ""
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{text}"
+    return text
+
+
+class CrmSummaryReportView(APIView):
+    permission_classes = [IsOwner]
+
+    def get(self, request):
+        start, end = _parse_report_dates(request)
+        if start is None or end is None:
+            return Response(
+                {"detail": "start and end must be valid YYYY-MM-DD dates."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(crm_summary(start, end))
+
+
+class CrmExportCsvView(APIView):
+    permission_classes = [IsOwner]
+
+    def get(self, request):
+        start, end = _parse_report_dates(request)
+        if start is None or end is None:
+            return Response(
+                {"detail": "start and end must be valid YYYY-MM-DD dates."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        enquiries = list(export_queryset(start, end))
+
+        AuditLog.objects.create(
+            actor=request.user,
+            action="CRM_EXPORT",
+            target_type="Enquiry",
+            target_id="",
+            ip_address=request.META.get("REMOTE_ADDR"),
+            metadata={
+                "start": start.isoformat(),
+                "end": end.isoformat(),
+                "count": len(enquiries),
+            },
+        )
+
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = (
+            f'attachment; filename="enquiries-{start.isoformat()}-{end.isoformat()}.csv"'
+        )
+        writer = csv.writer(response)
+        writer.writerow(
+            ["created_at", "name", "phone", "source", "status", "assigned_to", "lost_reason"]
+        )
+        for e in enquiries:
+            assigned_name = (
+                (e.assigned_to.get_full_name() or e.assigned_to.username)
+                if e.assigned_to is not None
+                else ""
+            )
+            writer.writerow(
+                [
+                    e.created_at.isoformat(),
+                    _safe_csv_cell(e.contact.name),
+                    e.contact.phone,
+                    e.source,
+                    e.status,
+                    _safe_csv_cell(assigned_name),
+                    e.lost_reason,
+                ]
+            )
+        return response

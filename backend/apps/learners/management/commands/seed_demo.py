@@ -7,7 +7,6 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.courses.models import Course
 from apps.fleet.models import Vehicle
 from apps.learners.models import Learner, ParentLink
 from apps.licensing.models import LicenceRecord, MockQuestion
@@ -323,7 +322,7 @@ class Command(BaseCommand):
                 learner=learner_map[learner_username],
             )
 
-        # Task 10: call_command("seed_crm") replaces old Enquiry seeding.
+        call_command("seed_crm")
 
         for q in MOCK_QUESTIONS:
             MockQuestion.objects.update_or_create(

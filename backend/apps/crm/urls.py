@@ -4,6 +4,8 @@ from rest_framework.routers import DefaultRouter
 from .public_views import PublicEnquiryView, PublicTrialSlotsView, WhatsAppInboundView
 from .views import (
     ContactViewSet,
+    CrmExportCsvView,
+    CrmSummaryReportView,
     DutyView,
     EnquiryViewSet,
     FollowUpViewSet,
@@ -42,6 +44,16 @@ urlpatterns = [
         "crm/whatsapp/inbound",
         WhatsAppInboundView.as_view(),
         name="crm-whatsapp-inbound",
+    ),
+    path(
+        "crm/reports/summary",
+        CrmSummaryReportView.as_view(),
+        name="crm-report-summary",
+    ),
+    path(
+        "crm/reports/enquiries.csv",
+        CrmExportCsvView.as_view(),
+        name="crm-report-export-csv",
     ),
     *router.urls,
 ]
