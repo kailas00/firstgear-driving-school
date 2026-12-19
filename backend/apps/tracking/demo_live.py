@@ -1,6 +1,8 @@
 """A pretend instructor car that does today's pickup round in Pune, for demos.
 
-The stops are the learners' pickup points. The order and the road path come
+The stops are the Pune areas learners are picked up in. Privacy: we only ever use
+a fixed centre point for each known area, never a learner's own coordinates, so
+nothing personal is shown to other users or sent to the routing service. The order and the road path come
 from OSRM's trip service (shortest round trip that starts and ends at the school),
 fetched once and cached. If OSRM can't be reached we fall back to a nearest-first
 order with straight lines, and say so.
@@ -31,21 +33,44 @@ LOOP_SECONDS = 360  # one full round, sped up so the car visibly moves
 SPEED_KMH = 25
 PLAN_CACHE_SECONDS = 6 * 3600
 
+# Public centre points of Pune areas (not anyone's address).
+AREA_CENTRES = {
+    "baner": ("Baner", 18.5590, 73.7868),
+    "aundh": ("Aundh", 18.5589, 73.8079),
+    "kothrud": ("Kothrud", 18.5038, 73.8075),
+    "viman nagar": ("Viman Nagar", 18.5679, 73.9143),
+    "wakad": ("Wakad", 18.5991, 73.7629),
+    "deccan": ("Deccan Gymkhana", 18.5167, 73.8415),
+    "kalyani nagar": ("Kalyani Nagar", 18.5486, 73.9023),
+    "magarpatta": ("Magarpatta", 18.5158, 73.9272),
+    "koregaon park": ("Koregaon Park", 18.5362, 73.8939),
+    "shivajinagar": ("Shivajinagar", 18.5308, 73.8475),
+    "balewadi": ("Balewadi", 18.5725, 73.7732),
+    "hadapsar": ("Hadapsar", 18.5089, 73.9260),
+}
+
+
+def _area_of(address: str):
+    text = (address or "").lower()
+    for key, centre in AREA_CENTRES.items():
+        if key in text:
+            return centre
+    return None
+
 
 def _pickup_stops() -> list[tuple[str, float, float]]:
-    """Distinct pickup points of learners. Labelled by area only, never by name."""
-    seen: set[tuple[float, float]] = {(round(SCHOOL[1], 3), round(SCHOOL[2], 3))}
+    """Pune areas that learners are picked up in, as area centre points only."""
+    seen: set[str] = set()
     stops = []
-    for learner in Learner.objects.filter(pickup_lat__isnull=False, pickup_lng__isnull=False).order_by(
-        "user__username"
+    for address in Learner.objects.exclude(pickup_address="").order_by("user__username").values_list(
+        "pickup_address", flat=True
     ):
-        lat, lng = float(learner.pickup_lat), float(learner.pickup_lng)
-        key = (round(lat, 3), round(lng, 3))
-        if key in seen:
+        centre = _area_of(address)
+        if centre is None or centre[0] in seen:
             continue
-        seen.add(key)
-        area = (learner.pickup_address or "Pickup").split(",")[0].strip()
-        stops.append((f"Pickup · {area}", lat, lng))
+        seen.add(centre[0])
+        name, lat, lng = centre
+        stops.append((f"Pickup · {name}", lat, lng))
         if len(stops) >= MAX_PICKUPS:
             break
     return stops

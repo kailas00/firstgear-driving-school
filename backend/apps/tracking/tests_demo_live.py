@@ -27,7 +27,7 @@ class DemoLiveTests(TestCase):
         Learner.objects.create(user=user, pickup_address=f"{area}, Pune", pickup_lat=lat, pickup_lng=lng)
 
     def test_car_goes_round_all_pickups_and_back(self, _get):
-        self._pickup("a", "Deccan", "18.5167", "73.8415")
+        self._pickup("a", "Deccan Gymkhana", "18.5167", "73.8415")
         self._pickup("b", "Aundh", "18.5589", "73.8079")
         start = demo_position(0)
         middle = demo_position(LOOP_SECONDS / 2)
@@ -38,11 +38,14 @@ class DemoLiveTests(TestCase):
         # One round later it is back where it started.
         self.assertAlmostEqual(demo_position(LOOP_SECONDS)["lat"], start["lat"], places=5)
 
-    def test_stops_are_labelled_by_area_not_name(self, _get):
-        self._pickup("secret_name", "Baner", "18.5590", "73.7868")
-        names = [s["name"] for s in demo_position(0)["stops"]]
-        self.assertIn("Pickup · Baner", names)
-        self.assertFalse(any("secret" in n for n in names))
+    def test_only_area_centres_are_used_never_home_points(self, _get):
+        # A learner's exact home point must not appear or be sent anywhere.
+        self._pickup("secret_name", "12 Lane 4, Baner", "18.5612345", "73.7811111")
+        self._pickup("odd", "<img src=x onerror=alert(1)>", "18.50", "73.80")
+        stops = demo_position(0)["stops"]
+        self.assertIn("Pickup · Baner", [s["name"] for s in stops])
+        self.assertFalse(any("secret" in s["name"] or "<" in s["name"] for s in stops))
+        self.assertFalse(any(abs(s["lat"] - 18.5612345) < 1e-6 for s in stops))
 
     def test_road_route_uses_the_trip_order_and_path(self, _get):
         stops = [SCHOOL, ("Pickup · A", 18.52, 73.84), ("Pickup · B", 18.55, 73.80)]

@@ -47,6 +47,13 @@ function stopIcon(L: typeof import("leaflet"), label: string, school: boolean) {
   });
 }
 
+/** Plain text for a tooltip: Leaflet treats strings as HTML, so never pass it one. */
+function textNode(text: string) {
+  const el = document.createElement("span");
+  el.textContent = text;
+  return el;
+}
+
 /** Flat-earth distance in km; plenty accurate within one city. */
 function km(a: [number, number], b: [number, number]) {
   const dy = (b[0] - a[0]) * 111.32;
@@ -150,7 +157,7 @@ export function DemoLiveMap() {
         L.marker([s.lat, s.lng], {
           icon: stopIcon(L, i === 0 ? "S" : String(i), i === 0),
         })
-          .bindTooltip(i === 0 ? s.name : `${i}. ${s.name}`)
+          .bindTooltip(textNode(i === 0 ? s.name : `${i}. ${s.name}`))
           .addTo(map),
       );
       map.fitBounds(L.latLngBounds(pts).pad(0.08));
