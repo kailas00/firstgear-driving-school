@@ -63,7 +63,10 @@ def auto_apply(plan: RecoveryPlan | None, actor) -> dict:
         ]
         done = False
         for opt in options:
-            if _has_conflict(opt.new_start, opt.new_end, opt.new_vehicle_id, opt.new_instructor_id, None, []):
+            if _has_conflict(
+                opt.new_start, opt.new_end, opt.new_vehicle_id, opt.new_instructor_id,
+                lesson.learner_id, [], exclude_lesson_id=lesson.id,
+            ):
                 continue
             try:
                 with transaction.atomic():

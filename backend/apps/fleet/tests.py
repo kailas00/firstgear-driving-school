@@ -104,3 +104,87 @@ class FleetOpsApiTests(TestCase):
         self.assertIsNone(d2)
         self.assertIsNone(l2)
         self.assertEqual(s2, "No lesson at that time")
+
+
+class SmartBreakdownTests(TestCase):
+    """A breakdown report moves lessons by itself; staff only see what can't be placed."""
+
+    def setUp(self):
+        from apps.accounts.models import InstructorProfile
+
+        self.client = APIClient()
+        self.inst = User.objects.create_user(
+            username="sm_inst", password="StrongTestPass!123", phone="+919955200001",
+            role=User.Role.INSTRUCTOR,
+        )
+        InstructorProfile.objects.create(user=self.inst, teaches_car=True)
+        self.learner_user = User.objects.create_user(
+            username="sm_lrn", password="StrongTestPass!123", phone="+919955200002",
+            role=User.Role.LEARNER,
+        )
+        self.learner = Learner.objects.create(user=self.learner_user)
+        self.car_a = Vehicle.objects.create(
+            name="Car A", registration_number="MH12SM0001",
+            vehicle_type=Vehicle.VehicleType.CAR, make_model="Swift",
+        )
+        self.car_b = Vehicle.objects.create(
+            name="Car B", registration_number="MH12SM0002",
+            vehicle_type=Vehicle.VehicleType.CAR, make_model="Swift",
+        )
+
+    def _lesson(self, start):
+        return Lesson.objects.create(
+            learner=self.learner, instructor=self.inst, vehicle=self.car_a,
+            start=start, end=start + timedelta(hours=1), status=Lesson.Status.SCHEDULED,
+        )
+
+    def _report(self):
+        self.client.force_authenticate(user=self.inst)
+        return self.client.post(
+            "/api/fleet/breakdowns",
+            {"vehicle": str(self.car_a.id), "description": "Clutch gone"},
+            format="multipart",
+        )
+
+    def test_later_lesson_keeps_its_time_in_another_car(self):
+        tomorrow = timezone.localtime() + timedelta(days=1)
+        start = tomorrow.replace(hour=10, minute=0, second=0, microsecond=0)
+        lesson = self._lesson(start)
+        res = self._report()
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        lesson.refresh_from_db()
+        self.assertEqual(lesson.vehicle_id, self.car_b.id)
+        self.assertEqual(lesson.start, start)
+        self.assertEqual(lesson.status, Lesson.Status.SCHEDULED)
+        self.assertEqual(res.json()["affected_lessons"][0]["result"], "moved")
+
+    def test_lesson_running_now_is_stopped(self):
+        lesson = self._lesson(timezone.now() - timedelta(minutes=10))
+        res = self._report()
+        lesson.refresh_from_db()
+        self.assertEqual(lesson.status, Lesson.Status.BREAKDOWN_AFFECTED)
+        self.assertEqual(res.json()["affected_lessons"][0]["result"], "stopped")
+
+    def test_no_free_car_means_learner_picks_a_new_time(self):
+        self.car_b.delete()
+        tomorrow = timezone.localtime() + timedelta(days=1)
+        lesson = self._lesson(tomorrow.replace(hour=10, minute=0, second=0, microsecond=0))
+        res = self._report()
+        lesson.refresh_from_db()
+        self.assertEqual(lesson.vehicle_id, self.car_a.id)
+        self.assertEqual(res.json()["affected_lessons"][0]["result"], "needs_new_time")
+
+    def test_fixed_car_can_be_booked_again(self):
+        from apps.lessons.slots import find_slots
+        from apps.recovery.models import Unavailability
+
+        self.car_b.delete()
+        self._report()
+        breakdown_id = self.car_a.breakdowns.get().id
+        self.assertTrue(Unavailability.objects.filter(vehicle=self.car_a, active=True).exists())
+        owner = User.objects.create_user(username="sm_own", password="x", role=User.Role.OWNER)
+        self.client.force_authenticate(user=owner)
+        self.client.post(f"/api/fleet/breakdowns/{breakdown_id}/resolve")
+        self.assertFalse(Unavailability.objects.filter(vehicle=self.car_a, active=True).exists())
+        day = timezone.localdate() + timedelta(days=1)
+        self.assertTrue(find_slots(day, Vehicle.VehicleType.CAR))

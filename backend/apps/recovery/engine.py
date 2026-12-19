@@ -78,7 +78,9 @@ def affected_lessons(unavailability: Unavailability) -> list[Lesson]:
     return list(qs.order_by("start"))
 
 
-def _has_conflict(start, end, vehicle_id, instructor_id, learner_id, tentative: list[tuple]) -> bool:
+def _has_conflict(
+    start, end, vehicle_id, instructor_id, learner_id, tentative: list[tuple], exclude_lesson_id=None
+) -> bool:
     for t_start, t_end, t_veh, t_inst, t_lrn in tentative:
         if start < t_end and end > t_start:
             if t_veh == vehicle_id or t_inst == instructor_id or (learner_id and t_lrn == learner_id):
@@ -92,6 +94,9 @@ def _has_conflict(start, end, vehicle_id, instructor_id, learner_id, tentative: 
         | Q(instructor_id=instructor_id)
         | (Q(learner_id=learner_id) if learner_id else Q(pk__isnull=True))
     )
+    if exclude_lesson_id is not None:
+        # The lesson being moved doesn't clash with itself.
+        overlap = overlap.exclude(pk=exclude_lesson_id)
     if overlap.exists():
         return True
     unavail = Unavailability.objects.filter(
@@ -161,6 +166,7 @@ def generate_recovery_plan(unavailability: Unavailability) -> RecoveryPlan | Non
                             prof.user_id,
                             lesson.learner_id,
                             tentative,
+                            exclude_lesson_id=lesson.id,
                         ):
                             continue
                         familiar = (
@@ -271,6 +277,7 @@ def approve_plan(plan: RecoveryPlan, choices: dict[str, str], actor) -> tuple[bo
                 opt.new_instructor_id,
                 opt.lesson.learner_id,
                 [],
+                exclude_lesson_id=opt.lesson_id,
             ):
                 opt.stale = True
                 opt.save(update_fields=["stale", "updated_at"])
