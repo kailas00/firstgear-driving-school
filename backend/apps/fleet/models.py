@@ -133,7 +133,9 @@ class Breakdown(BaseModel):
         null=True,
         blank=True,
     )
-    photo_path = models.CharField(max_length=255, blank=True)  # TODO(core): photo/video upload
+    photo_path = models.CharField(max_length=255, blank=True)
+    media_type = models.CharField(max_length=20, blank=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
     status = models.CharField(
         max_length=20,
         choices=Status.choices,
@@ -167,6 +169,13 @@ class TrafficFine(BaseModel):
     amount_paise = models.PositiveIntegerField()
     driver = models.ForeignKey(
         settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="traffic_fines",
+    )
+    learner = models.ForeignKey(
+        "learners.Learner",
         on_delete=models.SET_NULL,
         null=True,
         blank=True,

@@ -1,7 +1,21 @@
+from django.urls import path
 from rest_framework.routers import DefaultRouter
 
-from .views import VehicleViewSet
+from .views import (
+    BreakdownViewSet,
+    FleetAlertsCronView,
+    FleetAlertsView,
+    TrafficFineViewSet,
+    VehicleViewSet,
+)
 
 router = DefaultRouter(trailing_slash=False)
 router.register("vehicles", VehicleViewSet, basename="vehicle")
-urlpatterns = router.urls
+router.register("fleet/breakdowns", BreakdownViewSet, basename="fleet-breakdown")
+router.register("fleet/fines", TrafficFineViewSet, basename="fleet-fine")
+
+urlpatterns = [
+    path("fleet/alerts", FleetAlertsView.as_view(), name="fleet-alerts"),
+    path("cron/fleet-alerts", FleetAlertsCronView.as_view(), name="cron-fleet-alerts"),
+    *router.urls,
+]

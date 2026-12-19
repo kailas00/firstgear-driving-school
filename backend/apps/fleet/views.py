@@ -1,10 +1,29 @@
-from rest_framework import viewsets
+import hmac
+import uuid
+from pathlib import Path
+
+from django.conf import settings
+from django.core.cache import cache
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import csrf_exempt
+from rest_framework import status, viewsets
+from rest_framework.decorators import action
+from rest_framework.parsers import JSONParser, MultiPartParser
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from apps.accounts.models import User
-from apps.core.permissions import ReadRolesWriteRoles
+from apps.core.permissions import HasRole, ReadRolesWriteRoles
+from apps.lessons.models import Lesson
+from apps.notifications.senders import send_quietly
 
-from .models import Vehicle
-from .serializers import VehicleSerializer
+from .models import Breakdown, TrafficFine, Vehicle
+from .serializers import BreakdownSerializer, TrafficFineSerializer, VehicleSerializer
+from .services import detect_breakdown_media, fleet_alerts, trace_fine_driver
 
 
 class VehicleViewSet(viewsets.ModelViewSet):
@@ -21,3 +40,171 @@ class VehicleViewSet(viewsets.ModelViewSet):
             write_roles=[User.Role.STAFF, User.Role.OWNER],
         )
     ]
+
+
+class BreakdownViewSet(viewsets.GenericViewSet):
+    queryset = Breakdown.objects.select_related("vehicle", "reported_by").all()
+    serializer_class = BreakdownSerializer
+    parser_classes = [MultiPartParser, JSONParser]
+    permission_classes = [
+        HasRole(User.Role.INSTRUCTOR, User.Role.MECHANIC, User.Role.STAFF, User.Role.OWNER)
+    ]
+
+    def get_permissions(self):
+        if self.action == "resolve":
+            return [HasRole(User.Role.MECHANIC, User.Role.STAFF, User.Role.OWNER)()]
+        return super().get_permissions()
+
+    def list(self, request):
+        return Response(BreakdownSerializer(self.get_queryset(), many=True).data)
+
+    def create(self, request):
+        vehicle_id = request.data.get("vehicle") or request.data.get("vehicle_id")
+        description = str(request.data.get("description") or "").strip()
+        if not vehicle_id or not description:
+            return Response(
+                {"detail": "vehicle and description are required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        vehicle = get_object_or_404(Vehicle, pk=vehicle_id)
+
+        photo_path = ""
+        media_type = ""
+        upload = request.FILES.get("file") or request.FILES.get("photo")
+        if upload is not None:
+            raw = upload.read()
+            detected = detect_breakdown_media(raw)
+            if detected is None:
+                return Response(
+                    {"detail": "Only valid JPEG, PNG, or MP4 files are allowed."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            media_type, ext, max_bytes = detected
+            if len(raw) > max_bytes:
+                limit_mb = max_bytes // (1024 * 1024)
+                return Response(
+                    {"detail": f"File exceeds the {limit_mb} MB limit."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            media_dir = Path(settings.MEDIA_ROOT) / "breakdowns"
+            media_dir.mkdir(parents=True, exist_ok=True)
+            file_name = f"{uuid.uuid4()}{ext}"
+            (media_dir / file_name).write_bytes(raw)
+            photo_path = f"breakdowns/{file_name}"
+
+        now = timezone.now()
+        with transaction.atomic():
+            breakdown = Breakdown.objects.create(
+                vehicle=vehicle,
+                reported_by=request.user,
+                description=description,
+                photo_path=photo_path,
+                media_type=media_type,
+                status=Breakdown.Status.OPEN,
+            )
+            vehicle.status = Vehicle.Status.BROKEN_DOWN
+            vehicle.save(update_fields=["status", "updated_at"])
+
+            affected_qs = list(
+                Lesson.objects.filter(
+                    vehicle=vehicle,
+                    status=Lesson.Status.SCHEDULED,
+                    start__gte=now,
+                )
+                .select_related("learner__user", "enquiry__contact")
+                .order_by("start")
+            )
+            affected_payload = []
+            for lesson in affected_qs:
+                local_start = timezone.localtime(lesson.start)
+                date_str = local_start.strftime("%Y-%m-%d")
+                time_str = local_start.strftime("%H:%M")
+                msg = (
+                    f"Your lesson on {date_str} at {time_str} is affected by a vehicle issue. "
+                    "Our team will call you to reschedule."
+                )
+                phone = (
+                    lesson.learner.user.phone
+                    if lesson.learner is not None
+                    else lesson.enquiry.contact.phone
+                )
+                if phone:
+                    transaction.on_commit(lambda p=phone, m=msg: send_quietly(p, m))
+                affected_payload.append(
+                    {
+                        "lesson_id": str(lesson.id),
+                        "start": lesson.start.isoformat(),
+                        "learner_name": (
+                            lesson.learner.user.get_full_name() or lesson.learner.user.username
+                            if lesson.learner is not None
+                            else lesson.enquiry.contact.name
+                        ),
+                    }
+                )
+
+        data = BreakdownSerializer(breakdown).data
+        data["affected_lessons"] = affected_payload
+        return Response(data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"], url_path="resolve")
+    def resolve(self, request, pk=None):
+        breakdown = get_object_or_404(Breakdown.objects.select_related("vehicle"), pk=pk)
+        with transaction.atomic():
+            breakdown.status = Breakdown.Status.RESOLVED
+            breakdown.resolved_at = timezone.now()
+            breakdown.save(update_fields=["status", "resolved_at", "updated_at"])
+            breakdown.vehicle.status = Vehicle.Status.AVAILABLE
+            breakdown.vehicle.save(update_fields=["status", "updated_at"])
+        return Response(BreakdownSerializer(breakdown).data)
+
+
+class TrafficFineViewSet(viewsets.GenericViewSet):
+    queryset = TrafficFine.objects.select_related("vehicle", "driver", "learner__user").all()
+    serializer_class = TrafficFineSerializer
+    permission_classes = [
+        ReadRolesWriteRoles(
+            read_roles=[User.Role.STAFF, User.Role.OWNER, User.Role.MECHANIC],
+            write_roles=[User.Role.STAFF, User.Role.OWNER],
+        )
+    ]
+
+    def list(self, request):
+        return Response(TrafficFineSerializer(self.get_queryset(), many=True).data)
+
+    def create(self, request):
+        serializer = TrafficFineSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        vehicle = serializer.validated_data["vehicle"]
+        occurred_at = serializer.validated_data["occurred_at"]
+        driver, learner, _ = trace_fine_driver(vehicle, occurred_at)
+        fine = serializer.save(driver=driver, learner=learner)
+        return Response(TrafficFineSerializer(fine).data, status=status.HTTP_201_CREATED)
+
+
+class FleetAlertsView(APIView):
+    permission_classes = [HasRole(User.Role.STAFF, User.Role.OWNER, User.Role.MECHANIC)]
+
+    def get(self, request):
+        return Response(fleet_alerts())
+
+
+@method_decorator(csrf_exempt, name="dispatch")
+class FleetAlertsCronView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        expected = settings.CRON_SECRET or ""
+        provided = request.headers.get("X-Cron-Secret", "")
+        if not expected or not hmac.compare_digest(provided, expected):
+            return Response(
+                {"detail": "Invalid cron secret."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        today = timezone.localdate()
+        cache_key = f"cron_fleet_alert:{today.isoformat()}"
+        if cache.get(cache_key):
+            return Response({"alerts_count": 0, "skipped": True})
+        alerts = fleet_alerts(today)
+        cache.set(cache_key, True, timeout=86400)
+        return Response({"alerts_count": len(alerts), "alerts": alerts})
