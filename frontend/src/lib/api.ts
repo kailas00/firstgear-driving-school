@@ -59,6 +59,15 @@ export async function apiFetch<T>(
         data.detail.trim().length > 0
       ) {
         message = data.detail;
+      } else if (typeof data === "object" && data !== null) {
+        // DRF field errors look like {"phone": ["Enter a valid phone number."]}
+        const first = Object.entries(data as Record<string, unknown>).find(
+          ([, v]) => Array.isArray(v) && typeof v[0] === "string"
+        );
+        if (first) {
+          const label = first[0].replace(/_/g, " ");
+          message = `${label.charAt(0).toUpperCase()}${label.slice(1)}: ${(first[1] as string[])[0]}`;
+        }
       }
     } catch {
       // Response body was not JSON; keep generic message.
