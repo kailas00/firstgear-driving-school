@@ -8,5 +8,7 @@ media/
 staticfiles/
 .vercel/
 node_modules/
+frontend/.next
+frontend/.env.local
 .idea/
 .vscode/
