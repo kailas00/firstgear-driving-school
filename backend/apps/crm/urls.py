@@ -1,6 +1,7 @@
 from django.urls import path
 from rest_framework.routers import DefaultRouter
 
+from .public_views import PublicEnquiryView, PublicTrialSlotsView, WhatsAppInboundView
 from .views import (
     ContactViewSet,
     DutyView,
@@ -26,6 +27,21 @@ urlpatterns = [
         "crm/my-trials/<uuid:lesson_id>/done",
         MyTrialDoneView.as_view(),
         name="crm-my-trial-done",
+    ),
+    path(
+        "crm/public/trial-slots",
+        PublicTrialSlotsView.as_view(),
+        name="crm-public-trial-slots",
+    ),
+    path(
+        "crm/public/enquiry",
+        PublicEnquiryView.as_view(),
+        name="crm-public-enquiry",
+    ),
+    path(
+        "crm/whatsapp/inbound",
+        WhatsAppInboundView.as_view(),
+        name="crm-whatsapp-inbound",
     ),
     *router.urls,
 ]
