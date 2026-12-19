@@ -150,6 +150,7 @@ CACHES = {
 CRM_WORK_START = config("CRM_WORK_START", default="06:00")
 CRM_WORK_END = config("CRM_WORK_END", default="20:00")
 CRM_RESPONSE_MINUTES = config("CRM_RESPONSE_MINUTES", default=30, cast=int)
+CRM_TRUST_X_FORWARDED_FOR = config("CRM_TRUST_X_FORWARDED_FOR", default=False, cast=bool)
 if DEBUG:
     CRM_WHATSAPP_WEBHOOK_SECRET = config(
         "CRM_WHATSAPP_WEBHOOK_SECRET",

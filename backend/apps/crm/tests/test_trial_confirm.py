@@ -70,8 +70,8 @@ class TrialConfirmTests(TestCase):
         e, _ = intake(phone="9876520001", name="Trial Confirm", source=Enquiry.Source.WEBSITE)
         req = request_trial(e, self.window_today, self.today, actor=self.staff, today=self.today)
 
-        with self.captureOnCommitCallbacks(execute=True):
-            with patch("apps.crm.trials.get_sender") as mock_get_sender:
+        with patch("apps.crm.trials.get_sender") as mock_get_sender:
+            with self.captureOnCommitCallbacks(execute=True):
                 lesson = confirm(req, instructor=self.inst1, vehicle=self.car, actor=self.staff)
 
         self.assertEqual(lesson.kind, Lesson.Kind.TRIAL)

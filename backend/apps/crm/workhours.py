@@ -38,7 +38,9 @@ def working_minutes_between(start: datetime, end: datetime) -> int:
 
 
 def is_overdue(enquiry, now: datetime | None = None) -> bool:
-    if enquiry.status != "NEW":
+    if enquiry.status not in ("NEW", "CONTACTED", "TRIAL_REQUESTED", "TRIAL_BOOKED", "TRIAL_DONE"):
+        return False
+    if getattr(enquiry, "first_contacted_at", None) is not None:
         return False
     if now is None:
         now = timezone.now()

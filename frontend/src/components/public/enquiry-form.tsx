@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowUpRight, Check } from "lucide-react";
 import { ApiError, apiFetch } from "@/lib/api";
@@ -10,44 +10,23 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
-interface StaticCourse {
-  key: string;
-  label: string;
-  price: string;
-  meta: string;
-  vehicleType: "CAR" | "SCOOTER";
+interface PublicCourse {
+  id: string;
+  code: string;
+  name: string;
+  vehicle_type: "CAR" | "SCOOTER";
+  price_paise: number;
+  pricing: "PER_COURSE" | "PER_LESSON";
 }
 
-const COURSES: readonly StaticCourse[] = [
-  {
-    key: "TWO_WHEELER",
-    label: "Two-Wheeler",
-    price: "₹3,500",
-    meta: "10 lessons · 30 min",
-    vehicleType: "SCOOTER",
-  },
-  {
-    key: "CAR_LEARNER",
-    label: "Car Learner",
-    price: "₹7,500",
-    meta: "20 lessons · Home pickup",
-    vehicleType: "CAR",
-  },
-  {
-    key: "CAR_LICENCE",
-    label: "Car + Licence",
-    price: "₹10,500",
-    meta: "20 lessons · RTO help",
-    vehicleType: "CAR",
-  },
-  {
-    key: "REFRESHER",
-    label: "Refresher",
-    price: "₹700 / lesson",
-    meta: "60 min · Licence holders",
-    vehicleType: "CAR",
-  },
-];
+function coursePrice(course: PublicCourse): string {
+  const rupees = new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  }).format(course.price_paise / 100);
+  return course.pricing === "PER_LESSON" ? `${rupees} / lesson` : rupees;
+}
 
 const TAG_OPTIONS: readonly { value: EnquiryTag; label: string }[] = [
   { value: "FIRST_TIMER", label: "I've never driven" },
@@ -65,7 +44,9 @@ export function PublicEnquiryForm() {
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [selectedCourse, setSelectedCourse] = useState<string>("CAR_LEARNER");
+  const [courses, setCourses] = useState<PublicCourse[] | null>(null);
+  const [coursesError, setCoursesError] = useState(false);
+  const [selectedCourse, setSelectedCourse] = useState<string | null>(null);
   const [forWhom, setForWhom] = useState<ForWhom>("SELF");
   const [learnerName, setLearnerName] = useState("");
   const [learnerDob, setLearnerDob] = useState("");
@@ -83,7 +64,24 @@ export function PublicEnquiryForm() {
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  const courseObj = COURSES.find((c) => c.key === selectedCourse) ?? COURSES[1];
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch<PublicCourse[]>("/api/crm/public/courses")
+      .then((list) => {
+        if (cancelled) return;
+        setCourses(list);
+        setSelectedCourse((prev) => prev ?? list[0]?.id ?? null);
+      })
+      .catch(() => {
+        if (!cancelled) setCoursesError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const courseObj = courses?.find((c) => c.id === selectedCourse) ?? null;
+  const trialVehicleType = courseObj?.vehicle_type ?? "CAR";
 
   function toggleTag(tag: EnquiryTag) {
     setTags((prev) =>
@@ -105,6 +103,7 @@ export function PublicEnquiryForm() {
       const payload = {
         name: name.trim(),
         phone: phone.trim(),
+        ...(selectedCourse ? { course_id: selectedCourse } : {}),
         for_whom: forWhom,
         learner_name: forWhom === "CHILD" ? learnerName.trim() : "",
         learner_date_of_birth:
@@ -214,15 +213,24 @@ export function PublicEnquiryForm() {
 
       <div className="space-y-2">
         <Label>Which course interests you?</Label>
+        {courses === null && !coursesError && (
+          <p className="text-sm text-muted-foreground">Loading courses...</p>
+        )}
+        {coursesError && (
+          <p className="text-sm text-muted-foreground">
+            We couldn&apos;t load the course list. You can still send your
+            enquiry and our team will help you choose.
+          </p>
+        )}
         <div className="grid gap-2.5 sm:grid-cols-2">
-          {COURSES.map((course) => {
-            const active = selectedCourse === course.key;
+          {(courses ?? []).map((course) => {
+            const active = selectedCourse === course.id;
             return (
               <button
-                key={course.key}
+                key={course.id}
                 type="button"
                 onClick={() => {
-                  setSelectedCourse(course.key);
+                  setSelectedCourse(course.id);
                   setTrialSlot(null);
                 }}
                 className={cn(
@@ -233,9 +241,9 @@ export function PublicEnquiryForm() {
                 )}
               >
                 <span className="flex w-full items-center justify-between text-sm font-semibold">
-                  <span>{course.label}</span>
+                  <span>{course.name}</span>
                   <span className={active ? "text-accent" : "text-brand-olive"}>
-                    {course.price}
+                    {coursePrice(course)}
                   </span>
                 </span>
                 <span
@@ -244,7 +252,7 @@ export function PublicEnquiryForm() {
                     active ? "text-primary-foreground/75" : "text-muted-foreground"
                   )}
                 >
-                  {course.meta}
+                  {course.vehicle_type === "SCOOTER" ? "Scooter" : "Car"}
                 </span>
               </button>
             );
@@ -351,12 +359,12 @@ export function PublicEnquiryForm() {
             Request a trial lesson (optional)
           </p>
           <p className="text-xs text-muted-foreground">
-            Choose a preferred {courseObj.vehicleType.toLowerCase()} window in
+            Choose a preferred {trialVehicleType.toLowerCase()} window in
             the next 7 days. Our team will call to confirm your instructor.
           </p>
         </div>
         <TrialSlotPicker
-          vehicleType={courseObj.vehicleType}
+          vehicleType={trialVehicleType}
           selected={trialSlot}
           onSelect={setTrialSlot}
         />

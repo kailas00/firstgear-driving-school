@@ -13,6 +13,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.core.net import client_ip
 from apps.courses.models import Course
 from apps.notifications.senders import get_sender
 
@@ -93,6 +94,31 @@ class PublicEnquirySerializer(serializers.Serializer):
         return attrs
 
 
+def _rate_limit_key(group, request):
+    return client_ip(request)
+
+
+class PublicCoursesView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        courses = Course.objects.filter(is_active=True).order_by("price_paise", "name")
+        return Response(
+            [
+                {
+                    "id": str(c.id),
+                    "code": c.code,
+                    "name": c.name,
+                    "vehicle_type": c.vehicle_type,
+                    "price_paise": c.price_paise,
+                    "pricing": c.pricing,
+                }
+                for c in courses
+            ]
+        )
+
+
 class PublicTrialSlotsView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
@@ -109,7 +135,7 @@ class PublicTrialSlotsView(APIView):
 
 @method_decorator(csrf_exempt, name="dispatch")
 @method_decorator(
-    ratelimit(key="ip", rate="5/h", method="POST", block=False),
+    ratelimit(key=_rate_limit_key, rate="5/h", method="POST", block=False),
     name="dispatch",
 )
 class PublicEnquiryView(APIView):
@@ -176,9 +202,15 @@ class PublicEnquiryView(APIView):
                     tags=data["tags"],
                 )
                 contact = enquiry.contact
-                contact.consent_at = timezone.now()
-                contact.consent_version = data["consent_version"]
-                contact.save(update_fields=["consent_at", "consent_version", "updated_at"])
+                if contact.consent_at is None:
+                    contact.consent_at = timezone.now()
+                    contact.consent_version = data["consent_version"]
+                    contact.save(update_fields=["consent_at", "consent_version", "updated_at"])
+                Activity.objects.create(
+                    enquiry=enquiry,
+                    kind=Activity.Kind.NOTE,
+                    summary=f"Consent given (version {data['consent_version']}) via public form",
+                )
 
                 if wants_trial:
                     window = get_object_or_404(TrialWindow, pk=data["window_id"])
@@ -205,7 +237,9 @@ class WhatsAppInboundView(APIView):
     def post(self, request):
         expected = settings.CRM_WHATSAPP_WEBHOOK_SECRET or ""
         provided = request.headers.get("X-Webhook-Secret", "")
-        if not expected or not hmac.compare_digest(provided, expected):
+        if not expected or not hmac.compare_digest(
+            provided.encode("utf-8"), expected.encode("utf-8")
+        ):
             return Response(
                 {"detail": "Invalid webhook secret."},
                 status=status.HTTP_403_FORBIDDEN,
