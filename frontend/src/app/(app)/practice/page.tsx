@@ -6,6 +6,7 @@ import { CheckCircle2, Clock, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, apiFetch } from "@/lib/api";
 import { RequireRole, useMe } from "@/lib/auth";
+import DriveIQClient from "@/components/driveiq/DriveIQClient";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -54,6 +55,7 @@ function PracticeContent() {
   const qc = useQueryClient();
   const isLearner = me?.role === "LEARNER";
 
+  const [tab, setTab] = useState<"mock" | "driveiq">("mock");
   const [session, setSession] = useState<SessionStart | null>(null);
   const [idx, setIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<string, number>>({});
@@ -109,10 +111,46 @@ function PracticeContent() {
   const secs = secondsLeft % 60;
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div>
-        <h1 className="text-3xl font-semibold tracking-tight">Practice</h1>
+    <div className={tab === "driveiq" ? "mx-auto max-w-5xl space-y-6" : "mx-auto max-w-2xl space-y-6"}>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight">Practice</h1>
+          <p className="text-sm text-muted-foreground">
+            Take a timed RTO mock test or practice with interactive Indian road scenarios.
+          </p>
+        </div>
+        <div className="inline-flex rounded-full border bg-muted p-1">
+          <button
+            type="button"
+            onClick={() => setTab("mock")}
+            className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
+              tab === "mock"
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            RTO Mock Test
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("driveiq")}
+            className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
+              tab === "driveiq"
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            Interactive Road Quiz
+          </button>
+        </div>
       </div>
+
+      {tab === "driveiq" ? (
+        <div className="overflow-hidden rounded-3xl border shadow-sm">
+          <DriveIQClient />
+        </div>
+      ) : (
+        <>
 
       {isLearner && readinessQuery.data && (
         <Card className="rounded-3xl bg-accent/50">
@@ -289,6 +327,8 @@ function PracticeContent() {
             )}
           </CardContent>
         </Card>
+      )}
+        </>
       )}
     </div>
   );

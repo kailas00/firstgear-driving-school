@@ -1,0 +1,123 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="540" viewBox="0 0 1600 540">
+<defs>
+<g id="tree">
+<path stroke="#765345" stroke-width="17" d="M0 0v-134"/>
+<path d="M0-60l-39-55M0-85l34-51" stroke="#765345" stroke-width="9"/>
+<path fill="#278768" d="M-53-83a53 53 0 0 1-23-101 78 78 0 0 1 151-7 55 55 0 0 1-4 107q-58 22-124 1"/>
+<circle cx="-55" cy="-147" r="48" fill="#54ae64"/><circle cy="-187" r="69" fill="#74bf5c"/><circle cx="58" cy="-151" r="48" fill="#55ad59"/>
+<path d="M-61-202q19-73 91-45-49 0-91 45" fill="#a6d867"/>
+</g>
+<g id="lamp" stroke="#344f65" fill="none"><path d="M0 0v-240q0-27 28-27h53" stroke-width="8"/><path d="M55-265h54" stroke-linecap="round" stroke-width="14"/></g>
+<pattern id="curb" width="82" height="18" patternUnits="userSpaceOnUse"><path fill="#fff5df" d="M0 0h82v18H0z"/><path fill="#324354" d="M0 0h41v18H0z"/></pattern>
+</defs>
+<rect x="0" y="235" width="77" height="190" fill="#cce6ec"/>
+<rect x="60" y="253.06718258354556" width="77" height="190" fill="#badce6"/>
+<rect x="120" y="267.7900133706229" width="77" height="190" fill="#cce6ec"/>
+<rect x="180" y="276.4432016102158" width="77" height="190" fill="#badce6"/>
+<rect x="240" y="277.4249864577409" width="77" height="190" fill="#cce6ec"/>
+<rect x="300" y="270.5536332180744" width="77" height="190" fill="#badce6"/>
+<rect x="360" y="257.101073607464" width="77" height="190" fill="#cce6ec"/>
+<rect x="420" y="239.55746300529975" width="77" height="190" fill="#badce6"/>
+<rect x="480" y="221.17023666401116" width="77" height="190" fill="#cce6ec"/>
+<rect x="540" y="205.34298853977828" width="77" height="190" fill="#badce6"/>
+<rect x="600" y="195.00544414196924" width="77" height="190" fill="#cce6ec"/>
+<rect x="660" y="192.07114948242153" width="77" height="190" fill="#badce6"/>
+<rect x="720" y="197.08326139096442" width="77" height="190" fill="#cce6ec"/>
+<rect x="780" y="209.114005689863" width="77" height="190" fill="#badce6"/>
+<rect x="840" y="225.93641416629177" width="77" height="190" fill="#cce6ec"/>
+<rect x="900" y="244.43655072374474" width="77" height="190" fill="#badce6"/>
+<rect x="960" y="261.1899209982156" width="77" height="190" fill="#cce6ec"/>
+<rect x="1020" y="273.0953683087866" width="77" height="190" fill="#badce6"/>
+<rect x="1080" y="277.94911772172077" width="77" height="190" fill="#cce6ec"/>
+<rect x="1140" y="274.8527089766156" width="77" height="190" fill="#badce6"/>
+<rect x="1200" y="264.3793072640816" width="77" height="190" fill="#cce6ec"/>
+<rect x="1260" y="248.46760665943881" width="77" height="190" fill="#badce6"/>
+<rect x="1320" y="230.06296536980835" width="77" height="190" fill="#cce6ec"/>
+<rect x="1380" y="212.57220097041008" width="77" height="190" fill="#badce6"/>
+<rect x="1440" y="199.23296654136522" width="77" height="190" fill="#cce6ec"/>
+<rect x="1500" y="192.51444024147068" width="77" height="190" fill="#badce6"/>
+<rect x="1560" y="193.66026453665998" width="77" height="190" fill="#cce6ec"/>
+<rect x="1620" y="202.45833997410847" width="77" height="190" fill="#badce6"/>
+<g transform="translate(-42 67)">
+<rect width="166" height="314" fill="#f1aa72"/>
+<path d="M0 0h166" stroke="#fff1cd" stroke-width="14"/>
+<g transform="translate(0 17)"><path stroke="#45758b" stroke-width="43" stroke-dasharray="34 16" d="M15 22h137"/><path stroke="#fff1cc" stroke-width="6" d="M9 44h147"/></g>
+<g transform="translate(0 83)"><path stroke="#45758b" stroke-width="43" stroke-dasharray="34 16" d="M15 22h137"/><path stroke="#fff1cc" stroke-width="6" d="M9 44h147"/></g>
+<g transform="translate(0 149)"><path stroke="#45758b" stroke-width="43" stroke-dasharray="34 16" d="M15 22h137"/><path stroke="#fff1cc" stroke-width="6" d="M9 44h147"/></g>
+<rect x="14" y="253" width="139" height="61" fill="#366179"/>
+<path d="M82 253v61" stroke="#fbe6be" stroke-width="6"/>
+<rect x="6" y="225" width="154" height="35" rx="5" fill="#d85836"/>
+<text text-anchor="middle" x="83" y="249" font-family="Arial" font-size="18" font-weight="bold" fill="white">CAFE</text></g>
+<g transform="translate(128 123)">
+<rect width="166" height="258" fill="#ffda93"/>
+<path d="M0 0h166" stroke="#fff1cd" stroke-width="14"/>
+<g transform="translate(0 17)"><path stroke="#45758b" stroke-width="43" stroke-dasharray="34 16" d="M15 22h137"/><path stroke="#fff1cc" stroke-width="6" d="M9 44h147"/></g>
+<g transform="translate(0 83)"><path stroke="#45758b" stroke-width="43" stroke-dasharray="34 16" d="M15 22h137"/><path stroke="#fff1cc" stroke-width="6" d="M9 44h147"/></g>
+<rect x="14" y="197" width="139" height="61" fill="#366179"/>
+<path d="M82 197v61" stroke="#fbe6be" stroke-width="6"/>
+<rect x="6" y="169" width="154" height="35" rx="5" fill="#14797a"/>
+<text text-anchor="middle" x="83" y="193" font-family="Arial" font-size="18" font-weight="bold" fill="white">BAKERY</text></g>
+<g transform="translate(290 185)">
+<rect width="166" height="196" fill="#f9b29a"/>
+<path d="M0 0h166" stroke="#fff1cd" stroke-width="14"/>
+<g transform="translate(0 17)"><path stroke="#45758b" stroke-width="43" stroke-dasharray="34 16" d="M15 22h137"/><path stroke="#fff1cc" stroke-width="6" d="M9 44h147"/></g>
+<rect x="14" y="135" width="139" height="61" fill="#366179"/>
+<path d="M82 135v61" stroke="#fbe6be" stroke-width="6"/>
+<rect x="6" y="107" width="154" height="35" rx="5" fill="#d85836"/>
+<text text-anchor="middle" x="83" y="131" font-family="Arial" font-size="18" font-weight="bold" fill="white">CHAI</text></g>
+<g transform="translate(455 264)">
+<rect width="166" height="117" fill="#ffe1ac"/>
+<path d="M0 0h166" stroke="#fff1cd" stroke-width="14"/>
+
+<rect x="14" y="56" width="139" height="61" fill="#366179"/>
+<path d="M82 56v61" stroke="#fbe6be" stroke-width="6"/>
+<rect x="6" y="28" width="154" height="35" rx="5" fill="#14797a"/>
+<text text-anchor="middle" x="83" y="52" font-family="Arial" font-size="18" font-weight="bold" fill="white">BOOKS</text></g>
+<g transform="translate(994 263)">
+<rect width="166" height="118" fill="#ffc580"/>
+<path d="M0 0h166" stroke="#fff1cd" stroke-width="14"/>
+
+<rect x="14" y="57" width="139" height="61" fill="#366179"/>
+<path d="M82 57v61" stroke="#fbe6be" stroke-width="6"/>
+<rect x="6" y="29" width="154" height="35" rx="5" fill="#d85836"/>
+<text text-anchor="middle" x="83" y="53" font-family="Arial" font-size="18" font-weight="bold" fill="white">KIRANA</text></g>
+<g transform="translate(1156 176)">
+<rect width="166" height="205" fill="#9ad6ce"/>
+<path d="M0 0h166" stroke="#fff1cd" stroke-width="14"/>
+<g transform="translate(0 17)"><path stroke="#45758b" stroke-width="43" stroke-dasharray="34 16" d="M15 22h137"/><path stroke="#fff1cc" stroke-width="6" d="M9 44h147"/></g>
+<g transform="translate(0 83)"><path stroke="#45758b" stroke-width="43" stroke-dasharray="34 16" d="M15 22h137"/><path stroke="#fff1cc" stroke-width="6" d="M9 44h147"/></g>
+<rect x="14" y="144" width="139" height="61" fill="#366179"/>
+<path d="M82 144v61" stroke="#fbe6be" stroke-width="6"/>
+<rect x="6" y="116" width="154" height="35" rx="5" fill="#14797a"/>
+<text text-anchor="middle" x="83" y="140" font-family="Arial" font-size="18" font-weight="bold" fill="white">DAIRY</text></g>
+<g transform="translate(1318 108)">
+<rect width="166" height="273" fill="#ffcf85"/>
+<path d="M0 0h166" stroke="#fff1cd" stroke-width="14"/>
+<g transform="translate(0 17)"><path stroke="#45758b" stroke-width="43" stroke-dasharray="34 16" d="M15 22h137"/><path stroke="#fff1cc" stroke-width="6" d="M9 44h147"/></g>
+<g transform="translate(0 83)"><path stroke="#45758b" stroke-width="43" stroke-dasharray="34 16" d="M15 22h137"/><path stroke="#fff1cc" stroke-width="6" d="M9 44h147"/></g>
+<g transform="translate(0 149)"><path stroke="#45758b" stroke-width="43" stroke-dasharray="34 16" d="M15 22h137"/><path stroke="#fff1cc" stroke-width="6" d="M9 44h147"/></g>
+<rect x="14" y="212" width="139" height="61" fill="#366179"/>
+<path d="M82 212v61" stroke="#fbe6be" stroke-width="6"/>
+<rect x="6" y="184" width="154" height="35" rx="5" fill="#d85836"/>
+<text text-anchor="middle" x="83" y="208" font-family="Arial" font-size="18" font-weight="bold" fill="white">HOTEL</text></g>
+<g transform="translate(1480 50)">
+<rect width="166" height="331" fill="#f89f79"/>
+<path d="M0 0h166" stroke="#fff1cd" stroke-width="14"/>
+<g transform="translate(0 17)"><path stroke="#45758b" stroke-width="43" stroke-dasharray="34 16" d="M15 22h137"/><path stroke="#fff1cc" stroke-width="6" d="M9 44h147"/></g>
+<g transform="translate(0 83)"><path stroke="#45758b" stroke-width="43" stroke-dasharray="34 16" d="M15 22h137"/><path stroke="#fff1cc" stroke-width="6" d="M9 44h147"/></g>
+<g transform="translate(0 149)"><path stroke="#45758b" stroke-width="43" stroke-dasharray="34 16" d="M15 22h137"/><path stroke="#fff1cc" stroke-width="6" d="M9 44h147"/></g>
+<g transform="translate(0 215)"><path stroke="#45758b" stroke-width="43" stroke-dasharray="34 16" d="M15 22h137"/><path stroke="#fff1cc" stroke-width="6" d="M9 44h147"/></g>
+<rect x="14" y="270" width="139" height="61" fill="#366179"/>
+<path d="M82 270v61" stroke="#fbe6be" stroke-width="6"/>
+<rect x="6" y="242" width="154" height="35" rx="5" fill="#14797a"/>
+<text text-anchor="middle" x="83" y="266" font-family="Arial" font-size="18" font-weight="bold" fill="white">CAFE</text></g>
+<path d="M0 369q450-10 622-33t388 9l590 25v35H0" fill="#68af73"/>
+<path fill="#eac5a4" d="M0 377h1600v30H0z"/>
+<use xlink:href="#tree" transform="translate(65 384) scale(1.44)"/><use xlink:href="#tree" transform="translate(245 384) scale(0.85)"/><use xlink:href="#tree" transform="translate(473 384) scale(0.69)"/><use xlink:href="#tree" transform="translate(631 384) scale(0.44)"/><use xlink:href="#tree" transform="translate(961 384) scale(0.41)"/><use xlink:href="#tree" transform="translate(1123 384) scale(0.76)"/><use xlink:href="#tree" transform="translate(1360 384) scale(0.98)"/><use xlink:href="#tree" transform="translate(1540 384) scale(1.5)"/>
+<use xlink:href="#lamp" transform="translate(359 385) scale(.8)"/><use xlink:href="#lamp" transform="translate(1240 385) scale(-.8 .8)"/>
+<path fill="url(#curb)" d="M0 390h1600v18H0z"/>
+<path fill="#485568" d="M0 408h1600v132H0z"/>
+<path stroke="#f9ca61" stroke-width="5" d="M0 421h1600M0 524h1600"/>
+<path stroke="white" opacity=".85" stroke-width="8" stroke-dasharray="95 68" d="M0 470h1600"/>
+<g transform="translate(522 386)"><path stroke="#34485a" stroke-width="8" d="M0 0v-133"/><path fill="white" stroke="#e33d34" stroke-width="8" stroke-linejoin="round" d="M0-159l-41 72h82z"/><circle cy="-131" r="5"/><path fill="none" stroke="black" stroke-width="5" stroke-linecap="round" d="M-1-124l4 13-10 11m10-11 10 10m-22-12 8-11 12 8"/></g>
+</svg>
