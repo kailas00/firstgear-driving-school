@@ -206,3 +206,11 @@ class LearnerProgressView(APIView):
         ):
             return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
         return Response(learner_progress(learner))
+
+
+class MyProgressView(APIView):
+    permission_classes = [HasRole(User.Role.LEARNER)]
+
+    def get(self, request):
+        learner = get_object_or_404(Learner.objects.select_related("user"), user=request.user)
+        return Response(learner_progress(learner))

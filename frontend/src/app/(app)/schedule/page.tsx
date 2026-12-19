@@ -104,14 +104,13 @@ function ScheduleContent() {
     enabled: isStaff || isLearner,
   });
 
-  const myLearnerId = learnersQuery.data?.results?.[0]?.id;
   const progressQuery = useQuery<ProgressResponse, ApiError>({
-    queryKey: ["learner-progress", isStaff ? learnerId : myLearnerId],
+    queryKey: ["learner-progress", isStaff ? learnerId : "me"],
     queryFn: () =>
       apiFetch<ProgressResponse>(
-        `/api/learners/${isStaff ? learnerId : myLearnerId}/progress`
+        isStaff ? `/api/learners/${learnerId}/progress` : "/api/learners/me/progress"
       ),
-    enabled: Boolean(isStaff && learnerId),
+    enabled: Boolean(isLearner || (isStaff && learnerId)),
   });
 
   const bookMutation = useMutation({
@@ -239,8 +238,12 @@ function ScheduleContent() {
             <Card className="rounded-3xl">
               <CardHeader>
                 <CardTitle className="text-base">
-                  Skill progress ({progressQuery.data.lessons_used} of{" "}
-                  {progressQuery.data.lessons_total} used)
+                  Skill progress (
+                  {Math.max(
+                    0,
+                    progressQuery.data.lessons_total - progressQuery.data.lessons_used
+                  )}{" "}
+                  of {progressQuery.data.lessons_total} lessons left)
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-2.5">
