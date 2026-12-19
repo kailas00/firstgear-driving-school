@@ -1,5 +1,0 @@
-# FirstGear — One-Minute Spoken Pitch (~150 words)
-
-FirstGear is a driving school in Pune handling about 120 new learners a month with 12 dual-control cars, 6 scooters, and 10 instructors. Today, enquiries sit inside personal WhatsApp chats, bookings live on whiteboards, and Aadhaar scans sit in paper folders—leading to missed leads, double-booked cars, expired learner licences, and untraced traffic fines.
-
-We built one calm, mobile-first system for all six roles: learners, parents, instructors, staff, mechanics, and the owner. Every WhatsApp, call, walk-in, and web enquiry lands in one inbox with a 30-minute reply promise and one-click conversion. PostgreSQL exclusion constraints make car or instructor double-booking impossible. Instructors start lessons, rate 11 skills, report breakdowns with photos, and trace traffic fines directly to the driver on duty. GST invoices keep untaxed RTO fees separate. And sensitive ID scans sit in an AES-256-GCM vault protected with hybrid X25519 + ML-KEM-768 post-quantum encryption and DPDP-compliant erasure.
