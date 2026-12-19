@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarDays, Clock } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Clock } from "lucide-react";
 import { usePublicTrialSlots } from "@/lib/crm";
 import type { TrialSlot } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -16,13 +16,11 @@ function formatDay(iso: string): string {
   }).format(d);
 }
 
-function formatMonth(iso: string): string {
-  const d = new Date(`${iso}T00:00:00`);
-  if (Number.isNaN(d.getTime())) return "";
+function formatMonthYear(year: number, month: number): string {
   return new Intl.DateTimeFormat("en-IN", {
     month: "long",
     year: "numeric",
-  }).format(d);
+  }).format(new Date(year, month, 1));
 }
 
 const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
@@ -39,6 +37,7 @@ export function TrialSlotPicker({
   const slotsQuery = usePublicTrialSlots(vehicleType);
   const slots = slotsQuery.data ?? [];
   const [pickedDate, setPickedDate] = useState<string | null>(null);
+  const [viewMonth, setViewMonth] = useState<{ year: number; month: number } | null>(null);
 
   if (slotsQuery.isLoading) {
     return (
@@ -82,33 +81,64 @@ export function TrialSlotPicker({
     (pickedDate && grouped.has(pickedDate) ? pickedDate : null) ??
     firstOpenDate;
 
-  // Build calendar cells from the Sunday of the first slot's week through the Saturday of the last slot's week.
-  const first = new Date(`${dates[0]}T00:00:00`);
-  const last = new Date(`${dates[dates.length - 1]}T00:00:00`);
-  const start = new Date(first);
-  start.setDate(first.getDate() - first.getDay());
-  const end = new Date(last);
-  end.setDate(last.getDate() + (6 - last.getDay()));
+  const activeParsed = new Date(`${activeDate}T00:00:00`);
+  const year = viewMonth?.year ?? activeParsed.getFullYear();
+  const month = viewMonth?.month ?? activeParsed.getMonth();
 
-  const cells: { iso: string; dayNum: number }[] = [];
-  for (const cur = new Date(start); cur <= end; cur.setDate(cur.getDate() + 1)) {
+  // Full 1-month calendar grid (Sunday to Saturday rows covering the whole month).
+  const monthStart = new Date(year, month, 1);
+  const monthEnd = new Date(year, month + 1, 0);
+  const gridStart = new Date(monthStart);
+  gridStart.setDate(monthStart.getDate() - monthStart.getDay());
+  const gridEnd = new Date(monthEnd);
+  gridEnd.setDate(monthEnd.getDate() + (6 - monthEnd.getDay()));
+
+  const cells: { iso: string; dayNum: number; inMonth: boolean }[] = [];
+  for (const cur = new Date(gridStart); cur <= gridEnd; cur.setDate(cur.getDate() + 1)) {
     const y = cur.getFullYear();
     const m = String(cur.getMonth() + 1).padStart(2, "0");
     const d = String(cur.getDate()).padStart(2, "0");
-    cells.push({ iso: `${y}-${m}-${d}`, dayNum: cur.getDate() });
+    cells.push({
+      iso: `${y}-${m}-${d}`,
+      dayNum: cur.getDate(),
+      inMonth: cur.getMonth() === month,
+    });
   }
+
+  const shiftMonth = (delta: number) => {
+    const next = new Date(year, month + delta, 1);
+    setViewMonth({ year: next.getFullYear(), month: next.getMonth() });
+  };
 
   const daySlots = grouped.get(activeDate) ?? [];
 
   return (
-    <div className="grid gap-4 sm:grid-cols-[260px_1fr]">
-      {/* Compact Calendar */}
+    <div className="grid gap-4 sm:grid-cols-[280px_1fr]">
+      {/* Full 1-month calendar */}
       <div className="rounded-2xl border bg-card p-3.5">
         <div className="mb-2.5 flex items-center justify-between">
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
             <CalendarDays className="size-3.5 text-brand-olive" />
-            {formatMonth(activeDate)}
+            {formatMonthYear(year, month)}
           </span>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => shiftMonth(-1)}
+              aria-label="Previous month"
+              className="flex size-6 items-center justify-center rounded-lg border text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <ChevronLeft className="size-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => shiftMonth(1)}
+              aria-label="Next month"
+              className="flex size-6 items-center justify-center rounded-lg border text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <ChevronRight className="size-3.5" />
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-muted-foreground">
@@ -139,8 +169,9 @@ export function TrialSlotPicker({
                 aria-label={formatDay(cell.iso)}
                 className={cn(
                   "flex h-8 w-full items-center justify-center rounded-xl text-xs font-medium tabular-nums transition-colors",
-                  !hasSlots && "cursor-default text-muted-foreground/35",
-                  hasSlots && !isActive && hasOpen && "bg-muted/60 text-foreground hover:bg-accent/60",
+                  !cell.inMonth && !hasSlots && "cursor-default text-muted-foreground/25",
+                  cell.inMonth && !hasSlots && "cursor-default text-muted-foreground/45",
+                  hasSlots && !isActive && hasOpen && "bg-muted/70 text-foreground hover:bg-accent/60",
                   hasSlots && !isActive && !hasOpen && "text-muted-foreground line-through",
                   isActive && "bg-primary font-semibold text-primary-foreground"
                 )}
@@ -213,7 +244,7 @@ export function TrialSlotPicker({
                 daySlots.find((s) => s.window_id === selected.window_id)
                   ?.start_time ?? ""
               }`
-            : "Pick a date on the calendar, then choose a time."}
+            : "Pick an available date on the calendar, then choose a time."}
         </p>
       </div>
     </div>
