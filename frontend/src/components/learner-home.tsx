@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, CalendarDays, Wallet } from "lucide-react";
-import { apiFetch } from "@/lib/api";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { ArrowRight, CalendarDays, CheckCircle2, Receipt, Wallet } from "lucide-react";
+import { ApiError, apiFetch } from "@/lib/api";
+import { DemoCheckout } from "@/components/billing/demo-checkout";
 import { formatPaise } from "@/lib/money";
 import { useT } from "@/lib/i18n";
 
@@ -18,13 +20,16 @@ interface LessonRow {
 
 interface InvoiceRow {
   id: string;
+  number: string | null;
   balance_paise: number;
+  total_paise: number;
+  paid_paise: number;
   status: string;
+  created_at: string;
 }
 
 const TASKS: { href: string; text: string; roles: ("LEARNER" | "PARENT")[] }[] = [
   { href: "/schedule", text: "Book or cancel a lesson", roles: ["LEARNER", "PARENT"] },
-  { href: "/billing", text: "Pay your fees", roles: ["LEARNER", "PARENT"] },
   { href: "/practice", text: "Practise for the licence test", roles: ["LEARNER", "PARENT"] },
   { href: "/tracking", text: "See where the pickup car is", roles: ["LEARNER", "PARENT"] },
   { href: "/licences", text: "Your licence steps and test dates", roles: ["LEARNER", "PARENT"] },
@@ -47,6 +52,27 @@ export function LearnerHome({ role }: { role: "LEARNER" | "PARENT" }) {
     queryKey: ["invoices-home"],
     queryFn: () => apiFetch<InvoiceRow[]>("/api/billing/invoices"),
   });
+
+  const qc = useQueryClient();
+  const demo = useQuery<{ enabled: boolean }>({
+    queryKey: ["demo-status"],
+    queryFn: () => apiFetch<{ enabled: boolean }>("/api/auth/demo"),
+  });
+  const [paying, setPaying] = useState<InvoiceRow | null>(null);
+  const payLink = useMutation<{ razorpay_link_url: string }, ApiError, string>({
+    mutationFn: (id) => apiFetch(`/api/billing/invoices/${id}/pay-link`, { method: "POST" }),
+    onSuccess: (data) => {
+      if (data.razorpay_link_url) window.open(data.razorpay_link_url, "_blank", "noopener,noreferrer");
+      toast.success(t("Payment page opened in a new tab."));
+    },
+    onError: (err) => toast.error(err.message),
+  });
+  function pay(inv: InvoiceRow) {
+    if (demo.data?.enabled) setPaying(inv);
+    else payLink.mutate(inv.id);
+  }
+  const unpaid = (invoices.data ?? []).filter((i) => i.balance_paise > 0);
+  const paidCount = (invoices.data ?? []).filter((i) => i.balance_paise <= 0 && i.total_paise > 0).length;
 
   const [now] = useState(() => Date.now());
   const next = (lessons.data ?? [])
@@ -90,8 +116,8 @@ export function LearnerHome({ role }: { role: "LEARNER" | "PARENT" }) {
           )}
         </Link>
 
-        <Link
-          href="/billing"
+        <a
+          href="#pay-fees"
           className={`group rounded-3xl border p-6 transition-colors hover:border-foreground/30 ${
             due > 0 ? "bg-accent text-accent-foreground" : "bg-card"
           }`}
@@ -111,8 +137,69 @@ export function LearnerHome({ role }: { role: "LEARNER" | "PARENT" }) {
           ) : (
             <p className="mt-3 text-2xl font-semibold tracking-tight">{t("Nothing to pay")}</p>
           )}
-        </Link>
+        </a>
       </div>
+
+      <section id="pay-fees" className="space-y-3 rounded-3xl border bg-card p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-lg font-semibold">
+            <Receipt className="size-5 text-brand-olive" /> {t("Pay your fees")}
+          </h2>
+          <Link href="/billing" className="text-sm font-medium underline underline-offset-4">
+            {t("See all bills")}
+          </Link>
+        </div>
+        {invoices.isLoading ? (
+          <p className="text-sm text-muted-foreground">…</p>
+        ) : unpaid.length === 0 ? (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <CheckCircle2 className="size-4 text-green-600" /> {t("All paid. Nothing to pay right now.")}
+            {paidCount > 0 && <span>· {paidCount} {t("paid bills")}</span>}
+          </p>
+        ) : (
+          <ul className="divide-y rounded-2xl border">
+            {unpaid.map((inv) => (
+              <li key={inv.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                <div>
+                  <p className="font-medium">{inv.number || t("Bill")}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {inv.paid_paise > 0
+                      ? `${t("Paid")} ${formatPaise(inv.paid_paise)} ${t("of")} ${formatPaise(inv.total_paise)}`
+                      : `${t("Total")} ${formatPaise(inv.total_paise)}`}
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="font-semibold tabular-nums">{formatPaise(inv.balance_paise)}</span>
+                  <button
+                    type="button"
+                    onClick={() => pay(inv)}
+                    disabled={payLink.isPending}
+                    className="inline-flex items-center gap-2 rounded-full bg-primary py-1.5 pl-4 pr-1.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-60"
+                  >
+                    <span>{t("Pay now")}</span>
+                    <span className="inline-flex size-6 items-center justify-center rounded-full bg-accent text-accent-foreground">
+                      <ArrowRight className="size-3.5" />
+                    </span>
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {paying && (
+          <DemoCheckout
+            open={Boolean(paying)}
+            onOpenChange={(open) => !open && setPaying(null)}
+            invoiceId={paying.id}
+            invoiceNumber={paying.number || "Bill"}
+            amountPaise={paying.balance_paise}
+            onPaid={() => {
+              qc.invalidateQueries({ queryKey: ["invoices-home"] });
+              qc.invalidateQueries({ queryKey: ["billing-invoices"] });
+            }}
+          />
+        )}
+      </section>
 
       <div className="space-y-3">
         <h2 className="text-lg font-semibold">{t("What would you like to do?")}</h2>

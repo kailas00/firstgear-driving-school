@@ -7,9 +7,11 @@ from .route_views import (
     PickupRouteListCreateView,
     SimulateStepView,
 )
+from .demo_live import DemoLiveView
 from .views import LessonLatestPingView, LessonPingView
 
 urlpatterns = [
+    path("tracking/demo/live", DemoLiveView.as_view(), name="tracking-demo-live"),
     path("tracking/routes", PickupRouteListCreateView.as_view(), name="tracking-routes"),
     path(
         "tracking/routes/<uuid:route_id>",

@@ -108,7 +108,7 @@ export function DemoCheckout({
               onClick={() => onOpenChange(false)}
               className="w-full rounded-full bg-primary py-2.5 text-sm font-semibold text-primary-foreground"
             >
-              Back to invoice
+              Done
             </button>
           </div>
         ) : (

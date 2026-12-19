@@ -20,6 +20,9 @@ export interface Me {
   last_name: string;
   role: Role;
   phone: string | null;
+  email?: string;
+  member_id?: string;
+  member_since?: string;
 }
 
 export interface LoginPayload {

@@ -56,6 +56,7 @@ class Command(BaseCommand):
         call_command("seed_demo")
         call_command("seed_questions")
         call_command("seed_schedule")
+        call_command("seed_sample_documents")
 
         today = timezone.localdate()
         now = timezone.now()

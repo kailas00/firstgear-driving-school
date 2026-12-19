@@ -43,6 +43,7 @@ import {
   replayGuide,
 } from "@/components/tutorial/first-visit-guide";
 import { ROLE_STEPS } from "@/components/tutorial/guide-steps";
+import { ProfileCard } from "@/components/profile-card";
 import { LanguageSwitcher, useT } from "@/lib/i18n";
 
 const ICON_MAP: Record<
@@ -80,6 +81,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const t = useT();
   const [loggingOut, setLoggingOut] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
 
   const navGroups = me ? getNavGroupsForRole(me.role) : [];
   const fullName = me
@@ -176,12 +178,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="space-y-3 p-4">
         <LanguageSwitcher />
         {me && (
-          <div className="space-y-1">
+          <button
+            type="button"
+            data-guide="profile"
+            onClick={() => {
+              setMobileOpen(false);
+              setProfileOpen(true);
+            }}
+            className="w-full space-y-1 rounded-2xl p-2 text-left transition-colors hover:bg-muted"
+            title={t("Your FirstGear ID")}
+          >
             <p className="truncate text-sm font-medium">{fullName}</p>
-            <Badge variant="secondary">
-              {t(me.role.charAt(0) + me.role.slice(1).toLowerCase())}
-            </Badge>
-          </div>
+            <span className="flex items-center gap-2">
+              <Badge variant="secondary">
+                {t(me.role.charAt(0) + me.role.slice(1).toLowerCase())}
+              </Badge>
+              <span className="text-[11px] text-muted-foreground underline underline-offset-2">
+                {t("View my ID")}
+              </span>
+            </span>
+          </button>
         )}
         <Button
           variant="ghost"
@@ -211,6 +227,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen bg-background">
+      {me && <ProfileCard me={me} open={profileOpen} onOpenChange={setProfileOpen} />}
       {me && (
         <FirstVisitGuide
           key={me.role}

@@ -9,6 +9,7 @@ import { RequireRole, useMe } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { DemoLiveMap } from "@/components/tracking/demo-live-map";
 
 interface LessonRow {
   id: string;
@@ -95,11 +96,13 @@ function TrackingContent() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-semibold tracking-tight">Live pickup tracking</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">Live map</h1>
         <p className="text-sm text-muted-foreground">
-          Location is shared only during the pickup window and purged after 24 hours.
+          See where your instructor&apos;s car is. Location is shared only around pickup time and deleted after 24 hours.
         </p>
       </div>
+
+      {!isInstructor && <DemoLiveMap />}
 
       {lessonsQuery.isLoading ? (
         <Skeleton className="h-32 w-full rounded-3xl" />

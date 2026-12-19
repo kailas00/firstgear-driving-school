@@ -3,11 +3,32 @@ from rest_framework import serializers
 from .models import InstructorProfile, User
 
 
+MEMBER_PREFIX = {
+    "OWNER": "OWN",
+    "STAFF": "STF",
+    "INSTRUCTOR": "INS",
+    "MECHANIC": "MEC",
+    "LEARNER": "LRN",
+    "PARENT": "PAR",
+}
+
+
+def member_id(user) -> str:
+    """The FirstGear ID printed on a person's card, e.g. FG-LRN-3F9A2C. Never changes."""
+    return f"FG-{MEMBER_PREFIX.get(user.role, 'USR')}-{user.id.hex[:6].upper()}"
+
+
 class UserMeSerializer(serializers.ModelSerializer):
+    member_id = serializers.SerializerMethodField()
+    member_since = serializers.DateTimeField(source="date_joined", read_only=True)
+
     class Meta:
         model = User
-        fields = ["id", "username", "first_name", "last_name", "role", "phone"]
+        fields = ["id", "username", "first_name", "last_name", "role", "phone", "email", "member_id", "member_since"]
         read_only_fields = fields
+
+    def get_member_id(self, obj) -> str:
+        return member_id(obj)
 
 
 class LoginSerializer(serializers.Serializer):
