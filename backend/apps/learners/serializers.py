@@ -1,33 +1,6 @@
 from rest_framework import serializers
 
-from .models import Enquiry, Learner
-
-
-class EnquirySerializer(serializers.ModelSerializer):
-    course_interest_name = serializers.CharField(
-        source="course_interest.name",
-        read_only=True,
-        allow_null=True,
-        default=None,
-    )
-
-    class Meta:
-        model = Enquiry
-        fields = [
-            "id",
-            "name",
-            "phone",
-            "source",
-            "course_interest",
-            "course_interest_name",
-            "has_learner_licence",
-            "preferred_time",
-            "pickup_address",
-            "status",
-            "notes",
-            "created_at",
-        ]
-        read_only_fields = ["id", "course_interest_name", "created_at"]
+from .models import Learner
 
 
 class LearnerSerializer(serializers.ModelSerializer):

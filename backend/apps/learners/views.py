@@ -1,21 +1,10 @@
 from rest_framework import viewsets
 
 from apps.accounts.models import User
-from apps.core.permissions import HasRole, ReadRolesWriteRoles
+from apps.core.permissions import HasRole
 
-from .models import Enquiry, Learner
-from .serializers import EnquirySerializer, LearnerSerializer
-
-
-class EnquiryViewSet(viewsets.ModelViewSet):
-    queryset = Enquiry.objects.select_related("course_interest").all()
-    serializer_class = EnquirySerializer
-    permission_classes = [
-        ReadRolesWriteRoles(
-            read_roles=[User.Role.STAFF, User.Role.OWNER],
-            write_roles=[User.Role.STAFF, User.Role.OWNER],
-        )
-    ]
+from .models import Learner
+from .serializers import LearnerSerializer
 
 
 class LearnerViewSet(viewsets.ReadOnlyModelViewSet):

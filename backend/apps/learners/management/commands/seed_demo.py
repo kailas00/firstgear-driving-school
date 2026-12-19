@@ -9,7 +9,7 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.courses.models import Course
 from apps.fleet.models import Vehicle
-from apps.learners.models import Enquiry, Learner, ParentLink
+from apps.learners.models import Learner, ParentLink
 from apps.licensing.models import LicenceRecord, MockQuestion
 
 CAR_MODELS = [
@@ -120,63 +120,8 @@ PARENTS = [
     ("parent2", "Sunil", "Kulkarni", "+919000000112", User.Gender.MALE, "learner2"),
 ]
 
-ENQUIRIES = [
-    {
-        "name": "Tanvi Gokhale",
-        "phone": "+919000000121",
-        "source": Enquiry.Source.WHATSAPP,
-        "course_code": Course.Code.CAR_LICENCE,
-        "has_learner_licence": False,
-        "preferred_time": "Morning 7-9 AM",
-        "pickup_address": "Aundh, Near Parihar Chowk, Pune",
-        "status": Enquiry.Status.NEW,
-        "notes": "Asked about female instructor availability.",
-    },
-    {
-        "name": "Omkar Shinde",
-        "phone": "+919000000122",
-        "source": Enquiry.Source.CALL,
-        "course_code": Course.Code.CAR_LEARNER,
-        "has_learner_licence": True,
-        "preferred_time": "Evening 5-7 PM",
-        "pickup_address": "Wakad, Near Datta Mandir Road, Pune",
-        "status": Enquiry.Status.CONTACTED,
-        "notes": "Callback scheduled for weekend.",
-    },
-    {
-        "name": "Isha Pawar",
-        "phone": "+919000000123",
-        "source": Enquiry.Source.WALK_IN,
-        "course_code": Course.Code.TWO_WHEELER,
-        "has_learner_licence": False,
-        "preferred_time": "Morning 9-10 AM",
-        "pickup_address": "Shivajinagar, FC Road, Pune",
-        "status": Enquiry.Status.TRIAL_BOOKED,
-        "notes": "Prefers scooter training before college.",
-    },
-    {
-        "name": "Karan Mehta",
-        "phone": "+919000000124",
-        "source": Enquiry.Source.WEBSITE,
-        "course_code": Course.Code.REFRESHER,
-        "has_learner_licence": True,
-        "preferred_time": "Weekend afternoons",
-        "pickup_address": "Koregaon Park, Lane 7, Pune",
-        "status": Enquiry.Status.ENROLLED,
-        "notes": "Already holds DL, wants highway confidence.",
-    },
-    {
-        "name": "Nikhil More",
-        "phone": "+919000000125",
-        "source": Enquiry.Source.CALL,
-        "course_code": Course.Code.CAR_LICENCE,
-        "has_learner_licence": False,
-        "preferred_time": "Evening 6-8 PM",
-        "pickup_address": "Pimpri, Near Finolex Chowk, Pune",
-        "status": Enquiry.Status.LOST,
-        "notes": "Relocated out of Pune.",
-    },
-]
+# Task 10: enquiry seeding moved to apps.crm.management.commands.seed_crm
+ENQUIRIES = []
 
 MOCK_QUESTIONS = [
     {
@@ -378,24 +323,7 @@ class Command(BaseCommand):
                 learner=learner_map[learner_username],
             )
 
-        courses_by_code = {c.code: c for c in Course.objects.all()}
-        staff_user = User.objects.filter(role=User.Role.STAFF).order_by("username").first()
-
-        for data in ENQUIRIES:
-            Enquiry.objects.update_or_create(
-                phone=data["phone"],
-                defaults={
-                    "name": data["name"],
-                    "source": data["source"],
-                    "course_interest": courses_by_code.get(data["course_code"]),
-                    "has_learner_licence": data["has_learner_licence"],
-                    "preferred_time": data["preferred_time"],
-                    "pickup_address": data["pickup_address"],
-                    "status": data["status"],
-                    "assigned_to": staff_user,
-                    "notes": data["notes"],
-                },
-            )
+        # Task 10: call_command("seed_crm") replaces old Enquiry seeding.
 
         for q in MOCK_QUESTIONS:
             MockQuestion.objects.update_or_create(

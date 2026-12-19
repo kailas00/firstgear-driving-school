@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Enquiry, Enrollment, Learner, ParentLink
+from .models import Enrollment, Learner, ParentLink
 
 
 @admin.register(Learner)
@@ -20,22 +20,6 @@ class LearnerAdmin(admin.ModelAdmin):
         "user__phone",
         "pickup_address",
     )
-
-
-@admin.register(Enquiry)
-class EnquiryAdmin(admin.ModelAdmin):
-    list_display = (
-        "name",
-        "phone",
-        "source",
-        "course_interest",
-        "status",
-        "has_learner_licence",
-        "assigned_to",
-        "created_at",
-    )
-    list_filter = ("status", "source", "has_learner_licence", "course_interest")
-    search_fields = ("name", "phone", "pickup_address", "notes")
 
 
 @admin.register(ParentLink)

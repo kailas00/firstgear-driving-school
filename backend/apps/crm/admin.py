@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Contact
+from .models import Activity, Contact, Enquiry
 
 
 @admin.register(Contact)
@@ -15,3 +15,25 @@ class ContactAdmin(admin.ModelAdmin):
     )
     list_filter = ("preferred_language", "consent_version")
     search_fields = ("name", "phone", "email", "notes")
+
+
+@admin.register(Enquiry)
+class EnquiryAdmin(admin.ModelAdmin):
+    list_display = (
+        "contact",
+        "for_whom",
+        "source",
+        "course_interest",
+        "status",
+        "assigned_to",
+        "created_at",
+    )
+    list_filter = ("status", "source", "for_whom", "has_learner_licence", "course_interest")
+    search_fields = ("contact__name", "contact__phone", "learner_name", "pickup_address", "notes")
+
+
+@admin.register(Activity)
+class ActivityAdmin(admin.ModelAdmin):
+    list_display = ("enquiry", "kind", "actor", "external_id", "created_at")
+    list_filter = ("kind", "created_at")
+    search_fields = ("summary", "external_id", "enquiry__contact__name", "enquiry__contact__phone")
