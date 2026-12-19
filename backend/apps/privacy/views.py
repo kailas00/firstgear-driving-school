@@ -25,7 +25,13 @@ from apps.vault.models import Document
 EXPORT_LIMIT_PER_HOUR = 3
 
 
-def _build_overview(learner: Learner, *, include_staff_notes: bool, instructor_only: bool) -> dict:
+def _build_overview(
+    learner: Learner,
+    *,
+    include_staff_notes: bool,
+    instructor_only: bool,
+    include_payments: bool = True,
+) -> dict:
     full_name = learner.user.get_full_name() or learner.user.username
     profile = {
         "id": str(learner.id),
@@ -115,7 +121,7 @@ def _build_overview(learner: Learner, *, include_staff_notes: bool, instructor_o
             "created_at": inv.created_at.isoformat(),
         }
         for inv in Invoice.objects.filter(learner=learner)
-    ]
+    ] if include_payments else []
 
     history: list[dict] = []
     if include_staff_notes:
@@ -169,6 +175,7 @@ class LearnerOverviewView(APIView):
         user = request.user
         include_staff_notes = False
         instructor_only = False
+        include_payments = True
 
         if user.role in (User.Role.OWNER, User.Role.STAFF):
             include_staff_notes = True
@@ -178,6 +185,7 @@ class LearnerOverviewView(APIView):
         elif user.role == User.Role.PARENT:
             if not parent_can(user, learner, "progress"):
                 return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
+            include_payments = parent_can(user, learner, "payments")
         elif user.role == User.Role.INSTRUCTOR:
             if not Lesson.objects.filter(instructor=user, learner=learner).exists():
                 return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
@@ -188,6 +196,7 @@ class LearnerOverviewView(APIView):
                 learner,
                 include_staff_notes=include_staff_notes,
                 instructor_only=instructor_only,
+                include_payments=include_payments,
             )
         )
 
@@ -240,6 +249,7 @@ class LearnerDataExportView(APIView):
         if user.role == User.Role.PARENT and not parent_can(user, learner, "progress"):
             return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
 
+        can_see_payments = user.role != User.Role.PARENT or parent_can(user, learner, "payments")
         hour_bucket = timezone.now().strftime("%Y%m%d%H")
         rl_key = f"dpdp_export:{user.id}:{hour_bucket}"
         count = int(cache.get(rl_key, 0))
@@ -254,6 +264,7 @@ class LearnerDataExportView(APIView):
             learner,
             include_staff_notes=(user.role == User.Role.OWNER),
             instructor_only=False,
+            include_payments=can_see_payments,
         )
         all_lessons = [
             {
@@ -275,7 +286,7 @@ class LearnerDataExportView(APIView):
                 "received_at": p.received_at.isoformat(),
             }
             for p in Payment.objects.filter(invoice__learner=learner).order_by("received_at")
-        ]
+        ] if can_see_payments else []
 
         export_payload = {
             **overview,

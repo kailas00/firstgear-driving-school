@@ -154,6 +154,11 @@ class LessonViewSet(GenericViewSet):
 
     @action(detail=True, methods=["post"], url_path="cancel")
     def cancel(self, request, pk=None):
+        if request.user.role not in (User.Role.OWNER, User.Role.STAFF, User.Role.LEARNER):
+            return Response(
+                {"detail": "You do not have permission to cancel lessons."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         lesson = get_object_or_404(self.get_queryset(), pk=pk)
         try:
             cancel_lesson(lesson, actor=request.user)

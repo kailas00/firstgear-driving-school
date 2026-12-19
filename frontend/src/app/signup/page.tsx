@@ -28,6 +28,7 @@ export default function SignupPage() {
     setBusy(true);
     setMessage("");
     try {
+      await apiFetch("/api/auth/csrf");
       const res = await apiFetch<{ detail: string }>("/api/auth/signup/start", {
         method: "POST",
         body: JSON.stringify({ full_name: fullName, phone, email }),

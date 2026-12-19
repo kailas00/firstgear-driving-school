@@ -67,9 +67,23 @@ def _note_crm_signup(phone: str, actor: User) -> None:
         return
 
 
+def _is_placeholder_parent(phone: str) -> bool:
+    """A guardian account created by a learner's invite that nobody has used yet."""
+    return User.objects.filter(
+        phone=phone,
+        role=User.Role.PARENT,
+        last_login__isnull=True,
+        password__startswith="!",
+    ).exists()
+
+
+def _phone_taken(phone: str) -> bool:
+    return User.objects.filter(phone=phone).exists() and not _is_placeholder_parent(phone)
+
+
 def start_signup(*, full_name: str, phone: str, email: str = "") -> None:
     """Start phone-OTP signup. Silently no-ops if phone already exists."""
-    if User.objects.filter(phone=phone).exists():
+    if _phone_taken(phone):
         return
     cache.set(
         _pending_signup_key(phone),
@@ -81,7 +95,7 @@ def start_signup(*, full_name: str, phone: str, email: str = "") -> None:
 
 def complete_signup(*, phone: str, code: str, password: str) -> User:
     """Verify signup OTP and always create a LEARNER user + minimal Learner profile."""
-    if User.objects.filter(phone=phone).exists():
+    if _phone_taken(phone):
         raise ValueError("Invalid or expired code.")
     if not verify_phone_code(phone, OtpChallenge.Purpose.SIGNUP, code):
         raise ValueError("Invalid or expired code.")
@@ -99,6 +113,10 @@ def complete_signup(*, phone: str, code: str, password: str) -> User:
         raise ValueError(" ".join(exc.messages)) from exc
 
     with transaction.atomic():
+        # The code proves this person owns the number, so a never-used guardian
+        # placeholder invited by someone else gives way to their real account.
+        if _is_placeholder_parent(phone):
+            User.objects.filter(phone=phone, role=User.Role.PARENT).delete()
         user = User.objects.create_user(
             username=username,
             email=email,
