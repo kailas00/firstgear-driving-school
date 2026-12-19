@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, CarFront } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import { FirstGearLogo } from "@/components/firstgear-logo";
 import { ApiError, apiFetch } from "@/lib/api";
 import type { LoginPayload, Me, Role } from "@/lib/types";
 import { GoogleSignIn } from "@/components/auth/google-sign-in";
@@ -139,9 +140,8 @@ export default function LoginPage() {
     <main className="min-h-screen bg-background px-5 py-8 text-foreground">
       <div className="mx-auto flex max-w-md flex-col gap-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link href="/" className="flex items-center gap-2 text-lg font-semibold tracking-tight">
-            <CarFront className="size-5 text-brand-olive" />
-            <span>FirstGear</span>
+          <Link href="/" className="flex items-center">
+            <FirstGearLogo />
           </Link>
           <div className="flex items-center gap-3">
             <LanguageSwitcher />

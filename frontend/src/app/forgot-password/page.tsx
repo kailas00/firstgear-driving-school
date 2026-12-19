@@ -1,15 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, CarFront } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
+import { FirstGearLogo } from "@/components/firstgear-logo";
 
 export default function ForgotPasswordPage() {
   return (
     <div className="min-h-screen bg-background px-4 py-10 text-foreground">
       <div className="mx-auto max-w-md space-y-6">
-        <Link href="/" className="inline-flex items-center gap-2 text-lg font-semibold tracking-tight">
-          <CarFront className="size-5 text-brand-olive" />
-          <span>FirstGear</span>
+        <Link href="/" className="inline-flex items-center">
+          <FirstGearLogo />
         </Link>
 
         <div className="space-y-4 rounded-3xl border bg-card p-6 sm:p-8">

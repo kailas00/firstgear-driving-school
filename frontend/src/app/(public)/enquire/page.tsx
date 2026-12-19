@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { ArrowLeft, CarFront } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
+import { FirstGearLogo } from "@/components/firstgear-logo";
 import { PublicEnquiryForm } from "@/components/public/enquiry-form";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -8,9 +9,8 @@ export default function EnquirePage() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="mx-auto flex max-w-3xl items-center justify-between px-5 py-6">
-        <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
-          <CarFront className="size-5 text-brand-olive" />
-          <span>FirstGear</span>
+        <Link href="/" className="flex items-center">
+          <FirstGearLogo />
         </Link>
         <Link
           href="/"

@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ArrowUpRight, CarFront } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
+import { FirstGearLogo } from "@/components/firstgear-logo";
 import { RotatingWord } from "@/components/public/rotating-word";
 import { LanguageSwitcher, T } from "@/lib/i18n";
 import { FirstVisitGuide } from "@/components/tutorial/first-visit-guide";
@@ -32,9 +33,8 @@ export default function HomePage() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="mx-auto flex max-w-5xl items-center justify-between px-6 py-6">
-        <Link href="/" className="flex items-center gap-2 text-lg font-semibold tracking-tight">
-          <CarFront className="size-5 text-brand-olive" />
-          <span>FirstGear</span>
+        <Link href="/" className="flex items-center">
+          <FirstGearLogo />
         </Link>
         <nav className="flex items-center gap-3">
           <LanguageSwitcher />

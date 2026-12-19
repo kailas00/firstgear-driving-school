@@ -1,6 +1,7 @@
 "use client";
 
-import { CarFront, Copy } from "lucide-react";
+import { Copy } from "lucide-react";
+import { FirstGearLogo } from "@/components/firstgear-logo";
 import { toast } from "sonner";
 import type { Me } from "@/lib/types";
 import { useT } from "@/lib/i18n";
@@ -53,9 +54,7 @@ export function ProfileCard({ me, open, onOpenChange }: { me: Me; open: boolean;
 
         <div className="overflow-hidden rounded-3xl bg-[#111111] text-[#F6F4EE]">
           <div className="flex items-center justify-between px-5 pt-5">
-            <span className="flex items-center gap-2 text-sm font-semibold">
-              <CarFront className="size-4 text-accent" /> FirstGear
-            </span>
+            <FirstGearLogo size="sm" inverted />
             <span className="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-semibold text-accent-foreground">
               {t(ROLE_WORD[me.role] ?? me.role)}
             </span>

@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ArrowRight, CarFront, MessageCircle } from "lucide-react";
+import { ArrowRight, MessageCircle } from "lucide-react";
+import { FirstGearLogo } from "@/components/firstgear-logo";
 import { FAQ_ITEMS } from "@/content/faq";
 import { SAMPLE_TESTIMONIALS } from "@/content/testimonials";
 
@@ -10,9 +11,8 @@ export default function FaqPage() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="mx-auto flex max-w-4xl items-center justify-between px-6 py-6">
-        <Link href="/" className="flex items-center gap-2 text-lg font-semibold tracking-tight">
-          <CarFront className="size-5 text-brand-olive" />
-          <span>FirstGear</span>
+        <Link href="/" className="flex items-center">
+          <FirstGearLogo />
         </Link>
         <div className="flex items-center gap-3">
           <Link href="/login" className="rounded-full border border-input px-4 py-2 text-sm font-medium hover:bg-muted">

@@ -10,7 +10,6 @@ import {
   Calendar,
   CalendarClock,
   Car,
-  CarFront,
   ClipboardCheck,
   Clock,
   FileBadge2,
@@ -38,6 +37,7 @@ import { useMe } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { FirstGearLogo } from "@/components/firstgear-logo";
 import { Separator } from "@/components/ui/separator";
 import {
   FirstVisitGuide,
@@ -108,11 +108,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="flex h-14 items-center justify-between px-4">
         <Link
           href="/dashboard"
-          className="flex items-center gap-2 font-semibold tracking-tight"
+          className="flex items-center"
           onClick={() => setMobileOpen(false)}
         >
-          <CarFront className="size-5 text-primary" />
-          <span>FirstGear</span>
+          <FirstGearLogo size="sm" />
         </Link>
         <Button
           variant="ghost"
@@ -269,10 +268,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Button>
           <Link
             href="/dashboard"
-            className="flex items-center gap-2 font-semibold tracking-tight"
+            className="flex items-center"
           >
-            <CarFront className="size-5 text-primary" />
-            <span>FirstGear</span>
+            <FirstGearLogo size="sm" />
           </Link>
         </header>
 

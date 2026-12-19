@@ -4,7 +4,8 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, CarFront } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import { FirstGearLogo } from "@/components/firstgear-logo";
 import { toast } from "sonner";
 import { apiFetch, ApiError } from "@/lib/api";
 import type { Me } from "@/lib/types";
@@ -52,9 +53,8 @@ export default function SignupPage() {
     <div className="min-h-screen bg-background px-4 py-10 text-foreground">
       <div className="mx-auto max-w-md space-y-6">
         <div className="flex items-center justify-between">
-          <Link href="/" className="inline-flex items-center gap-2 text-lg font-semibold tracking-tight">
-            <CarFront className="size-5 text-brand-olive" />
-            <span>FirstGear</span>
+          <Link href="/" className="inline-flex items-center">
+            <FirstGearLogo />
           </Link>
           <LanguageSwitcher />
         </div>
