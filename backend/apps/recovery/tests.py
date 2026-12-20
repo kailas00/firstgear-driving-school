@@ -50,3 +50,17 @@ class RecoveryRuleTests(SimpleTestCase):
         self.assertEqual(best, 75)
         self.assertIn("Same original time", reasons)
         self.assertEqual(shifted, -4)
+
+    def test_option_reasons_day_and_distance(self):
+        score, reasons = _score_option(
+            same_time=False, same_instructor=False, familiar_vehicle=False,
+            shift_minutes=0, extra_km=3.4, keeps_day=True,
+        )
+        self.assertIn("Same day", reasons)
+        self.assertIn("About 3 km extra to pick up", reasons)
+        self.assertEqual(score, -3 + 5)
+        _, near = _score_option(
+            same_time=False, same_instructor=False, familiar_vehicle=False,
+            shift_minutes=0, extra_km=0.5,
+        )
+        self.assertFalse(any("km" in r for r in near))

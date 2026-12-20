@@ -7,6 +7,7 @@ import { apiFetch, ApiError } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useT } from "@/lib/i18n";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 interface RecoveryOption {
@@ -28,7 +29,20 @@ interface RecoveryPlan {
   lessons?: { lesson_id: string; options: RecoveryOption[] }[];
 }
 
+function recommendedId(options: RecoveryOption[]) {
+  const live = options.filter((o) => !o.stale);
+  if (!live.length) return null;
+  return live.reduce((a, b) => (b.score > a.score ? b : a)).id;
+}
+
+function matchLabel(score: number) {
+  if (score >= 60) return "Best match";
+  if (score >= 35) return "Good match";
+  return "Other option";
+}
+
 export default function RecoveryPage() {
+  const t = useT();
   const { data: me } = useMe();
   const qc = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -134,6 +148,9 @@ export default function RecoveryPage() {
                     <p className="text-xs font-mono text-muted-foreground">
                       Lesson {group.lesson_id.slice(0, 8)}
                     </p>
+                    <p className="text-xs text-muted-foreground">
+                      {t("Options are ranked by how little they change the learner's day.")}
+                    </p>
                     {group.options.map((opt) => (
                       <label
                         key={opt.id}
@@ -154,12 +171,22 @@ export default function RecoveryPage() {
                               {opt.new_instructor}
                             </p>
                             <p className="text-xs text-muted-foreground">
-                              {opt.reasons.join(", ") || "Alternative slot"}
+                              {opt.reasons.length
+                                ? opt.reasons.map((r) => t(r)).join(" · ")
+                                : t("Alternative slot")}
+                              {opt.id === recommendedId(group.options) && (
+                                <span className="ml-2 font-medium text-foreground">
+                                  {t("Recommended")}
+                                </span>
+                              )}
                             </p>
                           </div>
                         </div>
-                        <Badge variant={opt.stale ? "destructive" : "secondary"}>
-                          {opt.stale ? "Stale" : `Score ${opt.score}`}
+                        <Badge
+                          variant={opt.stale ? "destructive" : "secondary"}
+                          title={`Match score ${opt.score}. Higher is a better fit for the learner.`}
+                        >
+                          {opt.stale ? t("Stale") : t(matchLabel(opt.score))}
                         </Badge>
                       </label>
                     ))}

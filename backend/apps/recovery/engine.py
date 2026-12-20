@@ -58,8 +58,11 @@ def _score_option(
             w.get("distance_penalty_cap", -10),
         )
         score += penalty
+        if extra_km >= 1:
+            reasons.append(f"About {round(extra_km)} km extra to pick up")
     if keeps_day:
         score += w.get("keep_day_bonus", 5)
+        reasons.append("Same day")
     return score, reasons
 
 
