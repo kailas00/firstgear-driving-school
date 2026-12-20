@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Map as LeafletMap, Marker, Polyline } from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { ExternalLink, MapPin } from "lucide-react";
@@ -93,11 +93,46 @@ export function InstructorRouteMap({
   const mapRef = useRef<LeafletMap | null>(null);
   const markersRef = useRef<Marker[]>([]);
   const linesRef = useRef<Polyline[]>([]);
+  const [routeMeta, setRouteMeta] = useState<string | null>(null);
 
   useEffect(() => {
     if (!holder.current) return;
     let cancelled = false;
-    import("leaflet").then((L) => {
+    const pts: [number, number][] = [
+      [depot.lat, depot.lng],
+      ...stops.map((s) => [s.lat, s.lng] as [number, number]),
+    ];
+
+    const loadRoadRoute = async (): Promise<[number, number][]> => {
+      if (pts.length < 2) return pts;
+      try {
+        const coords = pts.map(([lat, lng]) => `${lng},${lat}`).join(";");
+        const res = await fetch(
+          `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`
+        );
+        if (!res.ok) return pts;
+        const json = (await res.json()) as {
+          routes?: {
+            distance?: number;
+            duration?: number;
+            geometry?: { coordinates?: [number, number][] };
+          }[];
+        };
+        const route = json.routes?.[0];
+        const raw = route?.geometry?.coordinates;
+        if (!raw || raw.length < 2) return pts;
+        if (!cancelled && typeof route?.distance === "number" && typeof route?.duration === "number") {
+          const km = (route.distance / 1000).toFixed(1);
+          const mins = Math.max(1, Math.round(route.duration / 60));
+          setRouteMeta(`${km} km · ~${mins} min by road`);
+        }
+        return raw.map(([lng, lat]) => [lat, lng]);
+      } catch {
+        return pts;
+      }
+    };
+
+    Promise.all([import("leaflet"), loadRoadRoute()]).then(([L, roadPts]) => {
       if (cancelled || !holder.current) return;
       if (!mapRef.current) {
         mapRef.current = L.map(holder.current, {
@@ -116,18 +151,12 @@ export function InstructorRouteMap({
       markersRef.current = [];
       linesRef.current = [];
 
-      const pts: [number, number][] = [
-        [depot.lat, depot.lng],
-        ...stops.map((s) => [s.lat, s.lng] as [number, number]),
-      ];
-
-      if (pts.length > 1) {
-        const halo = L.polyline(pts, { color: "#FFFFFF", weight: 8, opacity: 0.9 }).addTo(map);
-        const line = L.polyline(pts, {
+      if (roadPts.length > 1) {
+        const halo = L.polyline(roadPts, { color: "#FFFFFF", weight: 8, opacity: 0.9 }).addTo(map);
+        const line = L.polyline(roadPts, {
           color: "#3F5A0E",
-          weight: 4,
-          opacity: 0.9,
-          dashArray: "6 6",
+          weight: 4.5,
+          opacity: 0.95,
         }).addTo(map);
         linesRef.current.push(halo, line);
       }
@@ -180,7 +209,10 @@ export function InstructorRouteMap({
             <MapPin className="size-4 text-brand-olive" />
             Pickup route map
           </h2>
-          <p className="text-xs text-muted-foreground">{sourceLabel}</p>
+          <p className="text-xs text-muted-foreground">
+            {sourceLabel}
+            {routeMeta ? ` · ${routeMeta}` : ""}
+          </p>
         </div>
         {stops.length > 0 && (
           <a
