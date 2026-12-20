@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
@@ -59,9 +60,6 @@ export function ReportBreakdownButton({
     onError: (err: ApiError) => toast.error(err.message),
   });
 
-  const count = (r: string) =>
-    outcome?.affected_lessons.filter((l) => l.result === r).length ?? 0;
-
   function close() {
     setOpen(false);
     setReason("");
@@ -87,20 +85,17 @@ export function ReportBreakdownButton({
             </DialogTitle>
           </DialogHeader>
           {outcome ? (
-            <ul className="space-y-2 text-sm">
-              <li>{t("The car is off the road until a mechanic marks it fixed.")}</li>
-              {count("stopped") > 0 && (
-                <li>{t("Today's lesson was stopped and the learner got their hours back.")}</li>
-              )}
-              <li>
-                <b className="tabular-nums">{count("moved")}</b>{" "}
-                {t("lessons moved to another car at the same time. Learners were told.")}
-              </li>
-              <li>
-                <b className="tabular-nums">{count("needs_new_time")}</b>{" "}
-                {t("learners were asked to pick a new time. Staff can see them.")}
-              </li>
-            </ul>
+            <div className="space-y-2 text-sm text-muted-foreground">
+              <p className="font-medium text-foreground">
+                {vehicleName} is now marked off the road.
+              </p>
+              <p>
+                {outcome.affected_lessons.length > 0
+                  ? `${outcome.affected_lessons.length} upcoming lesson(s) were updated and learners were notified.`
+                  : "No upcoming lessons were affected."}
+              </p>
+              <p>Call a mechanic from the Cars page, and staff will mark it ready once fixed.</p>
+            </div>
           ) : (
             <div className="grid grid-cols-2 gap-2">
               {REASONS.map((r) => (
@@ -119,9 +114,18 @@ export function ReportBreakdownButton({
           )}
           <DialogFooter>
             {outcome ? (
-              <Button className="rounded-full" onClick={close}>
-                {t("Close")}
-              </Button>
+              <div className="flex w-full justify-end gap-2">
+                <Link
+                  href="/vehicles"
+                  onClick={close}
+                  className="inline-flex h-9 items-center rounded-full border border-input px-4 text-sm font-medium hover:bg-muted"
+                >
+                  Call mechanic
+                </Link>
+                <Button className="rounded-full" onClick={close}>
+                  Done
+                </Button>
+              </div>
             ) : (
               <Button
                 className="rounded-full bg-red-600 hover:bg-red-700"

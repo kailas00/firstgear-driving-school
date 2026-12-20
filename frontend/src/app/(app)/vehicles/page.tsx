@@ -9,7 +9,12 @@ import { RequireRole, useMe } from "@/lib/auth";
 import { formatPaise } from "@/lib/money";
 import type { PaginatedResponse, Vehicle } from "@/lib/types";
 import { StatusBadge } from "@/components/status-badge";
-import { FUEL_NOTE, useFuelEstimate } from "@/components/fleet/fuel-estimate";
+import { AddFuelDialog } from "@/components/fleet/add-fuel-dialog";
+import {
+  FUEL_NOTE,
+  rowCostPaise,
+  useFuelEstimate,
+} from "@/components/fleet/fuel-estimate";
 import { MechanicContactsCard } from "@/components/fleet/mechanic-contacts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -188,8 +193,9 @@ function VehiclesContent() {
 
   return (
     <div className="space-y-6">
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-semibold tracking-tight">Vehicles</h1>
+        <AddFuelDialog />
       </div>
 
       <Tabs defaultValue="fleet">
@@ -251,9 +257,9 @@ function VehiclesContent() {
                         className="text-xs text-muted-foreground tabular-nums"
                         title={FUEL_NOTE}
                       >
-                        Fuel, 30 days: ~{fuelById[v.id].est_litres} L ·{" "}
-                        {formatPaise(fuelById[v.id].est_cost_paise)} (
-                        {fuelById[v.id].mileage_kmpl_used} km/L)
+                        {fuelById[v.id].source === "recorded"
+                          ? `Fuel, 30 days: ${formatPaise(rowCostPaise(fuelById[v.id]))} (recorded)`
+                          : `Fuel, 30 days: ~${fuelById[v.id].est_litres} L · ${formatPaise(fuelById[v.id].est_cost_paise)} (${fuelById[v.id].mileage_kmpl_used} km/L)`}
                       </p>
                     )}
                   </CardContent>
@@ -264,6 +270,8 @@ function VehiclesContent() {
         </TabsContent>
 
         <TabsContent value="breakdowns" className="space-y-4">
+          <MechanicContactsCard title="Call mechanic for breakdowns" />
+
           <Card className="rounded-3xl">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
@@ -304,9 +312,7 @@ function VehiclesContent() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="bd-file">
-                    Photo or short video (JPEG/PNG ≤ 5 MB, MP4 ≤ 20 MB)
-                  </Label>
+                  <Label htmlFor="bd-file">Photo or video (optional)</Label>
                   <input
                     id="bd-file"
                     type="file"
@@ -370,15 +376,13 @@ function VehiclesContent() {
                       onClick={() => resolveBreakdown.mutate(b.id)}
                     >
                       <CheckCircle2 className="size-3.5" />
-                      <span>Resolve</span>
+                      <span>Mark fixed</span>
                     </Button>
                   )}
                 </CardContent>
               </Card>
             ))}
           </div>
-
-          <MechanicContactsCard title="Call mechanic for breakdowns" />
         </TabsContent>
 
         {canSeeAlerts && (
