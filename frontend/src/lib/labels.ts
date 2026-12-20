@@ -20,6 +20,7 @@ const STATUS: Record<string, string> = {
   TRIAL_BOOKED: "Trial booked",
   TRIAL_DONE: "Trial done",
   ENROLLED: "Joined",
+  PENDING_PAYMENT: "Waiting for first payment",
   CONVERTED: "Joined",
   LOST: "Not interested",
   // cars

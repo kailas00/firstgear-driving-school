@@ -193,6 +193,9 @@ def record_payment(
         )
         recompute_invoice_totals(locked)
         _sync_instalments(locked)
+        from apps.learners.purchase import activate_if_paid
+
+        activate_if_paid(locked, actor=actor)
         AuditLog.objects.create(
             actor=actor,
             action="PAYMENT_RECORDED",

@@ -94,6 +94,7 @@ class ParentLink(BaseModel):
 class Enrollment(BaseModel):
     # TODO(core): lesson countdown
     class Status(models.TextChoices):
+        PENDING_PAYMENT = "PENDING_PAYMENT", "Waiting for first payment"
         ACTIVE = "ACTIVE", "Active"
         COMPLETED = "COMPLETED", "Completed"
         CANCELLED = "CANCELLED", "Cancelled"

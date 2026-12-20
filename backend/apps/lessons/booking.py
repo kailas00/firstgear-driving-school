@@ -339,8 +339,20 @@ def learner_progress(learner) -> dict:
     )
     lessons_used = sync_enrollment_used(enrollment) if enrollment is not None else 0
     lessons_total = enrollment.lessons_total if enrollment is not None else 0
+    course_pending = None
+    if enrollment is None:
+        from apps.learners.purchase import pending_summary
+
+        pend = pending_summary(learner)
+        if pend is not None:
+            course_pending = {
+                "course_name": pend["course_name"],
+                "invoice_id": pend["invoice_id"],
+                "due_now_paise": pend["due_now_paise"],
+            }
     return {
         "learner_id": str(learner.id),
+        "course_pending": course_pending,
         "lessons_used": lessons_used,
         "lessons_total": lessons_total,
         "has_course": enrollment is not None,

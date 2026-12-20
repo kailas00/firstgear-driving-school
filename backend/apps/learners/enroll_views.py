@@ -12,6 +12,7 @@ from apps.core.permissions import HasRole
 from apps.courses.models import Course
 
 from .models import Enrollment, Learner
+from .purchase import close_enquiry as _close_enquiry
 
 MAX_HOURS = 60
 
@@ -51,6 +52,16 @@ class EnrollLearnerView(APIView):
 
         with transaction.atomic():
             Learner.objects.select_for_update().get(pk=learner.pk)
+            if Enrollment.objects.filter(
+                learner=learner, status=Enrollment.Status.PENDING_PAYMENT
+            ).exists():
+                return Response(
+                    {
+                        "detail": "Waiting for the learner's first payment; "
+                        "take the payment or cancel it first."
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
             if Enrollment.objects.filter(learner=learner, status=Enrollment.Status.ACTIVE).exists():
                 return Response(
                     {"detail": "This learner is already on a course. Finish or cancel it first."},
@@ -78,24 +89,3 @@ class EnrollLearnerView(APIView):
             {"enrollment_id": str(enrollment.id), "invoice_id": str(invoice.id), "hours": hours},
             status=status.HTTP_201_CREATED,
         )
-
-
-def _close_enquiry(learner, course, actor):
-    """Mark the learner's open enquiry as won, so it leaves the Inbox."""
-    from apps.crm.models import Enquiry
-    from apps.crm.pipeline import TransitionError, change_status
-
-    phone = learner.user.phone
-    if not phone:
-        return
-    for enq in Enquiry.objects.filter(contact__phone=phone, converted_learner__isnull=True).exclude(
-        status__in=[Enquiry.Status.ENROLLED, Enquiry.Status.LOST]
-    ):
-        try:
-            enq.converted_learner = learner
-            enq.save(update_fields=["converted_learner", "updated_at"])
-            change_status(enq, Enquiry.Status.ENROLLED, actor=actor)
-        except TransitionError:
-            # Not allowed from this stage (e.g. brand new): leave it for staff to close.
-            enq.converted_learner = None
-            enq.save(update_fields=["converted_learner", "updated_at"])

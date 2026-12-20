@@ -67,6 +67,7 @@ interface InvoiceDetail extends InvoiceRow {
 }
 
 const METHOD_LABELS = { CASH: "Cash", UPI: "UPI", CARD: "Card" };
+const ONLINE_LABELS: Record<string, string> = { RAZORPAY: "Paid online" };
 
 type FeeFilter = "due" | "paid" | "all";
 
@@ -679,7 +680,9 @@ function BillingContent() {
                         minute: "2-digit",
                       });
                       const method =
-                        METHOD_LABELS[p.method as keyof typeof METHOD_LABELS] ?? p.method;
+                        METHOD_LABELS[p.method as keyof typeof METHOD_LABELS] ??
+                        ONLINE_LABELS[p.method] ??
+                        p.method;
                       return (
                         <li
                           key={p.id}
@@ -710,7 +713,9 @@ function BillingContent() {
                             <p className="text-muted-foreground">
                               {isStaff && p.received_by_name
                                 ? `${isUndoEntry ? t("Undone by") : t("Taken by")} ${p.received_by_name} · `
-                                : ""}
+                                : isStaff && p.method === "RAZORPAY"
+                                  ? `${t("Paid online by the learner")} · `
+                                  : ""}
                               {when}
                               {p.reference ? ` · ${p.reference}` : ""}
                             </p>

@@ -8,6 +8,7 @@ import { ApiError, apiFetch } from "@/lib/api";
 import { RequireRole, useMe } from "@/lib/auth";
 import { formatPaise } from "@/lib/money";
 import { StatusBadge } from "@/components/status-badge";
+import { statusLabel } from "@/lib/labels";
 import { EnrollPanel } from "@/components/learner/enroll-panel";
 import { PickupPicker } from "@/components/learner/pickup-picker";
 import { Badge } from "@/components/ui/badge";
@@ -203,16 +204,27 @@ function Learner360Content() {
                   </p>
                 </div>
               ))}
-              {isStaffViewer && !(d.enrollments ?? []).some((e) => e.status === "ACTIVE") && (
-                <div className="sm:col-span-2">
-                  <EnrollPanel learnerId={d.profile.id} />
-                </div>
-              )}
+              {isStaffViewer && (() => {
+                const enr = d.enrollments ?? [];
+                const waiting = enr.find((e) => e.status === "PENDING_PAYMENT");
+                if (waiting) {
+                  return (
+                    <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 sm:col-span-2">
+                      Waiting for first payment of {waiting.course_name}. Take the payment on the bill, or ask them to cancel it.
+                    </div>
+                  );
+                }
+                return enr.some((e) => e.status === "ACTIVE") ? null : (
+                  <div className="sm:col-span-2">
+                    <EnrollPanel learnerId={d.profile.id} />
+                  </div>
+                );
+              })()}
               {(d.enrollments ?? []).map((e) => (
                 <div key={e.id}>
                   <p className="text-xs text-muted-foreground">{e.course_name}</p>
                   <p className="font-medium tabular-nums">
-                    {e.lessons_used}/{e.lessons_total} hours used · {e.status}
+                    {e.lessons_used}/{e.lessons_total} hours used · {statusLabel(e.status)}
                   </p>
                 </div>
               ))}

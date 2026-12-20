@@ -11,6 +11,8 @@ import { AttendancePin } from "@/components/credits/attendance-pin";
 import { formatPaise } from "@/lib/money";
 import { useT } from "@/lib/i18n";
 import { EmailNudge } from "@/components/account/email-nudge";
+import { ChooseCourseCard } from "@/components/learner/choose-course-card";
+import { PURCHASE_KEY, type PurchaseState } from "@/components/learner/purchase-types";
 
 interface LessonRow {
   id: string;
@@ -57,10 +59,22 @@ export function LearnerHome({ role }: { role: "LEARNER" | "PARENT" }) {
     enabled: role === "LEARNER",
   });
   const noCourse = role === "LEARNER" && progress.data?.has_course === false;
-  const invoices = useQuery<InvoiceRow[]>({
+  const [justPaid, setJustPaid] = useState(false);
+  const purchase = useQuery<PurchaseState>({
+    queryKey: PURCHASE_KEY,
+    queryFn: () => apiFetch<PurchaseState>("/api/learners/me/purchase"),
+    enabled: noCourse,
+  });
+  const pendingInvoiceId = noCourse ? purchase.data?.pending?.invoice_id : undefined;
+  const invoicesAll = useQuery<InvoiceRow[]>({
     queryKey: ["invoices-home"],
     queryFn: () => apiFetch<InvoiceRow[]>("/api/billing/invoices"),
   });
+  // The pending course bill is paid inside the "Finish your payment" card, so keep it out of Fees.
+  const invoices = {
+    ...invoicesAll,
+    data: invoicesAll.data?.filter((i) => i.id !== pendingInvoiceId),
+  };
 
   const qc = useQueryClient();
   const nextScheduled = (lessons.data ?? []).find((l) => l.status === "SCHEDULED");
@@ -108,8 +122,21 @@ export function LearnerHome({ role }: { role: "LEARNER" | "PARENT" }) {
 
   return (
     <div className="space-y-6">
+      {(noCourse || justPaid) && (
+        <section className="space-y-3">
+          {!justPaid && (
+            <h2 className="text-xl font-semibold tracking-tight">
+              {purchase.data?.pending ? t("Finish your payment") : t("Start your course")}
+            </h2>
+          )}
+          <ChooseCourseCard
+            requested={progress.data?.course_requested ?? ""}
+            onPaid={() => setJustPaid(true)}
+          />
+        </section>
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
-        <Link href="/schedule" className="group rounded-3xl border bg-card p-6 transition-colors hover:border-foreground/30">
+        {!noCourse && <Link href="/schedule" className="group rounded-3xl border bg-card p-6 transition-colors hover:border-foreground/30">
           <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
             <CalendarDays className="size-4 text-brand-olive" /> {t("Your next lesson")}
           </p>
@@ -142,9 +169,9 @@ export function LearnerHome({ role }: { role: "LEARNER" | "PARENT" }) {
               </p>
             </>
           )}
-        </Link>
+        </Link>}
 
-        <a
+        {!(noCourse && !purchase.data?.pending) && <a
           href="#pay-fees"
           className={`group rounded-3xl border p-6 transition-colors hover:border-foreground/30 ${
             due > 0 ? "bg-accent text-accent-foreground" : "bg-card"
@@ -174,12 +201,12 @@ export function LearnerHome({ role }: { role: "LEARNER" | "PARENT" }) {
               )}
             </>
           )}
-        </a>
+        </a>}
       </div>
 
       <EmailNudge />
 
-      <section id="pay-fees" className="space-y-3 rounded-3xl border bg-card p-5 sm:p-6">
+      {!(noCourse && !purchase.data?.pending) && <section id="pay-fees" className="space-y-3 rounded-3xl border bg-card p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-lg font-semibold">
             <Receipt className="size-5 text-brand-olive" /> {t("Pay your fees")}
@@ -238,7 +265,7 @@ export function LearnerHome({ role }: { role: "LEARNER" | "PARENT" }) {
             }}
           />
         )}
-      </section>
+      </section>}
 
       <div className="space-y-3">
         <h2 className="text-lg font-semibold">{t("What would you like to do?")}</h2>

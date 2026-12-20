@@ -7,6 +7,7 @@ from .guardian_views import (
     MyGuardiansView,
 )
 from .enroll_views import EnrollLearnerView
+from .purchase_views import MyPurchaseCancelView, MyPurchaseView
 from .views import LearnerOverviewView, LearnerViewSet
 
 router = DefaultRouter(trailing_slash=False)
@@ -14,6 +15,8 @@ router.register("learners", LearnerViewSet, basename="learner")
 urlpatterns = [
     path("learners/overview", LearnerOverviewView.as_view(), name="learner-overview"),
     path("learners/me/guardians", MyGuardiansView.as_view(), name="my-guardians"),
+    path("learners/me/purchase", MyPurchaseView.as_view(), name="my-purchase"),
+    path("learners/me/purchase/cancel", MyPurchaseCancelView.as_view(), name="my-purchase-cancel"),
     path("learners/<uuid:learner_id>/enroll", EnrollLearnerView.as_view(), name="learner-enroll"),
     path(
         "learners/me/guardians/<uuid:link_id>",
