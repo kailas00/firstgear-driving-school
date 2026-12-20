@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 FOOTER_USER = (
     "\n\n--\nYou get this because email reminders are on for your FirstGear account. "
-    "You can turn them off under Profile."
+    "You can turn them off on your account page."
 )
 FOOTER_CONTACT = "\n\n--\nYou get this because you gave this address to FirstGear driving school."
 
