@@ -252,10 +252,13 @@ export function DemoLiveMap() {
         )}
       </div>
       <div ref={holder} className="relative z-0 isolate h-96 w-full bg-muted" />
+      {full?.road_route === false && (
+        <p className="mx-5 mb-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          Road route could not load. Showing straight lines between stops. Try again later.
+        </p>
+      )}
       <p className="px-5 py-2 text-[11px] text-muted-foreground">
-        {full?.road_route === false
-          ? "Demo car. The road map service didn't answer, so the line is straight between stops for now."
-          : "Demo car on real roads. Numbers show the order of pickups, planned as the shortest round from the school (S) and back. It drives at normal city speed, about 25 km/h."}
+        Demo car on real roads. Numbers show the order of pickups, planned as the shortest round from the school (S) and back. It drives at normal city speed, about 25 km/h.
       </p>
     </div>
   );

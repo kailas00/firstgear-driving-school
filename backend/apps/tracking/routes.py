@@ -71,3 +71,83 @@ def estimate_eta_with_method(
     km = haversine_km(lat1, lng1, lat2, lng2)
     minutes = max(1, round((km / max(speed, 1.0)) * 60.0))
     return minutes, "haversine"
+
+
+# Public routing servers only offer the car profile; that is fine for scooters on Pune city roads.
+ROAD_SERVERS = (
+    "https://router.project-osrm.org/route/v1/driving",
+    "https://routing.openstreetmap.de/routed-car/route/v1/driving",
+)
+ROAD_TIMEOUT_S = 6
+ROAD_BUDGET_S = 20
+ROAD_CACHE_TTL = 6 * 60 * 60
+
+
+def _fetch_road_leg(points: list[tuple[float, float]], deadline: float):
+    """Try each server (public OSRM gets one retry). Return (path, distance_m, duration_s) or None."""
+    import time
+
+    coords = ";".join(f"{lng:.5f},{lat:.5f}" for lat, lng in points)
+    query = "?overview=full&geometries=geojson"
+    for idx, base in enumerate(ROAD_SERVERS):
+        for _attempt in range(2 if idx == 0 else 1):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.5:
+                return None
+            try:
+                resp = requests.get(f"{base}/{coords}{query}", timeout=min(ROAD_TIMEOUT_S, remaining))
+                if resp.status_code == 200:
+                    route = resp.json()["routes"][0]
+                    geom = route["geometry"]["coordinates"]
+                    if len(geom) >= 2:
+                        return (
+                            [[pt[1], pt[0]] for pt in geom],
+                            int(round(float(route["distance"]))),
+                            int(round(float(route["duration"]))),
+                        )
+            except Exception:
+                pass
+    return None
+
+
+def road_route(points: list[tuple[float, float]]) -> dict:
+    """Road geometry through `points`; legs that cannot be routed fall back to straight lines."""
+    import time
+
+    key = "road_route:" + ";".join(f"{round(lat, 5)},{round(lng, 5)}" for lat, lng in points)
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+
+    deadline = time.monotonic() + ROAD_BUDGET_S
+    whole = _fetch_road_leg(points, deadline)
+    if whole is not None:
+        result = {"path": whole[0], "distance_m": whole[1], "duration_s": whole[2], "source": "road"}
+        cache.set(key, result, timeout=ROAD_CACHE_TTL)
+        return result
+
+    path: list[list[float]] = []
+    dist = dur = 0
+    straight = 0
+    for a, b in zip(points, points[1:]):
+        leg = _fetch_road_leg([a, b], deadline)
+        if leg is None:
+            straight += 1
+            seg = [[a[0], a[1]], [b[0], b[1]]]
+            km = haversine_km(a[0], a[1], b[0], b[1])
+            dist += int(km * 1000)
+        else:
+            seg = leg[0]
+            dist += leg[1]
+            dur += leg[2]
+        path.extend(seg if not path else seg[1:])
+    result = {
+        "path": path,
+        "distance_m": dist or None,
+        "duration_s": dur or None,
+        "source": "straight" if straight else "road",
+        "straight_legs": straight,
+    }
+    if not straight:
+        cache.set(key, result, timeout=ROAD_CACHE_TTL)
+    return result

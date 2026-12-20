@@ -5,6 +5,7 @@ from .route_views import (
     OnMyWayView,
     PickupRouteDetailView,
     PickupRouteListCreateView,
+    RoadRouteView,
     SimulateStepView,
 )
 from .demo_live import DemoLiveView
@@ -12,6 +13,7 @@ from .views import LessonLatestPingView, LessonPingView
 
 urlpatterns = [
     path("tracking/demo/live", DemoLiveView.as_view(), name="tracking-demo-live"),
+    path("tracking/road-route", RoadRouteView.as_view(), name="tracking-road-route"),
     path("tracking/routes", PickupRouteListCreateView.as_view(), name="tracking-routes"),
     path(
         "tracking/routes/<uuid:route_id>",

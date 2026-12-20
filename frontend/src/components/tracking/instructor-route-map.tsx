@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Map as LeafletMap, Marker, Polyline } from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { ExternalLink, MapPin } from "lucide-react";
+import { apiFetch } from "@/lib/api";
 
 export interface InstructorMapStop {
   order: number;
@@ -18,6 +19,13 @@ export interface InstructorMapStop {
   pickup_mode: string;
   lat: number;
   lng: number;
+}
+
+interface RoadRouteResponse {
+  path: [number, number][];
+  distance_m: number | null;
+  duration_s: number | null;
+  source: "road" | "straight";
 }
 
 export interface DepotPoint {
@@ -94,6 +102,9 @@ export function InstructorRouteMap({
   const markersRef = useRef<Marker[]>([]);
   const linesRef = useRef<Polyline[]>([]);
   const [routeMeta, setRouteMeta] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [fallback, setFallback] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!holder.current) return;
@@ -103,36 +114,52 @@ export function InstructorRouteMap({
       ...stops.map((s) => [s.lat, s.lng] as [number, number]),
     ];
 
+    setLoading(pts.length > 1);
+    setFallback(false);
+
     const loadRoadRoute = async (): Promise<[number, number][]> => {
       if (pts.length < 2) return pts;
       try {
-        const coords = pts.map(([lat, lng]) => `${lng},${lat}`).join(";");
-        const res = await fetch(
-          `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`
+        const q = pts.map(([lat, lng]) => `${lat.toFixed(5)},${lng.toFixed(5)}`).join(";");
+        const res = await apiFetch<RoadRouteResponse>(
+          `/api/tracking/road-route?points=${encodeURIComponent(q)}`
         );
-        if (!res.ok) return pts;
-        const json = (await res.json()) as {
-          routes?: {
-            distance?: number;
-            duration?: number;
-            geometry?: { coordinates?: [number, number][] };
-          }[];
-        };
-        const route = json.routes?.[0];
-        const raw = route?.geometry?.coordinates;
-        if (!raw || raw.length < 2) return pts;
-        if (!cancelled && typeof route?.distance === "number" && typeof route?.duration === "number") {
-          const km = (route.distance / 1000).toFixed(1);
-          const mins = Math.max(1, Math.round(route.duration / 60));
+        if (cancelled) return pts;
+        if (res.source === "straight") setFallback(true);
+        if (typeof res.distance_m === "number" && typeof res.duration_s === "number") {
+          const km = (res.distance_m / 1000).toFixed(1);
+          const mins = Math.max(1, Math.round(res.duration_s / 60));
           setRouteMeta(`${km} km · ~${mins} min by road`);
+        } else {
+          setRouteMeta(null);
         }
-        return raw.map(([lng, lat]) => [lat, lng]);
+        return res.path.length > 1 ? res.path : pts;
       } catch {
+        if (!cancelled) {
+          setFallback(true);
+          setRouteMeta(null);
+        }
         return pts;
       }
     };
 
-    Promise.all([import("leaflet"), loadRoadRoute()]).then(([L, roadPts]) => {
+    const drawLine = (L: typeof import("leaflet"), roadPts: [number, number][]) => {
+      const map = mapRef.current;
+      if (cancelled || !map) return;
+      linesRef.current.forEach((l) => l.remove());
+      linesRef.current = [];
+      if (roadPts.length > 1) {
+        const halo = L.polyline(roadPts, { color: "#FFFFFF", weight: 8, opacity: 0.9 }).addTo(map);
+        const line = L.polyline(roadPts, {
+          color: "#3F5A0E",
+          weight: 4.5,
+          opacity: 0.95,
+        }).addTo(map);
+        linesRef.current.push(halo, line);
+      }
+    };
+
+    import("leaflet").then((L) => {
       if (cancelled || !holder.current) return;
       if (!mapRef.current) {
         mapRef.current = L.map(holder.current, {
@@ -150,16 +177,6 @@ export function InstructorRouteMap({
       linesRef.current.forEach((l) => l.remove());
       markersRef.current = [];
       linesRef.current = [];
-
-      if (roadPts.length > 1) {
-        const halo = L.polyline(roadPts, { color: "#FFFFFF", weight: 8, opacity: 0.9 }).addTo(map);
-        const line = L.polyline(roadPts, {
-          color: "#3F5A0E",
-          weight: 4.5,
-          opacity: 0.95,
-        }).addTo(map);
-        linesRef.current.push(halo, line);
-      }
 
       const depotLabel = document.createElement("span");
       depotLabel.textContent = depot.name;
@@ -187,11 +204,20 @@ export function InstructorRouteMap({
       } else {
         map.setView([depot.lat, depot.lng], 13);
       }
+
+      // Pins are up; now find the road route without blocking the map.
+      linesRef.current.forEach((l) => l.remove());
+      linesRef.current = [];
+      loadRoadRoute().then((roadPts) => {
+        if (cancelled) return;
+        setLoading(false);
+        drawLine(L, roadPts);
+      });
     });
     return () => {
       cancelled = true;
     };
-  }, [depot, stops, activeLessonId, onSelectStop]);
+  }, [depot, stops, activeLessonId, onSelectStop, attempt]);
 
   useEffect(
     () => () => {
@@ -230,6 +256,21 @@ export function InstructorRouteMap({
         )}
       </div>
       <div ref={holder} className="relative z-0 isolate h-80 w-full bg-muted sm:h-96" />
+      {loading && (
+        <p className="px-5 pt-2 text-xs text-muted-foreground">Finding the road route…</p>
+      )}
+      {fallback && !loading && (
+        <div className="mx-5 mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          <span>Road route could not load. Showing straight lines between stops. Try again later.</span>
+          <button
+            type="button"
+            onClick={() => setAttempt((n) => n + 1)}
+            className="rounded-full border border-amber-400 px-2.5 py-0.5 font-medium hover:bg-amber-100"
+          >
+            Try again
+          </button>
+        </div>
+      )}
       <p className="px-5 py-2 text-xs text-muted-foreground">
         <strong>S</strong> is the school depot. Numbered pins show your assigned pickups in time order.
       </p>

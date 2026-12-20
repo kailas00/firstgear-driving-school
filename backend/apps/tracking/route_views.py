@@ -1,3 +1,4 @@
+import math
 from datetime import timedelta
 from decimal import Decimal
 
@@ -18,7 +19,7 @@ from apps.lessons.models import Lesson
 from apps.notifications.senders import notify_users
 
 from .models import LocationPing, PickupRoute, PickupStop
-from .routes import compute_route_path
+from .routes import compute_route_path, road_route
 
 ON_MY_WAY_WINDOW_BEFORE = timedelta(minutes=30)
 
@@ -278,3 +279,28 @@ class SimulateStepView(APIView):
             },
             status=status.HTTP_201_CREATED,
         )
+
+
+class RoadRouteView(APIView):
+    """GET /api/tracking/road-route?points=lat,lng;lat,lng - cached road geometry for the map."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        raw = str(request.query_params.get("points") or "")
+        points: list[tuple[float, float]] = []
+        try:
+            for part in raw.split(";"):
+                lat_s, lng_s = part.split(",")
+                lat, lng = float(lat_s), float(lng_s)
+                if not (math.isfinite(lat) and math.isfinite(lng)):
+                    raise ValueError
+                points.append((lat, lng))
+        except ValueError:
+            return Response({"detail": "points must look like lat,lng;lat,lng"}, status=status.HTTP_400_BAD_REQUEST)
+        if not 2 <= len(points) <= 25:
+            return Response({"detail": "Send between 2 and 25 points."}, status=status.HTTP_400_BAD_REQUEST)
+        for lat, lng in points:
+            if not (SERVICE_LAT[0] <= lat <= SERVICE_LAT[1] and SERVICE_LNG[0] <= lng <= SERVICE_LNG[1]):
+                return Response({"detail": "A point is outside the Pune service area."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(road_route(points))
