@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Wrench } from "lucide-react";
 import { toast } from "sonner";
@@ -22,6 +23,9 @@ interface MaintenanceRow {
 export default function MaintenancePage() {
   const { data: me } = useMe();
   const qc = useQueryClient();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [cost, setCost] = useState("");
+  const [note, setNote] = useState("");
 
   const { data: tasks = [], isLoading } = useQuery<MaintenanceRow[]>({
     queryKey: ["maintenance-tasks"],
@@ -30,13 +34,19 @@ export default function MaintenancePage() {
   });
 
   const completeMutation = useMutation({
-    mutationFn: (id: string) =>
-      apiFetch(`/api/recovery/maintenance/${id}/complete`, {
+    mutationFn: (v: { id: string; cost: string; note: string }) =>
+      apiFetch(`/api/recovery/maintenance/${v.id}/complete`, {
         method: "POST",
-        body: JSON.stringify({}),
+        body: JSON.stringify({
+          cost_paise: Math.round((Number(v.cost) || 0) * 100),
+          remarks: v.note.trim(),
+        }),
       }),
     onSuccess: () => {
       toast.success("Maintenance marked done.");
+      setOpenId(null);
+      setCost("");
+      setNote("");
       qc.invalidateQueries({ queryKey: ["maintenance-tasks"] });
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : "Failed."),
@@ -86,13 +96,36 @@ export default function MaintenancePage() {
                     size="sm"
                     variant="outline"
                     className="rounded-full"
-                    disabled={completeMutation.isPending}
-                    onClick={() => completeMutation.mutate(t.id)}
+                    onClick={() => setOpenId(openId === t.id ? null : t.id)}
                   >
                     Mark done
                   </Button>
                 )}
               </div>
+              {openId === t.id && (
+                <form
+                  className="flex w-full flex-wrap items-end gap-3 border-t pt-3"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    completeMutation.mutate({ id: t.id, cost, note });
+                  }}
+                >
+                  <label className="space-y-1 text-xs font-medium text-muted-foreground">
+                    Cost (₹, optional)
+                    <input type="number" min="0" step="0.01" inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} className="block h-10 w-32 rounded-xl border border-input bg-background px-3 text-sm" />
+                  </label>
+                  <label className="min-w-40 flex-1 space-y-1 text-xs font-medium text-muted-foreground">
+                    Note (optional)
+                    <input type="text" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} className="block h-10 w-full rounded-xl border border-input bg-background px-3 text-sm" placeholder="What was done, garage name" />
+                  </label>
+                  <Button type="submit" size="sm" className="rounded-full" disabled={completeMutation.isPending}>
+                    Save as done
+                  </Button>
+                  <p className="w-full text-xs text-muted-foreground">
+                    A cost entered here is saved as a service record and counted in this car&apos;s costs.
+                  </p>
+                </form>
+              )}
             </CardContent>
           </Card>
         ))}

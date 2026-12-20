@@ -106,9 +106,24 @@ def fuel_estimate_by_vehicle(start: date, end: date) -> dict:
             (r["end"] - r["start"]).total_seconds() / 60.0
         )
 
+    from django.db.models import Count, Sum
+
+    from .models import FuelLog
+
+    actual = {
+        r["vehicle_id"]: r
+        for r in FuelLog.objects.filter(filled_on__gte=start, filled_on__lte=end)
+        .values("vehicle_id")
+        .annotate(paise=Sum("cost_paise"), n=Count("id"))
+    }
+
     vehicles = []
     for v in Vehicle.objects.order_by("name"):
         est = estimate_fuel(v, minutes.get(v.id, 0.0))
+        a = actual.get(v.id)
+        est["actual_paise"] = int(a["paise"]) if a else 0
+        est["actual_entries"] = a["n"] if a else 0
+        est["source"] = "recorded" if a else "estimate"
         vehicles.append(
             {
                 "vehicle_id": str(v.id),
@@ -124,5 +139,17 @@ def fuel_estimate_by_vehicle(start: date, end: date) -> dict:
         "est_km": round(sum(x["est_km"] for x in vehicles), 1),
         "est_litres": round(sum(x["est_litres"] for x in vehicles), 2),
         "est_cost_paise": sum(x["est_cost_paise"] for x in vehicles),
+        "actual_paise": sum(x["actual_paise"] for x in vehicles),
+        "actual_entries": sum(x["actual_entries"] for x in vehicles),
     }
-    return {"from": start.isoformat(), "to": end.isoformat(), "vehicles": vehicles, "totals": totals}
+    recorded = sum(1 for x in vehicles if x["source"] == "recorded")
+    if recorded == 0:
+        totals["total_source"] = "estimate"
+    elif recorded == len(vehicles):
+        totals["total_source"] = "recorded"
+    else:
+        totals["total_source"] = "mixed"
+    totals["recorded_vehicles"] = recorded
+    totals["vehicle_count"] = len(vehicles)
+    return {"from": start.isoformat(), "to": end.isoformat(), "vehicles": vehicles,
+        "totals": totals, "total_source": totals["total_source"]}

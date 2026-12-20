@@ -12,6 +12,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
+from apps.core.audit import log_audit
 from apps.core.permissions import HasRole, IsStaffOrOwner
 from apps.learners.models import ParentLink
 from apps.notifications.senders import notify_user
@@ -28,10 +29,25 @@ from .rules import (
 REMINDER_DAYS = (30, 14, 3)
 
 
+def _serialize_attempt(attempt) -> dict | None:
+    if attempt is None:
+        return None
+    return {
+        "id": str(attempt.id),
+        "test_date": attempt.test_date.isoformat(),
+        "result": attempt.result,
+        "remarks": attempt.remarks,
+    }
+
+
 def _serialize_record(record: LicenceRecord, today) -> dict:
     eligible = test_eligible_from(record)
     expires = ll_expires_on(record)
+    latest = max(
+        record.test_attempts.all(), key=lambda a: (a.test_date, a.created_at), default=None
+    )
     return {
+        "latest_attempt": _serialize_attempt(latest),
         "id": str(record.id),
         "learner_id": str(record.learner_id),
         "learner_name": record.learner.user.get_full_name() or record.learner.user.username,
@@ -53,7 +69,7 @@ class LicenceDeadlinesView(APIView):
 
     def get(self, request):
         today = timezone.localdate()
-        qs = LicenceRecord.objects.select_related("learner__user")
+        qs = LicenceRecord.objects.select_related("learner__user").prefetch_related("test_attempts")
         if request.user.role == User.Role.LEARNER:
             qs = qs.filter(learner__user=request.user)
         elif request.user.role == User.Role.PARENT:
@@ -122,6 +138,54 @@ class BookTestAttemptView(APIView):
             },
             status=status.HTTP_201_CREATED,
         )
+
+
+class TestResultSerializer(serializers.Serializer):
+    result = serializers.ChoiceField(choices=[TestAttempt.Result.PASSED, TestAttempt.Result.FAILED])
+    notes = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
+
+
+class TestAttemptResultView(APIView):
+    permission_classes = [IsStaffOrOwner]
+
+    def post(self, request, attempt_id):
+        serializer = TestResultSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        attempt = get_object_or_404(
+            TestAttempt.objects.select_related("licence"), pk=attempt_id
+        )
+        if attempt.test_date > timezone.localdate():
+            return Response(
+                {"detail": "This test is in the future. Record the result on or after the test date."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if attempt.result != TestAttempt.Result.PENDING and request.user.role != User.Role.OWNER:
+            return Response(
+                {"detail": "A result is already recorded. Only the owner can change it."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        previous = attempt.result
+        attempt.result = serializer.validated_data["result"]
+        notes = serializer.validated_data["notes"].strip()
+        if notes:
+            attempt.remarks = notes
+        attempt.save(update_fields=["result", "remarks", "updated_at"])
+        licence = attempt.licence
+        licence.stage = (
+            LicenceRecord.Stage.PASSED
+            if attempt.result == TestAttempt.Result.PASSED
+            else LicenceRecord.Stage.FAILED
+        )
+        licence.save(update_fields=["stage", "updated_at"])
+        log_audit(
+            request.user,
+            "TEST_RESULT_RECORDED",
+            "TestAttempt",
+            str(attempt.id),
+            request=request,
+            metadata={"result": attempt.result, "previous": previous},
+        )
+        return Response(_serialize_attempt(attempt))
 
 
 @method_decorator(csrf_exempt, name="dispatch")

@@ -55,6 +55,192 @@ interface PayrollRun {
   }[];
 }
 
+interface ExpenseRow {
+  id: string;
+  category: string;
+  vehicle: string | null;
+  amount_paise: number;
+  date: string;
+  description: string;
+}
+
+const EXPENSE_CATEGORIES: [string, string][] = [
+  ["RENT", "Rent"],
+  ["INSURANCE", "Insurance"],
+  ["REPAIR", "Repair"],
+  ["SALARY", "Salary"],
+  ["UTILITIES", "Utilities"],
+  ["MAINTENANCE", "Maintenance"],
+  ["FUEL", "Fuel"],
+  ["OTHER", "Other"],
+];
+
+const categoryLabel = (c: string) => EXPENSE_CATEGORIES.find(([k]) => k === c)?.[1] ?? c;
+
+function ExpensesTab({
+  from,
+  to,
+  today,
+  vehicles,
+  canDelete,
+}: {
+  from: string;
+  to: string;
+  today: string;
+  vehicles: { vehicle_id: string; vehicle_name: string }[];
+  canDelete: boolean;
+}) {
+  const qc = useQueryClient();
+  const [date, setDate] = useState(today);
+  const [category, setCategory] = useState("RENT");
+  const [amount, setAmount] = useState("");
+  const [note, setNote] = useState("");
+  const [vehicle, setVehicle] = useState("");
+
+  const { data: expenses = [] } = useQuery<ExpenseRow[]>({
+    queryKey: ["reports-expenses", from, to],
+    queryFn: () => apiFetch(`/api/reports/expenses?from=${from}&to=${to}`),
+  });
+
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["reports-expenses"] });
+    qc.invalidateQueries({ queryKey: ["reports-vehicles"] });
+  };
+
+  const add = useMutation({
+    mutationFn: () =>
+      apiFetch("/api/reports/expenses", {
+        method: "POST",
+        body: JSON.stringify({
+          date,
+          category,
+          amount_paise: Math.round(Number(amount) * 100),
+          description: note.trim(),
+          vehicle: vehicle || null,
+        }),
+      }),
+    onSuccess: () => {
+      toast.success("Expense added.");
+      setAmount("");
+      setNote("");
+      refresh();
+    },
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : "Could not add expense."),
+  });
+
+  const remove = useMutation({
+    mutationFn: (id: string) => apiFetch(`/api/reports/expenses/${id}`, { method: "DELETE" }),
+    onSuccess: () => {
+      toast.success("Expense deleted.");
+      refresh();
+    },
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : "Could not delete."),
+  });
+
+  const amountOk = Number(amount) > 0;
+  const field = "h-10 rounded-xl border border-input bg-background px-3 text-sm";
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        Keep a record of rent, insurance, repairs and other costs here. Pick a car and the cost is
+        added to that car&apos;s total on the Vehicles tab. Costs with no car are kept for your records only.
+      </p>
+      <Card className="rounded-3xl">
+        <CardContent className="pt-6">
+          <form
+            className="flex flex-wrap items-end gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (amountOk) add.mutate();
+            }}
+          >
+            <label className="space-y-1 text-xs font-medium text-muted-foreground">
+              Date
+              <input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} className={`${field} block`} required />
+            </label>
+            <label className="space-y-1 text-xs font-medium text-muted-foreground">
+              Category
+              <select value={category} onChange={(e) => setCategory(e.target.value)} className={`${field} block`}>
+                {EXPENSE_CATEGORIES.map(([k, label]) => (
+                  <option key={k} value={k}>{label}</option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1 text-xs font-medium text-muted-foreground">
+              Amount (₹)
+              <input type="number" min="1" step="0.01" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className={`${field} block w-32`} required />
+            </label>
+            <label className="space-y-1 text-xs font-medium text-muted-foreground">
+              Car (optional)
+              <select value={vehicle} onChange={(e) => setVehicle(e.target.value)} className={`${field} block`}>
+                <option value="">Whole school</option>
+                {vehicles.map((v) => (
+                  <option key={v.vehicle_id} value={v.vehicle_id}>{v.vehicle_name}</option>
+                ))}
+              </select>
+            </label>
+            <label className="min-w-40 flex-1 space-y-1 text-xs font-medium text-muted-foreground">
+              Note
+              <input type="text" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} className={`${field} block w-full`} placeholder="e.g. December rent" />
+            </label>
+            <Button type="submit" className="rounded-full" disabled={!amountOk || add.isPending}>
+              Add expense
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+      <Card className="rounded-3xl">
+        <CardContent className="overflow-x-auto p-0">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b text-xs uppercase text-muted-foreground">
+              <tr>
+                <th className="px-4 py-3">Date</th>
+                <th className="px-4 py-3">Category</th>
+                <th className="px-4 py-3">Note</th>
+                <th className="px-4 py-3 text-right">Amount</th>
+                {canDelete && <th className="px-4 py-3" />}
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {expenses.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-4 py-6 text-center text-muted-foreground">
+                    No expenses between {from} and {to}.
+                  </td>
+                </tr>
+              )}
+              {expenses.map((x) => (
+                <tr key={x.id}>
+                  <td className="px-4 py-3 tabular-nums">{x.date}</td>
+                  <td className="px-4 py-3">{categoryLabel(x.category)}</td>
+                  <td className="px-4 py-3 text-muted-foreground">{x.description || "—"}</td>
+                  <td className="px-4 py-3 text-right font-medium tabular-nums">{rupees(x.amount_paise)}</td>
+                  {canDelete && (
+                    <td className="px-4 py-3 text-right">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="rounded-full text-destructive"
+                        disabled={remove.isPending}
+                        onClick={() => {
+                          if (window.confirm(`Delete this ${rupees(x.amount_paise)} expense?`)) remove.mutate(x.id);
+                        }}
+                      >
+                        Delete
+                      </Button>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 export default function ReportsPage() {
   const { data: me } = useMe();
   const qc = useQueryClient();
@@ -151,6 +337,7 @@ export default function ReportsPage() {
           <TabsTrigger value="revenue">Revenue</TabsTrigger>
           <TabsTrigger value="vehicles">Vehicles</TabsTrigger>
           <TabsTrigger value="fuel">Fuel</TabsTrigger>
+          <TabsTrigger value="expenses">Expenses</TabsTrigger>
           <TabsTrigger value="payroll">Payroll</TabsTrigger>
         </TabsList>
 
@@ -274,6 +461,10 @@ export default function ReportsPage() {
               </table>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="expenses" className="pt-4">
+          <ExpensesTab from={from} to={to} today={today} vehicles={veh?.vehicles ?? []} canDelete={isOwner} />
         </TabsContent>
 
         <TabsContent value="payroll" className="space-y-4 pt-4">

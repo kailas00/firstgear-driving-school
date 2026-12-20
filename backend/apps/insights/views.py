@@ -157,9 +157,13 @@ class InsightsSummaryView(APIView):
                     for r in revenue_rows
                 ],
                 "car_costs": car_costs,
+                "car_costs_records": sum(
+                    1 for v in vehicles if fuel_by_vehicle.get(v["id"]) or service_by_vehicle.get(v["id"])
+                ),
                 "utilisation": utilisation,
                 "first_try_pass_rate": {
                     "value": pass_rate,
+                    "sample_size": total_tested,
                     "unit": "pct",
                     "note": (
                         f"{passed_first} of {total_tested} learners passed first attempt"

@@ -87,3 +87,68 @@ class LicenceCronTests(TestCase):
         self.assertEqual(r2.json()["sent"], 0)
         self.assertEqual(mock_send.call_count, 1)
         self.assertEqual(ll_expires_on(self.rec), self.rec.ll_expires_on)
+
+
+class TestResultRecordingTests(TestCase):
+    def setUp(self):
+        from apps.core.models import AuditLog
+        from apps.licensing.models import TestAttempt
+
+        self.AuditLog = AuditLog
+        self.TestAttempt = TestAttempt
+        self.client = APIClient()
+        mk = lambda name, role, n: User.objects.create_user(
+            username=name,
+            password="StrongTestPass!123",
+            email=f"{name}@test.local",
+            phone=f"+91996620{n:04d}",
+            role=role,
+        )
+        self.staff = mk("res_staff", User.Role.STAFF, 1)
+        self.owner = mk("res_owner", User.Role.OWNER, 2)
+        self.learner_user = mk("res_lrn", User.Role.LEARNER, 3)
+        learner = Learner.objects.create(user=self.learner_user)
+        self.rec = LicenceRecord.objects.create(
+            learner=learner, stage=LicenceRecord.Stage.TEST_BOOKED
+        )
+        today = date.today()
+        self.past = TestAttempt.objects.create(licence=self.rec, test_date=today - timedelta(days=1))
+        self.future = TestAttempt.objects.create(licence=self.rec, test_date=today + timedelta(days=3))
+
+    def _post(self, attempt, result="PASSED"):
+        return self.client.post(
+            f"/api/licensing/test-attempts/{attempt.id}/result", {"result": result}, format="json"
+        )
+
+    def test_staff_records_result_and_audit(self):
+        self.client.force_authenticate(user=self.staff)
+        res = self._post(self.past)
+        self.assertEqual(res.status_code, 200)
+        self.past.refresh_from_db()
+        self.rec.refresh_from_db()
+        self.assertEqual(self.past.result, "PASSED")
+        self.assertEqual(self.rec.stage, LicenceRecord.Stage.PASSED)
+        self.assertTrue(self.AuditLog.objects.filter(action="TEST_RESULT_RECORDED").exists())
+
+    def test_future_attempt_rejected(self):
+        self.client.force_authenticate(user=self.staff)
+        self.assertEqual(self._post(self.future).status_code, 400)
+
+    def test_only_owner_can_change_recorded_result(self):
+        self.client.force_authenticate(user=self.staff)
+        self.assertEqual(self._post(self.past, "FAILED").status_code, 200)
+        self.assertEqual(self._post(self.past, "PASSED").status_code, 403)
+        self.client.force_authenticate(user=self.owner)
+        self.assertEqual(self._post(self.past, "PASSED").status_code, 200)
+
+    def test_learner_forbidden_and_invalid_result(self):
+        self.client.force_authenticate(user=self.learner_user)
+        self.assertEqual(self._post(self.past).status_code, 403)
+        self.client.force_authenticate(user=self.staff)
+        self.assertEqual(self._post(self.past, "PENDING").status_code, 400)
+
+    def test_deadlines_expose_latest_attempt(self):
+        self.client.force_authenticate(user=self.staff)
+        data = self.client.get("/api/licensing/deadlines").json()
+        items = [i for col in data.values() for i in col]
+        self.assertEqual(items[0]["latest_attempt"]["id"], str(self.future.id))

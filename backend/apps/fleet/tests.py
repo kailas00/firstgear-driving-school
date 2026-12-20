@@ -352,3 +352,116 @@ class FuelEstimateTests(TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.data["fuel_estimate_30d_paise"], 22235)
         self.assertEqual(res.data["fuel_by_vehicle"][0]["registration"], "MH12FU0001")
+
+
+class FuelLogApiTests(TestCase):
+    def setUp(self):
+        from apps.fleet.models import FuelLog
+
+        self.FuelLog = FuelLog
+        mk = lambda n, role, ph: User.objects.create_user(  # noqa: E731
+            username=n, password="StrongTestPass!123", email=f"{n}@test.local", phone=ph, role=role
+        )
+        self.owner = mk("fl_owner", User.Role.OWNER, "+919955200001")
+        self.staff = mk("fl_staff", User.Role.STAFF, "+919955200002")
+        self.inst = mk("fl_inst", User.Role.INSTRUCTOR, "+919955200003")
+        self.inst2 = mk("fl_inst2", User.Role.INSTRUCTOR, "+919955200004")
+        self.learner = mk("fl_lrn", User.Role.LEARNER, "+919955200005")
+        self.car = Vehicle.objects.create(
+            name="Fuel Car", registration_number="MH12FL0001", vehicle_type=Vehicle.VehicleType.CAR,
+            make_model="Swift", is_dual_control=True,
+        )
+        self.client = APIClient()
+
+    def _body(self, **kw):
+        body = {
+            "vehicle": str(self.car.id),
+            "filled_on": timezone.localdate().isoformat(),
+            "litres": "10.5",
+            "cost_paise": 105000,
+        }
+        body.update(kw)
+        return body
+
+    def _lesson(self, instructor, days=-1):
+        learner_user = User.objects.create_user(
+            username=f"fl_l{User.objects.count()}", password="StrongTestPass!123",
+            email=f"x{User.objects.count()}@test.local", phone=f"+9199553{User.objects.count():05d}",
+            role=User.Role.LEARNER,
+        )
+        start = timezone.now() + timedelta(days=days)
+        return Lesson.objects.create(
+            learner=Learner.objects.create(user=learner_user), instructor=instructor,
+            vehicle=self.car, start=start, end=start + timedelta(hours=1),
+        )
+
+    def test_staff_creates_and_audit_logged(self):
+        from apps.core.models import AuditLog
+
+        self.client.force_authenticate(user=self.staff)
+        res = self.client.post("/api/fleet/fuel-logs", self._body(), format="json")
+        self.assertEqual(res.status_code, 201, res.content)
+        log = self.FuelLog.objects.get()
+        self.assertEqual(log.filled_by, self.staff)
+        self.assertTrue(AuditLog.objects.filter(action="FUEL_LOG_CREATED").exists())
+
+    def test_validation(self):
+        self.client.force_authenticate(user=self.owner)
+        future = (timezone.localdate() + timedelta(days=1)).isoformat()
+        for bad in (
+            {"filled_on": future},
+            {"litres": "0"},
+            {"litres": "201"},
+            {"cost_paise": 0},
+            {"cost_paise": 5_000_001},
+        ):
+            res = self.client.post("/api/fleet/fuel-logs", self._body(**bad), format="json")
+            self.assertEqual(res.status_code, 400, bad)
+        self.assertEqual(self.FuelLog.objects.count(), 0)
+
+    def test_learner_forbidden(self):
+        self.client.force_authenticate(user=self.learner)
+        self.assertEqual(self.client.post("/api/fleet/fuel-logs", self._body(), format="json").status_code, 403)
+        self.assertEqual(self.client.get("/api/fleet/fuel-logs").status_code, 403)
+
+    def test_instructor_needs_recent_lesson(self):
+        self.client.force_authenticate(user=self.inst)
+        res = self.client.post("/api/fleet/fuel-logs", self._body(), format="json")
+        self.assertEqual(res.status_code, 403)
+        self._lesson(self.inst2)  # someone else's lesson does not count
+        self.assertEqual(self.client.post("/api/fleet/fuel-logs", self._body(), format="json").status_code, 403)
+        self._lesson(self.inst, days=-2)
+        res = self.client.post("/api/fleet/fuel-logs", self._body(), format="json")
+        self.assertEqual(res.status_code, 201, res.content)
+
+    def test_instructor_sees_only_own_entries(self):
+        self.FuelLog.objects.create(vehicle=self.car, filled_on=timezone.localdate(), litres=5, cost_paise=50000, filled_by=self.staff)
+        self.FuelLog.objects.create(vehicle=self.car, filled_on=timezone.localdate(), litres=6, cost_paise=60000, filled_by=self.inst)
+        self.client.force_authenticate(user=self.inst)
+        self.assertEqual(len(self.client.get("/api/fleet/fuel-logs").json()), 1)
+        self.client.force_authenticate(user=self.owner)
+        self.assertEqual(len(self.client.get(f"/api/fleet/fuel-logs?vehicle={self.car.id}").json()), 2)
+
+    def test_only_owner_deletes(self):
+        log = self.FuelLog.objects.create(vehicle=self.car, filled_on=timezone.localdate(), litres=5, cost_paise=50000, filled_by=self.inst)
+        for u in (self.staff, self.inst):
+            self.client.force_authenticate(user=u)
+            self.assertEqual(self.client.delete(f"/api/fleet/fuel-logs/{log.id}").status_code, 403)
+        self.client.force_authenticate(user=self.owner)
+        self.assertEqual(self.client.delete(f"/api/fleet/fuel-logs/{log.id}").status_code, 204)
+        self.assertEqual(self.FuelLog.objects.count(), 0)
+
+    def test_fuel_estimate_uses_recorded(self):
+        today = timezone.localdate()
+        self.client.force_authenticate(user=self.owner)
+        data = self.client.get("/api/reports/fuel-estimate").json()
+        self.assertEqual(data["totals"]["total_source"], "estimate")
+        self.FuelLog.objects.create(vehicle=self.car, filled_on=today, litres=5, cost_paise=50000)
+        data = self.client.get("/api/reports/fuel-estimate").json()
+        row = next(v for v in data["vehicles"] if v["vehicle_id"] == str(self.car.id))
+        self.assertEqual((row["source"], row["actual_paise"], row["actual_entries"]), ("recorded", 50000, 1))
+        self.assertEqual(data["totals"]["total_source"], "recorded")
+        self.assertEqual(data["totals"]["actual_paise"], 50000)
+        Vehicle.objects.create(name="Other", registration_number="MH12FL0002", vehicle_type=Vehicle.VehicleType.CAR, make_model="Alto")
+        data = self.client.get("/api/reports/fuel-estimate").json()
+        self.assertEqual(data["totals"]["total_source"], "mixed")

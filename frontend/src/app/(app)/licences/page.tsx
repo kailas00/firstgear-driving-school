@@ -1,10 +1,12 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { ApiError, apiFetch } from "@/lib/api";
 import { RequireRole, useMe } from "@/lib/auth";
 import { Check } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -18,6 +20,11 @@ interface DeadlineItem {
   ll_expires_on: string | null;
   dl_test_date?: string | null;
   days_left: number | null;
+  latest_attempt?: {
+    id: string;
+    test_date: string;
+    result: "PENDING" | "PASSED" | "FAILED";
+  } | null;
 }
 
 type DeadlinesResponse = Record<
@@ -35,6 +42,62 @@ const COLUMNS: readonly {
   { key: "EXPIRING_SOON", title: "Expiring soon", accent: "bg-accent text-accent-foreground" },
   { key: "EXPIRED", title: "Expired", accent: "bg-destructive/15 text-destructive" },
 ];
+
+function localToday() {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function TestResultControls({ item }: { item: DeadlineItem }) {
+  const qc = useQueryClient();
+  const attempt = item.latest_attempt;
+  const save = useMutation({
+    mutationFn: (result: "PASSED" | "FAILED") =>
+      apiFetch(`/api/licensing/test-attempts/${attempt?.id}/result`, {
+        method: "POST",
+        body: JSON.stringify({ result }),
+      }),
+    onSuccess: () => {
+      toast.success("Test result saved.");
+      qc.invalidateQueries({ queryKey: ["licensing-deadlines"] });
+      qc.invalidateQueries({ queryKey: ["insights-summary"] });
+    },
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : "Could not save result."),
+  });
+  if (!attempt) return null;
+  if (attempt.result !== "PENDING") {
+    return (
+      <Badge
+        variant={attempt.result === "PASSED" ? "default" : "destructive"}
+        className="mt-1 rounded-full text-[11px]"
+      >
+        Test {attempt.result === "PASSED" ? "passed" : "failed"} · {attempt.test_date}
+      </Badge>
+    );
+  }
+  if (attempt.test_date > localToday()) {
+    return <p className="pt-1 text-[11px] text-muted-foreground">Test booked for {attempt.test_date}</p>;
+  }
+  const confirmSave = (result: "PASSED" | "FAILED") => {
+    if (window.confirm(`Record ${item.learner_name}'s test on ${attempt.test_date} as ${result === "PASSED" ? "passed" : "failed"}?`)) {
+      save.mutate(result);
+    }
+  };
+  return (
+    <div className="space-y-1 pt-1">
+      <p className="text-[11px] text-muted-foreground">Test on {attempt.test_date}. How did it go?</p>
+      <div className="flex gap-1.5">
+        <Button size="sm" className="h-7 rounded-full px-3 text-xs" disabled={save.isPending} onClick={() => confirmSave("PASSED")}>
+          Passed
+        </Button>
+        <Button size="sm" variant="outline" className="h-7 rounded-full px-3 text-xs" disabled={save.isPending} onClick={() => confirmSave("FAILED")}>
+          Failed
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 function LicencesContent() {
   const query = useQuery<DeadlinesResponse, ApiError>({
@@ -105,6 +168,7 @@ function LicencesContent() {
                             </span>
                           )}
                         </div>
+                        <TestResultControls item={item} />
                       </div>
                     ))
                   )}

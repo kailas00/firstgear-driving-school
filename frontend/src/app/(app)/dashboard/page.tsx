@@ -34,7 +34,8 @@ interface InsightsSummary {
   revenue_by_course: { course: string; value: number; unit: string; note: string }[];
   car_costs: { vehicle_id: string; vehicle_name: string; value: number; unit: string; note: string }[];
   utilisation: { vehicle_id: string; vehicle_name: string; value: number; unit: string; note: string }[];
-  first_try_pass_rate: Metric;
+  first_try_pass_rate: Metric & { sample_size?: number };
+  car_costs_records?: number;
   conversion: {
     value: number;
     by_source: { source: string; enquiries: number; enrolled: number; conversion_pct: number }[];
@@ -89,7 +90,7 @@ export default function DashboardPage() {
                 <p className="mt-2 text-3xl font-semibold tabular-nums">
                   {formatPaise(data.revenue_total.value ?? 0)}
                 </p>
-                <p className="text-xs text-muted-foreground">{data.revenue_total.note}</p>
+                <p className="text-xs text-muted-foreground">From payments received</p>
               </CardContent>
             </Card>
             <Card className="rounded-3xl">
@@ -100,10 +101,12 @@ export default function DashboardPage() {
                 <p className="mt-2 text-3xl font-semibold tabular-nums">
                   {data.first_try_pass_rate.value !== null
                     ? `${data.first_try_pass_rate.value}%`
-                    : "—"}
+                    : "No data"}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {data.first_try_pass_rate.note}
+                  {data.first_try_pass_rate.value !== null
+                    ? `From ${data.first_try_pass_rate.sample_size ?? 0} recorded test results. Record results on the Licences page.`
+                    : "No test results recorded yet. Record them on the Licences page."}
                 </p>
               </CardContent>
             </Card>
@@ -179,6 +182,29 @@ export default function DashboardPage() {
               </CardContent>
             </Card>
           </div>
+
+          {data.car_costs.length > 0 && (
+            <Card className="rounded-3xl">
+              <CardHeader>
+                <CardTitle className="text-base">Cost per car (30d)</CardTitle>
+                <CardDescription>
+                  {data.car_costs_records
+                    ? "From fuel fills and service you recorded"
+                    : "No fuel fills or service recorded yet. Add them on the Vehicles and Maintenance pages."}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {data.car_costs.slice(0, 6).map((v) => (
+                  <div key={v.vehicle_id} className="flex justify-between rounded-2xl border bg-background p-3 text-sm">
+                    <span className="font-medium">{v.vehicle_name}</span>
+                    <span className="tabular-nums text-muted-foreground">
+                      {v.value > 0 ? formatPaise(v.value) : "Nothing recorded"}
+                    </span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
 
           {data.utilisation.length > 0 && (
             <Card className="rounded-3xl">

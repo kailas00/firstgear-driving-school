@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { ApiError, apiFetch } from "@/lib/api";
+import { useT } from "@/lib/i18n";
 import { formatPaise } from "@/lib/money";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -16,13 +17,43 @@ export interface FuelRow {
   est_km: number;
   est_litres: number;
   est_cost_paise: number;
+  actual_paise?: number;
+  actual_entries?: number;
+  source?: "recorded" | "estimate";
 }
 
 export interface FuelEstimate {
   from: string;
   to: string;
   vehicles: FuelRow[];
-  totals: { hours: number; est_km: number; est_litres: number; est_cost_paise: number };
+  totals: { hours: number; est_km: number; est_litres: number; est_cost_paise: number;
+    actual_paise?: number;
+    actual_entries?: number;
+    total_source?: "recorded" | "estimate" | "mixed";
+    recorded_vehicles?: number;
+    vehicle_count?: number;
+  };
+}
+
+/** The honest cost of one car: the real figure when fuel fills exist, else the estimate. */
+export function rowCostPaise(v: FuelRow): number {
+  return v.source === "recorded" ? (v.actual_paise ?? 0) : v.est_cost_paise;
+}
+
+export function totalCostPaise(d: FuelEstimate): number {
+  return d.vehicles.reduce((sum, v) => sum + rowCostPaise(v), 0);
+}
+
+export function fuelSourceLine(d: FuelEstimate): string {
+  const tot = d.totals;
+  if (tot.total_source === "recorded") {
+    return `Based on ${tot.actual_entries ?? 0} fuel fills you recorded`;
+  }
+  if (tot.total_source === "mixed") {
+    const n = tot.recorded_vehicles ?? 0;
+    return `Mixed: recorded for ${n} ${n === 1 ? "car" : "cars"}, estimated for the rest`;
+  }
+  return "Estimate from lesson hours. Record fuel fills to see the real figure";
 }
 
 export const FUEL_NOTE = "Estimate from lesson hours and typical city mileage";
@@ -37,20 +68,21 @@ export function useFuelEstimate(enabled: boolean, start?: string, end?: string) 
 }
 
 export function FuelCostCard({ enabled }: { enabled: boolean }) {
+  const t = useT();
   const { data } = useFuelEstimate(enabled);
   if (!data) return null;
   const top = [...data.vehicles]
-    .sort((a, b) => b.est_cost_paise - a.est_cost_paise)
-    .filter((v) => v.est_cost_paise > 0)
+    .sort((a, b) => rowCostPaise(b) - rowCostPaise(a))
+    .filter((v) => rowCostPaise(v) > 0)
     .slice(0, 5);
   return (
     <Card className="rounded-3xl">
       <CardHeader>
-        <CardTitle className="text-base">Fuel cost, last 30 days</CardTitle>
+        <CardTitle className="text-base">{t("Fuel cost, last 30 days")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
         <p className="text-3xl font-semibold tabular-nums">
-          {formatPaise(data.totals.est_cost_paise)}
+          {formatPaise(totalCostPaise(data))}
         </p>
         {top.length === 0 ? (
           <p className="text-xs text-muted-foreground">No finished lessons yet.</p>
@@ -69,7 +101,7 @@ export function FuelCostCard({ enabled }: { enabled: boolean }) {
             ))}
           </ul>
         )}
-        <p className="text-xs text-muted-foreground">{FUEL_NOTE}</p>
+        <p className="text-xs text-muted-foreground">{t(fuelSourceLine(data))}</p>
       </CardContent>
     </Card>
   );
