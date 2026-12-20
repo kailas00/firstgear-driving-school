@@ -1,6 +1,7 @@
 import hmac
 
 from django.conf import settings
+from django.db import transaction
 from django.core.cache import cache
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -151,41 +152,43 @@ class TestAttemptResultView(APIView):
     def post(self, request, attempt_id):
         serializer = TestResultSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        attempt = get_object_or_404(
-            TestAttempt.objects.select_related("licence"), pk=attempt_id
-        )
-        if attempt.test_date > timezone.localdate():
-            return Response(
-                {"detail": "This test is in the future. Record the result on or after the test date."},
-                status=status.HTTP_400_BAD_REQUEST,
+        with transaction.atomic():
+            attempt = get_object_or_404(
+                TestAttempt.objects.select_related("licence").select_for_update(of=("self",)),
+                pk=attempt_id,
             )
-        if attempt.result != TestAttempt.Result.PENDING and request.user.role != User.Role.OWNER:
-            return Response(
-                {"detail": "A result is already recorded. Only the owner can change it."},
-                status=status.HTTP_403_FORBIDDEN,
+            if attempt.test_date > timezone.localdate():
+                return Response(
+                    {"detail": "This test is in the future. Record the result on or after the test date."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if attempt.result != TestAttempt.Result.PENDING and request.user.role != User.Role.OWNER:
+                return Response(
+                    {"detail": "A result is already recorded. Only the owner can change it."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            previous = attempt.result
+            attempt.result = serializer.validated_data["result"]
+            notes = serializer.validated_data["notes"].strip()
+            if notes:
+                attempt.remarks = notes
+            attempt.save(update_fields=["result", "remarks", "updated_at"])
+            licence = attempt.licence
+            licence.stage = (
+                LicenceRecord.Stage.PASSED
+                if attempt.result == TestAttempt.Result.PASSED
+                else LicenceRecord.Stage.FAILED
             )
-        previous = attempt.result
-        attempt.result = serializer.validated_data["result"]
-        notes = serializer.validated_data["notes"].strip()
-        if notes:
-            attempt.remarks = notes
-        attempt.save(update_fields=["result", "remarks", "updated_at"])
-        licence = attempt.licence
-        licence.stage = (
-            LicenceRecord.Stage.PASSED
-            if attempt.result == TestAttempt.Result.PASSED
-            else LicenceRecord.Stage.FAILED
-        )
-        licence.save(update_fields=["stage", "updated_at"])
-        log_audit(
-            request.user,
-            "TEST_RESULT_RECORDED",
-            "TestAttempt",
-            str(attempt.id),
-            request=request,
-            metadata={"result": attempt.result, "previous": previous},
-        )
-        return Response(_serialize_attempt(attempt))
+            licence.save(update_fields=["stage", "updated_at"])
+            log_audit(
+                request.user,
+                "TEST_RESULT_RECORDED",
+                "TestAttempt",
+                str(attempt.id),
+                request=request,
+                metadata={"result": attempt.result, "previous": previous},
+            )
+            return Response(_serialize_attempt(attempt))
 
 
 @method_decorator(csrf_exempt, name="dispatch")
