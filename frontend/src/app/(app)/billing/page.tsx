@@ -15,6 +15,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -60,6 +61,7 @@ interface InvoiceDetail extends InvoiceRow {
     method: string;
     reference: string;
     reversal_of: string | null;
+    received_by_name?: string | null;
     received_at: string;
   }[];
 }
@@ -125,16 +127,20 @@ function BillingContent() {
     onError: (err: ApiError) => toast.error(err.message),
   });
 
+  const [undoTarget, setUndoTarget] = useState<{ id: string; label: string } | null>(null);
+  const [undoReason, setUndoReason] = useState("");
   const reversePayment = useMutation({
-    mutationFn: (paymentId: string) =>
-      apiFetch(`/api/billing/payments/${paymentId}/reverse`, {
+    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+      apiFetch(`/api/billing/payments/${id}/reverse`, {
         method: "POST",
-        body: JSON.stringify({ reason: "Owner reversal" }),
+        body: JSON.stringify({ reason: reason.trim() || "Owner undo" }),
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["billing-invoices"] });
       qc.invalidateQueries({ queryKey: ["billing-invoice", selectedId] });
-      toast.success("Payment reversed");
+      setUndoTarget(null);
+      setUndoReason("");
+      toast.success("Payment undone. The bill is open again.");
     },
     onError: (err: ApiError) => toast.error(err.message),
   });
@@ -663,38 +669,121 @@ function BillingContent() {
                   </p>
                 ) : (
                   <ul className="space-y-2">
-                    {detail.payments.map((p) => (
-                      <li
-                        key={p.id}
-                        className="flex items-center justify-between rounded-xl border px-3 py-2 text-xs"
-                      >
-                        <div>
-                          <p className="font-medium tabular-nums">
-                            {formatPaise(p.amount_paise)} · {p.method}
-                          </p>
-                          <p className="text-muted-foreground">
-                            {p.reference || "—"}
-                          </p>
-                        </div>
-                        {isOwner && p.amount_paise > 0 && !p.reversal_of && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="rounded-full text-destructive"
-                            disabled={reversePayment.isPending}
-                            onClick={() => reversePayment.mutate(p.id)}
-                          >
-                            <RotateCcw className="size-3.5" />
-                            <span>Reverse</span>
-                          </Button>
-                        )}
-                      </li>
-                    ))}
+                    {detail.payments.map((p) => {
+                      const undone = detail.payments.some((x) => x.reversal_of === p.id);
+                      const isUndoEntry = p.amount_paise < 0;
+                      const when = new Date(p.received_at).toLocaleString("en-IN", {
+                        day: "numeric",
+                        month: "short",
+                        hour: "numeric",
+                        minute: "2-digit",
+                      });
+                      const method =
+                        METHOD_LABELS[p.method as keyof typeof METHOD_LABELS] ?? p.method;
+                      return (
+                        <li
+                          key={p.id}
+                          className={cn(
+                            "flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-xs",
+                            (undone || isUndoEntry) && "bg-muted/50",
+                          )}
+                        >
+                          <div className="min-w-0">
+                            <p
+                              className={cn(
+                                "font-medium tabular-nums",
+                                undone && "text-muted-foreground line-through",
+                              )}
+                            >
+                              {formatPaise(p.amount_paise)} · {method}
+                              {isUndoEntry && (
+                                <span className="ml-2 rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-semibold uppercase text-destructive">
+                                  {t("Undo")}
+                                </span>
+                              )}
+                              {undone && (
+                                <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase text-muted-foreground">
+                                  {t("Undone")}
+                                </span>
+                              )}
+                            </p>
+                            <p className="text-muted-foreground">
+                              {isStaff && p.received_by_name
+                                ? `${isUndoEntry ? t("Undone by") : t("Taken by")} ${p.received_by_name} · `
+                                : ""}
+                              {when}
+                              {p.reference ? ` · ${p.reference}` : ""}
+                            </p>
+                          </div>
+                          {isOwner && p.amount_paise > 0 && !undone && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="shrink-0 rounded-full text-destructive"
+                              onClick={() => {
+                                setUndoReason("");
+                                setUndoTarget({
+                                  id: p.id,
+                                  label: `${formatPaise(p.amount_paise)} · ${method}`,
+                                });
+                              }}
+                            >
+                              <RotateCcw className="size-3.5" />
+                              <span>{t("Undo payment")}</span>
+                            </Button>
+                          )}
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </div>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={undoTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setUndoTarget(null);
+        }}
+      >
+        <DialogContent className="rounded-3xl sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t("Undo this payment?")}</DialogTitle>
+            <DialogDescription>
+              {undoTarget?.label}.{" "}
+              {t(
+                "The bill opens again for this amount. The payment stays in the list marked Undone, and the activity log records who did it.",
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="undo-reason">{t("Why are you undoing it?")}</Label>
+            <Input
+              id="undo-reason"
+              value={undoReason}
+              maxLength={80}
+              onChange={(e) => setUndoReason(e.target.value)}
+              placeholder={t("For example: entered twice")}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" className="rounded-full" onClick={() => setUndoTarget(null)}>
+              {t("Keep payment")}
+            </Button>
+            <Button
+              variant="destructive"
+              className="rounded-full"
+              disabled={reversePayment.isPending || !undoReason.trim()}
+              onClick={() =>
+                undoTarget && reversePayment.mutate({ id: undoTarget.id, reason: undoReason })
+              }
+            >
+              {t("Undo payment")}
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
     </div>
