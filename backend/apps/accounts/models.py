@@ -65,6 +65,13 @@ class InstructorProfile(BaseModel):
     teaches_scooter = models.BooleanField(default=False)
     hourly_rate_paise = models.PositiveIntegerField(default=0)
     is_active = models.BooleanField(default=True)
+    assigned_vehicle = models.ForeignKey(
+        "fleet.Vehicle",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="assigned_instructors",
+    )
     show_on_website = models.BooleanField(default=False)
     public_bio = models.TextField(blank=True)
 

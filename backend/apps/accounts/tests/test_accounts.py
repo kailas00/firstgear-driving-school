@@ -160,3 +160,54 @@ class RegisterTests(TestCase):
             format="json",
         )
         self.assertEqual(dup.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+class InstructorVehicleAssignmentTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.staff = User.objects.create_user(
+            username="inst_assign_staff",
+            password="x",
+            role=User.Role.STAFF,
+            phone="+919988100001",
+        )
+        self.inst_user = User.objects.create_user(
+            username="inst_assign_f",
+            password="x",
+            role=User.Role.INSTRUCTOR,
+            gender=User.Gender.FEMALE,
+            phone="+919988100002",
+        )
+        from apps.accounts.models import InstructorProfile
+        from apps.fleet.models import Vehicle
+
+        self.profile = InstructorProfile.objects.create(
+            user=self.inst_user, teaches_car=True
+        )
+        self.vehicle = Vehicle.objects.create(
+            name="Swift Female",
+            registration_number="MH12FA0001",
+            vehicle_type=Vehicle.VehicleType.CAR,
+            make_model="Maruti Swift",
+            is_dual_control=True,
+            odometer_km=5000,
+        )
+
+    def test_staff_can_assign_and_clear_instructor_vehicle(self):
+        self.client.force_authenticate(user=self.staff)
+        res = self.client.patch(
+            f"/api/instructors/{self.profile.id}",
+            {"assigned_vehicle": str(self.vehicle.id)},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        self.assertEqual(res.json()["assigned_vehicle"], str(self.vehicle.id))
+        self.assertEqual(res.json()["assigned_vehicle_name"], "Swift Female")
+
+        clr = self.client.patch(
+            f"/api/instructors/{self.profile.id}",
+            {"assigned_vehicle": None},
+            format="json",
+        )
+        self.assertEqual(clr.status_code, status.HTTP_200_OK, clr.content)
+        self.assertIsNone(clr.json()["assigned_vehicle"])

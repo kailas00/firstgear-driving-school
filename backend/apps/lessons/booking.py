@@ -118,7 +118,10 @@ def book_lesson(
         raise BookingError("This learner prefers a female instructor.")
 
     if vehicle is None:
-        veh_candidates = available_vehicles(vehicle_type)
+        veh_candidates = list(available_vehicles(vehicle_type))
+        prof = getattr(instructor, "instructor_profile", None)
+        if prof is not None and prof.assigned_vehicle_id:
+            veh_candidates.sort(key=lambda v: 0 if v.id == prof.assigned_vehicle_id else 1)
         for veh in veh_candidates:
             busy = Lesson.objects.filter(
                 vehicle=veh,

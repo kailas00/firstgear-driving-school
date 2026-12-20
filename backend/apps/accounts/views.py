@@ -92,8 +92,13 @@ def me_view(request):
     return Response(UserMeSerializer(request.user).data)
 
 
-class InstructorViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = InstructorProfile.objects.select_related("user").order_by(
+class InstructorViewSet(
+    viewsets.mixins.ListModelMixin,
+    viewsets.mixins.RetrieveModelMixin,
+    viewsets.mixins.UpdateModelMixin,
+    viewsets.GenericViewSet,
+):
+    queryset = InstructorProfile.objects.select_related("user", "assigned_vehicle").order_by(
         "user__first_name",
         "user__last_name",
         "user__username",

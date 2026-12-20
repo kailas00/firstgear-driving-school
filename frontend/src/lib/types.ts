@@ -44,6 +44,9 @@ export interface Course {
   lesson_minutes: number;
   extra_lesson_price_paise: number;
   is_active: boolean;
+  assigned_vehicle?: string | null;
+  assigned_vehicle_name?: string;
+  assigned_vehicle_registration?: string;
 }
 
 export interface Vehicle {
@@ -307,4 +310,7 @@ export interface Instructor {
   teaches_car: boolean;
   teaches_scooter: boolean;
   is_active: boolean;
+  assigned_vehicle?: string | null;
+  assigned_vehicle_name?: string;
+  assigned_vehicle_registration?: string;
 }

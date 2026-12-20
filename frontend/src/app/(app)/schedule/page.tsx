@@ -135,6 +135,19 @@ function ScheduleContent() {
   const [pickupRequired, setPickupRequired] = useState(false);
   const [pickupAddress, setPickupAddress] = useState("");
   const [picked, setPicked] = useState<SlotOption | null>(null);
+  const [manualInstructorId, setManualInstructorId] = useState("");
+  const [manualVehicleId, setManualVehicleId] = useState("");
+
+  const instructorsQuery = useQuery<{ results: { id: string; user_id: string; full_name: string; gender: string; teaches_car: boolean; teaches_scooter: boolean }[] }, ApiError>({
+    queryKey: ["instructors"],
+    queryFn: () => apiFetch("/api/instructors"),
+    enabled: isStaff,
+  });
+  const vehiclesQuery = useQuery<{ id: string; name: string; registration_number: string; vehicle_type: string; status: string }[], ApiError>({
+    queryKey: ["fleet-vehicles"],
+    queryFn: () => apiFetch("/api/fleet/vehicles"),
+    enabled: isStaff,
+  });
   const [instructorFilter, setInstructorFilter] = useState("ALL");
 
   const monthRange = useMemo(
@@ -242,8 +255,8 @@ function ScheduleContent() {
           learner_id: isStaff ? learnerId : null,
           start: slot.start,
           vehicle_type: vehicleType,
-          instructor_id: slot.instructor_id,
-          vehicle_id: slot.vehicle_id,
+          instructor_id: (isStaff && manualInstructorId) || slot.instructor_id,
+          vehicle_id: (isStaff && manualVehicleId) || slot.vehicle_id,
           kind,
           hours,
           pickup_required: pickupRequired,
@@ -557,25 +570,59 @@ function ScheduleContent() {
             </div>
 
             {picked && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-muted px-4 py-3">
-                <div className="text-sm">
-                  <p className="font-semibold">
-                    {fmtTime(picked.start)} – {fmtTime(picked.end)} ({hours}h)
-                    {kind === "EXTRA" && (
-                      <span className="text-destructive"> · ₹{450 * hours} extra</span>
-                    )}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {picked.instructor_name} · {picked.vehicle_name}
-                  </p>
+              <div className="space-y-3 rounded-2xl bg-muted px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="text-sm">
+                    <p className="font-semibold">
+                      {fmtTime(picked.start)} – {fmtTime(picked.end)} ({hours}h)
+                      {kind === "EXTRA" && (
+                        <span className="text-destructive"> · ₹{450 * hours} extra</span>
+                      )}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {picked.instructor_name} · {picked.vehicle_name}
+                    </p>
+                  </div>
+                  <Button
+                    className="rounded-full"
+                    disabled={bookMutation.isPending}
+                    onClick={() => bookMutation.mutate(picked)}
+                  >
+                    {bookMutation.isPending ? "Booking..." : "Confirm booking"}
+                  </Button>
                 </div>
-                <Button
-                  className="rounded-full"
-                  disabled={bookMutation.isPending}
-                  onClick={() => bookMutation.mutate(picked)}
-                >
-                  {bookMutation.isPending ? "Booking..." : "Confirm booking"}
-                </Button>
+
+                {isStaff && (
+                  <div className="grid gap-2 border-t border-border/60 pt-2.5 sm:grid-cols-2">
+                    <select
+                      aria-label="Choose instructor"
+                      value={manualInstructorId || picked.instructor_id}
+                      onChange={(e) => setManualInstructorId(e.target.value)}
+                      className="h-9 rounded-xl border border-input bg-background px-2.5 text-xs"
+                    >
+                      {(instructorsQuery.data?.results ?? []).map((inst) => (
+                        <option key={inst.user_id} value={inst.user_id}>
+                          {inst.full_name}
+                          {inst.gender === "FEMALE" ? " (Female)" : ""}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Choose vehicle"
+                      value={manualVehicleId || picked.vehicle_id}
+                      onChange={(e) => setManualVehicleId(e.target.value)}
+                      className="h-9 rounded-xl border border-input bg-background px-2.5 text-xs"
+                    >
+                      {(vehiclesQuery.data ?? [])
+                        .filter((v) => v.vehicle_type === vehicleType)
+                        .map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {v.name} ({v.registration_number})
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                )}
               </div>
             )}
           </section>

@@ -62,6 +62,12 @@ class InstructorProfileSerializer(serializers.ModelSerializer):
     full_name = serializers.SerializerMethodField()
     gender = serializers.CharField(source="user.gender", read_only=True)
     phone = serializers.CharField(source="user.phone", read_only=True)
+    assigned_vehicle_name = serializers.CharField(
+        source="assigned_vehicle.name", read_only=True, default=""
+    )
+    assigned_vehicle_registration = serializers.CharField(
+        source="assigned_vehicle.registration_number", read_only=True, default=""
+    )
 
     class Meta:
         model = InstructorProfile
@@ -75,8 +81,23 @@ class InstructorProfileSerializer(serializers.ModelSerializer):
             "teaches_car",
             "teaches_scooter",
             "is_active",
+            "assigned_vehicle",
+            "assigned_vehicle_name",
+            "assigned_vehicle_registration",
         ]
-        read_only_fields = fields
+        read_only_fields = [
+            "id",
+            "user_id",
+            "full_name",
+            "gender",
+            "phone",
+            "shift",
+            "teaches_car",
+            "teaches_scooter",
+            "is_active",
+            "assigned_vehicle_name",
+            "assigned_vehicle_registration",
+        ]
 
     def get_full_name(self, obj):
         return obj.user.get_full_name() or obj.user.username

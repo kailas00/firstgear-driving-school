@@ -1,9 +1,10 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { ApiError, apiFetch } from "@/lib/api";
 import { RequireRole } from "@/lib/auth";
-import type { Instructor, PaginatedResponse } from "@/lib/types";
+import type { Instructor, PaginatedResponse, Vehicle } from "@/lib/types";
 import { ActiveBadge } from "@/components/status-badge";
 import {
   TableEmptyState,
@@ -21,13 +22,33 @@ import {
 } from "@/components/ui/table";
 
 function InstructorsContent() {
+  const qc = useQueryClient();
   const query = useQuery<PaginatedResponse<Instructor>, ApiError>({
     queryKey: ["instructors"],
     queryFn: () => apiFetch<PaginatedResponse<Instructor>>("/api/instructors"),
   });
+  const vehiclesQuery = useQuery<Vehicle[], ApiError>({
+    queryKey: ["fleet-vehicles"],
+    queryFn: () => apiFetch<Vehicle[]>("/api/fleet/vehicles"),
+  });
+
+  const assignVehicle = useMutation({
+    mutationFn: ({ id, vehicleId }: { id: string; vehicleId: string | null }) =>
+      apiFetch<Instructor>(`/api/instructors/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ assigned_vehicle: vehicleId }),
+      }),
+    onSuccess: () => {
+      toast.success("Assigned vehicle updated");
+      qc.invalidateQueries({ queryKey: ["instructors"] });
+      qc.invalidateQueries({ queryKey: ["instructor-overview"] });
+    },
+    onError: (err: ApiError) => toast.error(err.message),
+  });
 
   const instructors = query.data?.results ?? [];
-  const columnCount = 6;
+  const vehicles = vehiclesQuery.data ?? [];
+  const columnCount = 7;
 
   return (
     <div className="space-y-6">
@@ -47,6 +68,7 @@ function InstructorsContent() {
               <TableHead>Phone</TableHead>
               <TableHead>Shift</TableHead>
               <TableHead>Teaches</TableHead>
+              <TableHead>Assigned vehicle</TableHead>
               <TableHead>Status</TableHead>
             </TableRow>
           </TableHeader>
@@ -86,6 +108,27 @@ function InstructorsContent() {
                           <span className="text-muted-foreground">—</span>
                         )}
                     </div>
+                  </TableCell>
+                  <TableCell>
+                    <select
+                      aria-label={`Assigned vehicle for ${instructor.full_name}`}
+                      value={instructor.assigned_vehicle ?? ""}
+                      disabled={assignVehicle.isPending}
+                      onChange={(e) =>
+                        assignVehicle.mutate({
+                          id: instructor.id,
+                          vehicleId: e.target.value || null,
+                        })
+                      }
+                      className="h-9 rounded-xl border border-input bg-background px-2.5 text-xs"
+                    >
+                      <option value="">Auto (any available)</option>
+                      {vehicles.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.name} ({v.registration_number})
+                        </option>
+                      ))}
+                    </select>
                   </TableCell>
                   <TableCell>
                     <ActiveBadge isActive={instructor.is_active} />
