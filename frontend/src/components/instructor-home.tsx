@@ -265,11 +265,46 @@ export function InstructorHome({ mode = "dashboard" }: { mode?: "dashboard" | "t
         </Link>
       </div>
 
-      {/* Summary strip + assigned vehicle */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Top job strip: Assigned car FIRST, then today's job counts */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <Card className="rounded-3xl bg-accent/45 sm:col-span-2">
+          <CardContent className="pt-6">
+            <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-brand-olive">
+              <Car className="size-3.5" />
+              Your assigned car
+            </p>
+            {primaryVehicle ? (
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-xl font-semibold">{primaryVehicle.name}</p>
+                  <p className="text-xs text-foreground/80">
+                    {primaryVehicle.registration_number} · {primaryVehicle.make_model}
+                  </p>
+                  <p className="mt-1 text-xs text-foreground/70">
+                    {primaryVehicle.is_dual_control ? "Dual control" : primaryVehicle.vehicle_type} ·{" "}
+                    {primaryVehicle.odometer_km.toLocaleString("en-IN")} km
+                  </p>
+                </div>
+                {primaryVehicle.status === "BROKEN_DOWN" ? (
+                  <p className="text-xs font-medium text-red-700">
+                    Off the road. Lessons are being moved to another car.
+                  </p>
+                ) : (
+                  <ReportBreakdownButton
+                    vehicleId={primaryVehicle.id}
+                    vehicleName={primaryVehicle.name}
+                  />
+                )}
+              </div>
+            ) : (
+              <p className="mt-2 text-sm text-foreground/80">No vehicle assigned yet</p>
+            )}
+          </CardContent>
+        </Card>
+
         <Card className="rounded-3xl">
           <CardContent className="pt-6">
-            <p className="text-xs text-muted-foreground">Today&apos;s lessons</p>
+            <p className="text-xs text-muted-foreground">Today&apos;s jobs</p>
             <p className="mt-1 text-3xl font-semibold tabular-nums">
               {data.summary.today_completed}/{data.summary.today_total}
             </p>
@@ -286,7 +321,7 @@ export function InstructorHome({ mode = "dashboard" }: { mode?: "dashboard" | "t
               {data.summary.today_pickups}
             </p>
             <p className="text-xs text-muted-foreground">
-              {data.summary.upcoming_total} lessons next 7 days
+              {data.summary.upcoming_total} jobs next 7 days
             </p>
           </CardContent>
         </Card>
@@ -302,49 +337,7 @@ export function InstructorHome({ mode = "dashboard" }: { mode?: "dashboard" | "t
             </Link>
           </CardContent>
         </Card>
-
-        <Card className="rounded-3xl bg-accent/40">
-          <CardContent className="pt-6">
-            <p className="flex items-center gap-1.5 text-xs font-medium text-brand-olive">
-              <Car className="size-3.5" />
-              Assigned vehicle
-            </p>
-            {primaryVehicle ? (
-              <>
-                <p className="mt-1 text-lg font-semibold">{primaryVehicle.name}</p>
-                <p className="text-xs text-foreground/80">
-                  {primaryVehicle.registration_number} · {primaryVehicle.make_model}
-                </p>
-                <p className="mt-1 text-xs text-foreground/70">
-                  {primaryVehicle.is_dual_control ? "Dual control" : primaryVehicle.vehicle_type} ·{" "}
-                  {primaryVehicle.odometer_km.toLocaleString("en-IN")} km
-                </p>
-                {primaryVehicle.status === "BROKEN_DOWN" ? (
-                  <p className="mt-3 text-xs font-medium text-red-700">
-                    Off the road. Your lessons are being moved to another car.
-                  </p>
-                ) : (
-                  <ReportBreakdownButton
-                    vehicleId={primaryVehicle.id}
-                    vehicleName={primaryVehicle.name}
-                  />
-                )}
-              </>
-            ) : (
-              <p className="mt-2 text-sm text-foreground/80">No vehicle assigned yet</p>
-            )}
-          </CardContent>
-        </Card>
       </div>
-
-      {/* Interactive pickup route map */}
-      <InstructorRouteMap
-        depot={data.depot}
-        stops={data.map_stops}
-        sourceLabel={mapSourceLabel}
-        activeLessonId={selectedStopId}
-        onSelectStop={setSelectedStopId}
-      />
 
       {/* Today's assigned work */}
       <section className="space-y-3">
@@ -479,6 +472,15 @@ export function InstructorHome({ mode = "dashboard" }: { mode?: "dashboard" | "t
           </div>
         )}
       </section>
+
+      {/* Interactive pickup route map */}
+      <InstructorRouteMap
+        depot={data.depot}
+        stops={data.map_stops}
+        sourceLabel={mapSourceLabel}
+        activeLessonId={selectedStopId}
+        onSelectStop={setSelectedStopId}
+      />
 
       {/* Upcoming lessons (next 7 days) */}
       {data.upcoming_lessons.length > 0 && (
