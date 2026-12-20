@@ -140,6 +140,12 @@ CRON_SECRET = config("CRON_SECRET", default="")
 CANCELLATION_CUTOFF_HOURS = config("CANCELLATION_CUTOFF_HOURS", default=3, cast=int)
 PARTIAL_LESSON_THRESHOLD_PERCENT = config("PARTIAL_LESSON_THRESHOLD_PERCENT", default=50, cast=int)
 AVERAGE_SPEED_KMPH = config("AVERAGE_SPEED_KMPH", default=25, cast=float)
+# Fuel price per litre in paise (per kg for CNG). Editable defaults, used only for estimates.
+FUEL_PRICE_PER_LITRE_PAISE = {
+    "PETROL": config("FUEL_PRICE_PETROL_PAISE", default=10500, cast=int),
+    "DIESEL": config("FUEL_PRICE_DIESEL_PAISE", default=9200, cast=int),
+    "CNG": config("FUEL_PRICE_CNG_PAISE", default=9000, cast=int),
+}
 DEMO_MODE = config("DEMO_MODE", default=False, cast=bool)
 GOOGLE_CLIENT_ID = config("GOOGLE_CLIENT_ID", default="")
 FRONTEND_URL = config("FRONTEND_URL", default="http://localhost:3000")

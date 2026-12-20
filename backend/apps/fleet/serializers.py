@@ -12,6 +12,8 @@ class VehicleSerializer(serializers.ModelSerializer):
             "registration_number",
             "vehicle_type",
             "make_model",
+            "fuel_type",
+            "mileage_kmpl",
             "is_dual_control",
             "status",
             "odometer_km",

@@ -6,6 +6,7 @@ import { Download } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch, ApiError } from "@/lib/api";
 import { useMe } from "@/lib/auth";
+import { FUEL_NOTE, useFuelEstimate } from "@/components/fleet/fuel-estimate";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -75,6 +76,8 @@ export default function ReportsPage() {
     queryFn: () => apiFetch(`/api/reports/vehicles?from=${from}&to=${to}`),
     enabled: isOwner,
   });
+
+  const { data: fuel } = useFuelEstimate(isOwner, from, to);
 
   const { data: runs = [] } = useQuery<PayrollRun[]>({
     queryKey: ["reports-payroll"],
@@ -147,6 +150,7 @@ export default function ReportsPage() {
         <TabsList>
           <TabsTrigger value="revenue">Revenue</TabsTrigger>
           <TabsTrigger value="vehicles">Vehicles</TabsTrigger>
+          <TabsTrigger value="fuel">Fuel</TabsTrigger>
           <TabsTrigger value="payroll">Payroll</TabsTrigger>
         </TabsList>
 
@@ -181,6 +185,60 @@ export default function ReportsPage() {
               </table>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="fuel" className="pt-4">
+          <Card className="rounded-3xl">
+            <CardContent className="overflow-x-auto p-0">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b text-xs uppercase text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-3">Vehicle</th>
+                    <th className="px-4 py-3">Fuel</th>
+                    <th className="px-4 py-3">Hours</th>
+                    <th className="px-4 py-3">Km</th>
+                    <th className="px-4 py-3">Km per litre</th>
+                    <th className="px-4 py-3">Litres</th>
+                    <th className="px-4 py-3 text-right">Cost</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {(fuel?.vehicles || []).map((f) => (
+                    <tr key={f.vehicle_id}>
+                      <td className="px-4 py-3 font-medium">
+                        {f.name}
+                        <span className="block text-xs font-normal text-muted-foreground">
+                          {f.make_model}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">{f.fuel_type}</td>
+                      <td className="px-4 py-3 tabular-nums">{f.hours}</td>
+                      <td className="px-4 py-3 tabular-nums">{f.est_km}</td>
+                      <td className="px-4 py-3 tabular-nums">{f.mileage_kmpl_used}</td>
+                      <td className="px-4 py-3 tabular-nums">{f.est_litres}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">
+                        {rupees(f.est_cost_paise)}
+                      </td>
+                    </tr>
+                  ))}
+                  {fuel && (
+                    <tr className="font-semibold">
+                      <td className="px-4 py-3">Total</td>
+                      <td />
+                      <td className="px-4 py-3 tabular-nums">{fuel.totals.hours}</td>
+                      <td className="px-4 py-3 tabular-nums">{fuel.totals.est_km}</td>
+                      <td />
+                      <td className="px-4 py-3 tabular-nums">{fuel.totals.est_litres}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">
+                        {rupees(fuel.totals.est_cost_paise)}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </CardContent>
+          </Card>
+          <p className="mt-2 text-xs text-muted-foreground">{FUEL_NOTE}</p>
         </TabsContent>
 
         <TabsContent value="vehicles" className="pt-4">

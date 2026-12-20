@@ -16,6 +16,7 @@ from apps.accounts.models import User
 from apps.core.audit import log_audit
 from apps.core.csv import safe_csv_cell
 from apps.core.permissions import HasRole, IsOwner, IsStaffOrOwner
+from apps.fleet.fuel import fuel_estimate_by_vehicle
 from apps.recovery.maintenance import RECEIPT_MAX_BYTES, detect_receipt_type
 
 from .models import Expense, PayrollLine, PayrollRun
@@ -93,6 +94,22 @@ class VehicleCostsReportView(APIView):
     def get(self, request):
         start, end = _parse_range(request)
         return Response({"from": start.isoformat(), "to": end.isoformat(), "vehicles": vehicle_costs(start, end)})
+
+
+class FuelEstimateReportView(APIView):
+    """Estimated fuel cost per vehicle. Default window is the last 30 days."""
+
+    permission_classes = [IsStaffOrOwner]
+
+    def get(self, request):
+        today = timezone.localdate()
+        try:
+            raw_start, raw_end = request.query_params.get("start"), request.query_params.get("end")
+            start = date.fromisoformat(raw_start) if raw_start else today - timedelta(days=29)
+            end = date.fromisoformat(raw_end) if raw_end else today
+        except ValueError:
+            return Response({"detail": "start and end must be YYYY-MM-DD."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(fuel_estimate_by_vehicle(start, end))
 
 
 class ExpenseSerializer(serializers.ModelSerializer):

@@ -50,6 +50,8 @@ export interface Vehicle {
   registration_number: string;
   vehicle_type: "CAR" | "SCOOTER" | string;
   make_model: string;
+  fuel_type?: "PETROL" | "DIESEL" | "CNG" | string;
+  mileage_kmpl?: string | null;
   is_dual_control: boolean;
   status: string;
   odometer_km: number;

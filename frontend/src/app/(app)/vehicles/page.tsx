@@ -9,6 +9,7 @@ import { RequireRole, useMe } from "@/lib/auth";
 import { formatPaise } from "@/lib/money";
 import type { PaginatedResponse, Vehicle } from "@/lib/types";
 import { StatusBadge } from "@/components/status-badge";
+import { FUEL_NOTE, useFuelEstimate } from "@/components/fleet/fuel-estimate";
 import { MechanicContactsCard } from "@/components/fleet/mechanic-contacts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -105,6 +106,10 @@ function VehiclesContent() {
     enabled: canSeeAlerts,
   });
 
+  const fuelQuery = useFuelEstimate(canWriteFines);
+  const fuelById = Object.fromEntries(
+    (fuelQuery.data?.vehicles ?? []).map((f) => [f.vehicle_id, f])
+  );
   const vehicles = vehiclesQuery.data?.results ?? [];
   const vehicleLabels = Object.fromEntries(
     vehicles.map((v) => [v.id, `${v.name} (${v.registration_number})`])
@@ -241,6 +246,16 @@ function VehiclesContent() {
                     <p className="text-xs text-muted-foreground tabular-nums">
                       {v.vehicle_type} · {v.odometer_km.toLocaleString("en-IN")} km
                     </p>
+                    {fuelById[v.id] && (
+                      <p
+                        className="text-xs text-muted-foreground tabular-nums"
+                        title={FUEL_NOTE}
+                      >
+                        Fuel, 30 days: ~{fuelById[v.id].est_litres} L ·{" "}
+                        {formatPaise(fuelById[v.id].est_cost_paise)} (
+                        {fuelById[v.id].mileage_kmpl_used} km/L)
+                      </p>
+                    )}
                   </CardContent>
                 </Card>
               ))}

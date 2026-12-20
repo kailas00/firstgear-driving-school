@@ -10,6 +10,7 @@ from rest_framework.views import APIView
 from apps.billing.models import Payment
 from apps.core.permissions import IsOwner
 from apps.crm.reports import crm_summary
+from apps.fleet.fuel import fuel_estimate_by_vehicle
 from apps.fleet.models import FuelLog, ServiceRecord, Vehicle
 from apps.lessons.models import Lesson
 from apps.licensing.models import TestAttempt
@@ -132,8 +133,13 @@ class InsightsSummaryView(APIView):
         # Reuse CRM summary directly
         crm = crm_summary(start, end)
 
+        fuel_est = fuel_estimate_by_vehicle(start, end)
+        top_fuel = sorted(fuel_est["vehicles"], key=lambda x: -x["est_cost_paise"])[:5]
+
         return Response(
             {
+                "fuel_estimate_30d_paise": fuel_est["totals"]["est_cost_paise"],
+                "fuel_by_vehicle": top_fuel,
                 "from": start.isoformat(),
                 "to": end.isoformat(),
                 "revenue_total": {

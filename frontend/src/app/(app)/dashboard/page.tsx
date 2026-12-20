@@ -9,6 +9,7 @@ import { useMe } from "@/lib/auth";
 import { formatPaise } from "@/lib/money";
 import { useT } from "@/lib/i18n";
 import { LearnerHome } from "@/components/learner-home";
+import { FuelCostCard } from "@/components/fleet/fuel-estimate";
 import { InstructorHome } from "@/components/instructor-home";
 import { sourceLabel } from "@/lib/labels";
 import { Badge } from "@/components/ui/badge";
@@ -44,6 +45,7 @@ export default function DashboardPage() {
   const { data: me } = useMe();
   const isOwner = me?.role === "OWNER";
   const t = useT();
+  const isStaff = me?.role === "STAFF";
   const isInstructor = me?.role === "INSTRUCTOR";
   const isLearnerSide = me?.role === "LEARNER" || me?.role === "PARENT";
   const displayName = me ? me.first_name.trim() || me.username : "";
@@ -205,6 +207,8 @@ export default function DashboardPage() {
           )}
         </div>
       )}
+
+      {(isOwner || isStaff) && <FuelCostCard enabled />}
 
       {isInstructor && <InstructorHome mode="dashboard" />}
 

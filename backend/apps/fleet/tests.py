@@ -263,3 +263,92 @@ class BreakdownReporterTests(SmartBreakdownTests):
         self.assertEqual(res.status_code, 403)
         self.car_b.refresh_from_db()
         self.assertEqual(self.car_b.status, Vehicle.Status.AVAILABLE)
+
+
+class FuelEstimateTests(TestCase):
+    def setUp(self):
+        from apps.fleet.fuel import AVG_LESSON_KMH  # noqa: F401
+
+        self.client = APIClient()
+        self.owner = User.objects.create_user(
+            username="fuel_owner", password="StrongTestPass!123", phone="+919955300001",
+            role=User.Role.OWNER,
+        )
+        self.staff = User.objects.create_user(
+            username="fuel_staff", password="StrongTestPass!123", phone="+919955300002",
+            role=User.Role.STAFF,
+        )
+        self.inst = User.objects.create_user(
+            username="fuel_inst", password="StrongTestPass!123", phone="+919955300003",
+            role=User.Role.INSTRUCTOR,
+        )
+        self.learner_user = User.objects.create_user(
+            username="fuel_lrn", password="StrongTestPass!123", phone="+919955300004",
+            role=User.Role.LEARNER,
+        )
+        self.learner = Learner.objects.create(user=self.learner_user)
+        self.car = Vehicle.objects.create(
+            name="Fuel Car", registration_number="MH12FU0001",
+            vehicle_type=Vehicle.VehicleType.CAR, make_model="Maruti Suzuki Swift Dzire",
+        )
+
+    def test_mileage_lookup_by_make_model(self):
+        from apps.fleet.fuel import typical_mileage_kmpl
+
+        self.assertEqual(typical_mileage_kmpl("Maruti Suzuki Swift Dzire"), 17)
+        self.assertEqual(typical_mileage_kmpl("maruti suzuki SWIFT"), 16)
+        self.assertEqual(typical_mileage_kmpl("Maruti Suzuki Wagon R"), 17)
+        self.assertEqual(typical_mileage_kmpl("Hyundai Grand i10 Nios"), 16)
+        self.assertEqual(typical_mileage_kmpl("Honda Activa 6G", "SCOOTER"), 45)
+        self.assertEqual(typical_mileage_kmpl("Unknown Car"), 15)
+        self.assertEqual(typical_mileage_kmpl("Mystery", "SCOOTER"), 45)
+
+    def test_estimate_math(self):
+        from apps.fleet.fuel import estimate_fuel
+
+        est = estimate_fuel(self.car, 120)  # 2 hours
+        self.assertEqual(est["est_km"], 36.0)
+        self.assertAlmostEqual(est["est_litres"], 2.12, places=2)
+        self.assertEqual(est["est_cost_paise"], 22235)  # about Rs 222
+
+    def test_own_mileage_wins(self):
+        from decimal import Decimal
+
+        from apps.fleet.fuel import estimate_fuel
+
+        self.car.mileage_kmpl = Decimal("18.0")
+        self.assertEqual(estimate_fuel(self.car, 120)["est_litres"], 2.0)
+
+    def _lesson(self, status_, days_ago=1, hours=2):
+        start = timezone.now() - timedelta(days=days_ago, hours=5)
+        return Lesson.objects.create(
+            learner=self.learner, instructor=self.inst, vehicle=self.car,
+            start=start, end=start + timedelta(hours=hours), status=status_,
+        )
+
+    def test_api_permissions(self):
+        self.client.force_authenticate(user=self.learner_user)
+        self.assertEqual(self.client.get("/api/reports/fuel-estimate").status_code, 403)
+        self.client.force_authenticate(user=self.inst)
+        self.assertEqual(self.client.get("/api/reports/fuel-estimate").status_code, 403)
+
+    def test_owner_and_staff_get_numbers_and_only_done_lessons_count(self):
+        self._lesson(Lesson.Status.COMPLETED)
+        self._lesson(Lesson.Status.CANCELLED, days_ago=2)
+        self._lesson(Lesson.Status.COMPLETED, days_ago=60)  # outside default window
+        for user in (self.owner, self.staff):
+            self.client.force_authenticate(user=user)
+            res = self.client.get("/api/reports/fuel-estimate")
+            self.assertEqual(res.status_code, 200)
+            row = next(v for v in res.data["vehicles"] if v["registration"] == "MH12FU0001")
+            self.assertEqual(row["hours"], 2.0)
+            self.assertEqual(row["est_cost_paise"], 22235)
+            self.assertEqual(res.data["totals"]["est_cost_paise"], 22235)
+
+    def test_insights_summary_has_fuel_for_owner(self):
+        self._lesson(Lesson.Status.ATTENDED)
+        self.client.force_authenticate(user=self.owner)
+        res = self.client.get("/api/insights/summary")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data["fuel_estimate_30d_paise"], 22235)
+        self.assertEqual(res.data["fuel_by_vehicle"][0]["registration"], "MH12FU0001")

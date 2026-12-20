@@ -13,7 +13,7 @@ from apps.licensing.models import LicenceRecord, MockQuestion
 
 CAR_MODELS = [
     "Maruti Suzuki Alto K10",
-    "Maruti Suzuki Swift",
+    "Maruti Suzuki Swift Dzire",
     "Hyundai Grand i10 Nios",
     "Tata Tiago",
     "Maruti Suzuki Wagon R",
@@ -220,6 +220,7 @@ class Command(BaseCommand):
                     "registration_number": f"MH12FG{1000 + i}",
                     "vehicle_type": Vehicle.VehicleType.CAR,
                     "make_model": CAR_MODELS[(i - 1) % len(CAR_MODELS)],
+                    "fuel_type": Vehicle.FuelType.CNG if i % 6 == 0 else Vehicle.FuelType.PETROL,
                     "is_dual_control": True,
                     "status": Vehicle.Status.AVAILABLE,
                     "odometer_km": 12000 + (i * 1500),
@@ -234,6 +235,7 @@ class Command(BaseCommand):
                     "registration_number": f"MH12FG{2000 + i}",
                     "vehicle_type": Vehicle.VehicleType.SCOOTER,
                     "make_model": SCOOTER_MODELS[(i - 1) % len(SCOOTER_MODELS)],
+                    "fuel_type": Vehicle.FuelType.PETROL,
                     "is_dual_control": False,
                     "status": Vehicle.Status.AVAILABLE,
                     "odometer_km": 4000 + (i * 800),

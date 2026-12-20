@@ -16,10 +16,18 @@ class Vehicle(BaseModel):
         BROKEN_DOWN = "BROKEN_DOWN", "Broken Down"
         RETIRED = "RETIRED", "Retired"
 
+    class FuelType(models.TextChoices):
+        PETROL = "PETROL", "Petrol"
+        DIESEL = "DIESEL", "Diesel"
+        CNG = "CNG", "CNG"
+
     name = models.CharField(max_length=50, unique=True)
     registration_number = models.CharField(max_length=20, unique=True)
     vehicle_type = models.CharField(max_length=20, choices=VehicleType.choices)
     make_model = models.CharField(max_length=100)
+    fuel_type = models.CharField(max_length=10, choices=FuelType.choices, default=FuelType.PETROL)
+    # Real km per litre (km per kg for CNG). Empty = guess from make_model (see fuel.py).
+    mileage_kmpl = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True)
     is_dual_control = models.BooleanField(default=False)
     status = models.CharField(
         max_length=20,
