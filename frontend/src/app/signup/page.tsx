@@ -64,6 +64,9 @@ export default function SignupPage() {
           <p className="mt-1 text-sm text-muted-foreground">
             {t("Pick a username and password to start learning.")}
           </p>
+          <p className="mt-2 rounded-2xl bg-accent/40 px-3 py-2 text-xs font-medium">
+            {t("You pay after we set up your course. We will call you first.")}
+          </p>
 
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
             <div className="space-y-1.5">

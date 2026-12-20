@@ -187,7 +187,9 @@ function BillingContent() {
   const q = search.trim().toLowerCase();
   const shown = invoices
     .filter((i) =>
-      feeFilter === "due"
+      !isStaff
+        ? true
+        : feeFilter === "due"
         ? i.balance_paise > 0 && i.status !== "VOID"
         : feeFilter === "paid"
           ? i.balance_paise <= 0 && i.status !== "DRAFT"
@@ -327,7 +329,11 @@ function BillingContent() {
                 <p>{t("No bills yet.")}</p>
               )
             ) : feeFilter === "due" ? (
-              <p>{t("Everyone has paid. Nothing to collect.")}</p>
+              <p>
+                {isStaff
+                  ? t("Everyone has paid. Nothing to collect.")
+                  : t("You have nothing to pay right now. Choose All to see your paid bills.")}
+              </p>
             ) : (
               <p>{t("No bills match.")}</p>
             )}
@@ -471,6 +477,34 @@ function BillingContent() {
                 </div>
               </div>
 
+              {detail.balance_paise > 0 && !isStaff && (
+                <div className="space-y-3 rounded-2xl bg-accent/40 p-4">
+                  <Button
+                    className="w-full rounded-full"
+                    data-tour="pay-now"
+                    disabled={payLink.isPending}
+                    onClick={() =>
+                      demoEnabled
+                        ? setCheckoutOpen(true)
+                        : payLink.mutate(detail.id)
+                    }
+                  >
+                    <Link2 className="size-4" />
+                    <span>
+                      {t("Pay online (UPI, card)")} · {formatPaise(detail.balance_paise)}
+                    </span>
+                  </Button>
+                  <p className="text-xs text-muted-foreground">
+                    {t("Or pay cash/UPI at the school desk. Staff will record it.")}
+                  </p>
+                  <p className="text-xs font-medium">
+                    {demoEnabled
+                      ? t("Test mode, no real money moves.")
+                      : t("Your receipt is ready as soon as you pay.")}
+                  </p>
+                </div>
+              )}
+
               <div className="flex flex-wrap gap-2">
                 <a
                   href={`/api/billing/invoices/${detail.id}/pdf`}
@@ -490,6 +524,7 @@ function BillingContent() {
                 </Button>
                 {detail.balance_paise > 0 && (
                   <>
+                    {isStaff && (
                     <Button
                       size="sm"
                       className="rounded-full"
@@ -508,6 +543,7 @@ function BillingContent() {
                           : t("Pay now")}
                       </span>
                     </Button>
+                    )}
                     {demoEnabled && (
                       <DemoCheckout
                         open={checkoutOpen}

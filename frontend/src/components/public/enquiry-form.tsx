@@ -162,6 +162,9 @@ export function PublicEnquiryForm() {
         <p className="mx-auto inline-flex rounded-full bg-accent px-4 py-1 text-xs font-semibold text-accent-foreground">
           Your trial lesson is free: nothing to pay.
         </p>
+        <p className="mx-auto max-w-md text-sm text-muted-foreground">
+          You pay after we set up your course. We will call you first.
+        </p>
         <button
           type="button"
           onClick={() => {

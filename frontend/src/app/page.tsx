@@ -29,6 +29,13 @@ const COURSES = [
   },
 ];
 
+const JOIN_STEPS = [
+  "Send an enquiry or sign up.",
+  "We call you and set up your course.",
+  "Pay your fee online by UPI or card, or at our desk with cash.",
+  "Book your lessons.",
+];
+
 export default function HomePage() {
   return (
     <div className="relative min-h-screen overflow-hidden bg-background text-foreground">
@@ -125,6 +132,26 @@ export default function HomePage() {
           </div>
           <p className="text-sm text-muted-foreground">
             <T>Open daily, 6 AM to 8 PM. Women instructors available on request.</T>
+          </p>
+        </section>
+
+        <section aria-label="How you join and pay" className="space-y-6 border-t pt-10">
+          <div className="space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-brand-olive"><T>How it works</T></p>
+            <h2 className="text-3xl font-semibold tracking-tight"><T>How you join and pay</T></h2>
+          </div>
+          <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {JOIN_STEPS.map((step, i) => (
+              <li key={step} className="space-y-3 rounded-3xl border bg-card p-5">
+                <span className="inline-flex size-8 items-center justify-center rounded-full bg-accent text-sm font-semibold text-accent-foreground">
+                  {i + 1}
+                </span>
+                <p className="text-sm font-medium"><T>{step}</T></p>
+              </li>
+            ))}
+          </ol>
+          <p className="text-sm text-muted-foreground">
+            <T>You pay after we set up your course. We will call you first.</T>
           </p>
         </section>
       </main>

@@ -162,7 +162,16 @@ export function LearnerHome({ role }: { role: "LEARNER" | "PARENT" }) {
               </p>
             </>
           ) : (
-            <p className="mt-3 text-2xl font-semibold tracking-tight">{t("Nothing to pay")}</p>
+            <>
+              <p className="mt-3 text-2xl font-semibold tracking-tight">
+                {paidCount > 0 ? t("All fees paid") : t("Nothing to pay")}
+              </p>
+              {paidCount === 0 && (
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {t("Your bill appears here after the school sets up your course.")}
+                </p>
+              )}
+            </>
           )}
         </a>
       </div>
