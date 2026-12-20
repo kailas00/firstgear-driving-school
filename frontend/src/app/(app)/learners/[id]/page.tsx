@@ -22,6 +22,9 @@ interface OverviewResponse {
     full_name: string;
     phone_masked: string;
     phone?: string;
+    email?: string;
+    email_reminders?: boolean;
+    email_verified?: boolean;
     date_of_birth: string | null;
     pickup_address: string;
     prefers_female_instructor: boolean;
@@ -130,6 +133,32 @@ function Learner360Content() {
             )}{" "}
             · {d.profile.pickup_address || "No pickup set"}
           </p>
+          {d.profile.email !== undefined && (
+            <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              {d.profile.email ? (
+                <>
+                  <span>{d.profile.email}</span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                      !d.profile.email_verified
+                        ? "bg-amber-100 text-amber-800"
+                        : d.profile.email_reminders === false
+                          ? "bg-muted text-muted-foreground"
+                          : "bg-green-100 text-green-800"
+                    }`}
+                  >
+                    {!d.profile.email_verified
+                      ? "Not confirmed"
+                      : d.profile.email_reminders === false
+                        ? "Reminders off"
+                        : "Confirmed"}
+                  </span>
+                </>
+              ) : (
+                <span>No email on file</span>
+              )}
+            </p>
+          )}
         </div>
 
         {canExport && (

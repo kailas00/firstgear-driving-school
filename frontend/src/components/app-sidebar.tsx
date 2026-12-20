@@ -200,6 +200,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </span>
           </button>
         )}
+        {me && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="w-full justify-start gap-2"
+            render={<Link href="/account" onClick={() => setMobileOpen(false)} />}
+            nativeButton={false}
+          >
+            <UserCog className="size-4" />
+            <span>{t("Your account")}</span>
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="sm"

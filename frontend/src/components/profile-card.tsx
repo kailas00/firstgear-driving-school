@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Copy } from "lucide-react";
 import { FirstGearLogo } from "@/components/firstgear-logo";
 import { toast } from "sonner";
@@ -79,6 +80,14 @@ export function ProfileCard({ me, open, onOpenChange }: { me: Me; open: boolean;
             </div>
           ))}
         </dl>
+
+        <Link
+          href="/account"
+          onClick={() => onOpenChange(false)}
+          className="inline-flex items-center justify-center rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90"
+        >
+          {t("Your account")}
+        </Link>
 
         {me.member_id && (
           <button

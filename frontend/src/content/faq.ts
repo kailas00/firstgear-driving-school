@@ -32,6 +32,6 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     question: "Can parents track progress and pickup location?",
     answer:
-      "Learners control parent/guardian view permissions and WhatsApp updates at any time from their Guardians page.",
+      "Learners control parent/guardian view permissions and email updates at any time from their Guardians page.",
   },
 ];

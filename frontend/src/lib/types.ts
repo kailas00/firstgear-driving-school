@@ -21,6 +21,8 @@ export interface Me {
   role: Role;
   phone: string | null;
   email?: string;
+  email_reminders?: boolean;
+  email_verified?: boolean;
   member_id?: string;
   member_since?: string;
   has_active_learner_link?: boolean;

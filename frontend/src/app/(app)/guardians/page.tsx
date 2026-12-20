@@ -136,6 +136,7 @@ export default function GuardiansPage() {
             <div className="space-y-1.5">
               <Label htmlFor="g-email">Email (optional)</Label>
               <Input id="g-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <p className="text-xs text-muted-foreground">We email them a sign-up invite.</p>
             </div>
             <div className="sm:col-span-2 lg:col-span-4">
               <Button type="submit" className="rounded-full" disabled={addMutation.isPending}>
@@ -205,7 +206,7 @@ export default function GuardiansPage() {
                       })
                     }
                   >
-                    WhatsApp: {g.can_receive_whatsapp ? "On" : "Off"}
+                    Email updates: {g.can_receive_whatsapp ? "On" : "Off"}
                   </Button>
                   <Button
                     size="sm"

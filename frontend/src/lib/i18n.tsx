@@ -98,7 +98,6 @@ const DICT: Record<string, { hi: string; ml: string }> = {
   "Full name": { hi: "पूरा नाम", ml: "മുഴുവൻ പേര്" },
   "Mobile number": { hi: "मोबाइल नंबर", ml: "മൊബൈൽ നമ്പർ" },
   "Email (optional)": { hi: "ईमेल (ज़रूरी नहीं)", ml: "ഇമെയിൽ (നിർബന്ധമില്ല)" },
-  "Send WhatsApp code": { hi: "WhatsApp कोड भेजें", ml: "WhatsApp കോഡ് അയയ്ക്കൂ" },
   "Already have an account?": {
     hi: "पहले से खाता है?",
     ml: "ഇതിനകം അക്കൗണ്ട് ഉണ്ടോ?",

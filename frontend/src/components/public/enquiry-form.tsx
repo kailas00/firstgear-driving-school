@@ -44,6 +44,7 @@ export function PublicEnquiryForm() {
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [courses, setCourses] = useState<PublicCourse[] | null>(null);
   const [coursesError, setCoursesError] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState<string | null>(null);
@@ -64,6 +65,7 @@ export function PublicEnquiryForm() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [sentEmail, setSentEmail] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -109,6 +111,7 @@ export function PublicEnquiryForm() {
       const payload = {
         name: name.trim(),
         phone: phone.trim(),
+        ...(email.trim() ? { email: email.trim() } : {}),
         ...(selectedCourse ? { course_id: selectedCourse } : {}),
         for_whom: forWhom,
         learner_name: forWhom === "CHILD" ? learnerName.trim() : "",
@@ -130,6 +133,7 @@ export function PublicEnquiryForm() {
         method: "POST",
         body: JSON.stringify(payload),
       });
+      setSentEmail(email.trim());
       setSuccessMessage(res.detail);
     } catch (err) {
       if (err instanceof ApiError) {
@@ -159,6 +163,11 @@ export function PublicEnquiryForm() {
         <p className="mx-auto max-w-md text-sm text-muted-foreground">
           {successMessage}
         </p>
+        {sentEmail && (
+          <p className="mx-auto max-w-md text-sm text-muted-foreground">
+            We sent a confirmation to {sentEmail}.
+          </p>
+        )}
         <p className="mx-auto inline-flex rounded-full bg-accent px-4 py-1 text-xs font-semibold text-accent-foreground">
           Your trial lesson is free: nothing to pay.
         </p>
@@ -220,6 +229,18 @@ export function PublicEnquiryForm() {
             placeholder="98765 43210"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
+            className="h-11 rounded-xl"
+          />
+        </div>
+        <div className="space-y-1.5 sm:col-span-2">
+          <Label htmlFor="pub-email">Email (we will send your confirmation)</Label>
+          <Input
+            id="pub-email"
+            type="email"
+            autoComplete="email"
+            placeholder="you@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
             className="h-11 rounded-xl"
           />
         </div>
@@ -412,7 +433,7 @@ export function PublicEnquiryForm() {
           className="mt-0.5 size-4 rounded border-input accent-primary"
         />
         <span>
-          I agree to FirstGear contacting me by phone or WhatsApp about driving
+          I agree to FirstGear contacting me by phone or email about driving
           lessons and trial availability.
         </span>
       </label>

@@ -20,7 +20,7 @@ function ago(iso: string) {
   return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 }
 
-/** Everything the school tells you, inside FirstGear. Works with or without WhatsApp. */
+/** Everything the school tells you, inside FirstGear. Works with or without email. */
 export function NoticeBell() {
   const t = useT();
   const qc = useQueryClient();

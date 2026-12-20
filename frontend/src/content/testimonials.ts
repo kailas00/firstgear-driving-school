@@ -22,6 +22,6 @@ export const SAMPLE_TESTIMONIALS: Testimonial[] = [
     name: "Meera",
     course: "Two-Wheeler",
     quote:
-      "Pickup tracking and WhatsApp updates made scheduling around college effortless.",
+      "Pickup tracking and email reminders made scheduling around college effortless.",
   },
 ];

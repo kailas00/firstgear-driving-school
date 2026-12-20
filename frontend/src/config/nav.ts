@@ -174,7 +174,7 @@ const REPORTS: NavItem = {
 const GUARDIANS: NavItem = {
   label: "Guardians",
   href: "/guardians",
-  description: "Parent/guardian view permissions and WhatsApp consent.",
+  description: "Parent/guardian view permissions and email updates.",
   icon: "guardians",
 };
 

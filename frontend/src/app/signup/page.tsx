@@ -91,7 +91,7 @@ export default function SignupPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="email">{t("Email (optional)")}</Label>
+              <Label htmlFor="email">{t("Email (for lesson reminders)")}</Label>
               <Input
                 id="email"
                 type="email"
@@ -100,6 +100,9 @@ export default function SignupPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="aarav@example.com"
               />
+              <p className="text-xs text-muted-foreground">
+                {t("Add it now or later under Your account. We will send a confirm link.")}
+              </p>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="password">{t("Password (8+ characters)")}</Label>

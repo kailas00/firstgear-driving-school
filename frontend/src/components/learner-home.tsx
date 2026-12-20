@@ -10,6 +10,7 @@ import { DemoCheckout } from "@/components/billing/demo-checkout";
 import { AttendancePin } from "@/components/credits/attendance-pin";
 import { formatPaise } from "@/lib/money";
 import { useT } from "@/lib/i18n";
+import { EmailNudge } from "@/components/account/email-nudge";
 
 interface LessonRow {
   id: string;
@@ -175,6 +176,8 @@ export function LearnerHome({ role }: { role: "LEARNER" | "PARENT" }) {
           )}
         </a>
       </div>
+
+      <EmailNudge />
 
       <section id="pay-fees" className="space-y-3 rounded-3xl border bg-card p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
