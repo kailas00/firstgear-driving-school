@@ -187,13 +187,20 @@ if not DEBUG:
         DATABASES["default"]["CONN_MAX_AGE"] = 0
         DATABASES["default"].setdefault("OPTIONS", {})["sslmode"] = "require"
 
-# Notifications
-WHATSAPP_PROVIDER = config("WHATSAPP_PROVIDER", default="console")
-OPENWA_URL = config("OPENWA_URL", default="http://localhost:2785")
-OPENWA_API_KEY = config("OPENWA_API_KEY", default="")
-OPENWA_SESSION_ID = config("OPENWA_SESSION_ID", default="")
-OPENWA_WEBHOOK_SECRET = config("OPENWA_WEBHOOK_SECRET", default="")
-STAFF_WHATSAPP_2FA = config("STAFF_WHATSAPP_2FA", default=False, cast=bool)
+# Email (reminders and school messages). Default prints to the console so nothing
+# leaves the machine in development. For Gmail set EMAIL_BACKEND to the smtp
+# backend, EMAIL_HOST=smtp.gmail.com, EMAIL_HOST_USER to the school address and
+# EMAIL_HOST_PASSWORD to a Google "app password" (never the account password).
+EMAIL_BACKEND = config("EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend")
+EMAIL_HOST = config("EMAIL_HOST", default="smtp.gmail.com")
+EMAIL_PORT = config("EMAIL_PORT", default=587, cast=int)
+EMAIL_USE_TLS = config("EMAIL_USE_TLS", default=True, cast=bool)
+EMAIL_HOST_USER = config("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = config("EMAIL_HOST_PASSWORD", default="")
+EMAIL_TIMEOUT = config("EMAIL_TIMEOUT", default=10, cast=int)
+DEFAULT_FROM_EMAIL = config("DEFAULT_FROM_EMAIL", default="FirstGear <no-reply@firstgear.local>")
+# Public address of the web app, used to build links in emails (verify email).
+FRONTEND_URL = config("FRONTEND_URL", default="http://localhost:3000")
 
 # Cache (used by django-ratelimit and per-phone rate checks)
 CACHES = {
@@ -208,13 +215,6 @@ CRM_WORK_START = config("CRM_WORK_START", default="06:00")
 CRM_WORK_END = config("CRM_WORK_END", default="20:00")
 CRM_RESPONSE_MINUTES = config("CRM_RESPONSE_MINUTES", default=30, cast=int)
 CRM_TRUSTED_PROXY_COUNT = config("CRM_TRUSTED_PROXY_COUNT", default=0, cast=int)
-if DEBUG:
-    CRM_WHATSAPP_WEBHOOK_SECRET = config(
-        "CRM_WHATSAPP_WEBHOOK_SECRET",
-        default="dev-whatsapp-webhook-secret",
-    )
-else:
-    CRM_WHATSAPP_WEBHOOK_SECRET = config("CRM_WHATSAPP_WEBHOOK_SECRET")
 
 # Shared school fee setting
 RTO_FEE_PAISE = config("RTO_FEE_PAISE", default=0, cast=int)

@@ -5,7 +5,7 @@ from django.utils import timezone
 
 from apps.learners.access import notifiable_parents
 from apps.lessons.models import Lesson
-from apps.notifications.senders import get_sender
+from apps.notifications.senders import notify_contact, notify_users
 
 from .models import ReminderSent
 
@@ -19,18 +19,18 @@ def _is_under_18(dob: date | None, today: date) -> bool:
     return age < 18
 
 
-def _recipients_for_lesson(lesson: Lesson, today: date) -> list[str]:
-    phones: list[str] = []
+def _recipients_for_lesson(lesson: Lesson, today: date) -> tuple[list, str]:
+    """People to tell: accounts (always get an in-app notice, email if allowed) and,
+    for a trial visitor with no account, a plain email address."""
+    users: list = []
+    contact_email = ""
     if lesson.learner is not None:
-        if lesson.learner.user.phone:
-            phones.append(lesson.learner.user.phone)
+        users.append(lesson.learner.user)
         if _is_under_18(lesson.learner.date_of_birth, today):
-            for parent in notifiable_parents(lesson.learner):
-                if parent.phone and parent.phone not in phones:
-                    phones.append(parent.phone)
-    elif lesson.enquiry is not None and lesson.enquiry.contact.phone:
-        phones.append(lesson.enquiry.contact.phone)
-    return phones
+            users.extend(notifiable_parents(lesson.learner))
+    elif lesson.enquiry is not None:
+        contact_email = (lesson.enquiry.contact.email or "").strip()
+    return users, contact_email
 
 
 def _message_text(lesson: Lesson, kind: str) -> str:
@@ -39,11 +39,11 @@ def _message_text(lesson: Lesson, kind: str) -> str:
     if kind == ReminderSent.Kind.H24:
         first_name = lesson.instructor.first_name or lesson.instructor.username
         return (
-            f"Reminder: your FirstGear lesson is tomorrow at {time_str} "
-            f"with {first_name}. Reply here if you need to change it."
+            f"FirstGear: Reminder, your lesson is tomorrow at {time_str} "
+            f"with {first_name}. Open the app if you need to change it."
         )
     return (
-        f"Your FirstGear lesson starts at {time_str}. "
+        f"FirstGear: Your lesson starts at {time_str}. "
         "Please be ready at your pickup point."
     )
 
@@ -52,7 +52,6 @@ def send_due_reminders(now=None) -> dict:
     if now is None:
         now = timezone.now()
     today = timezone.localtime(now).date()
-    sender = get_sender()
 
     windows = (
         (ReminderSent.Kind.H24, now + timedelta(hours=23), now + timedelta(hours=25)),
@@ -76,30 +75,23 @@ def send_due_reminders(now=None) -> dict:
             if ReminderSent.objects.filter(lesson=lesson, kind=kind).exists():
                 skipped += 1
                 continue
-            phones = _recipients_for_lesson(lesson, today)
-            if not phones:
+            users, contact_email = _recipients_for_lesson(lesson, today)
+            if not users and not contact_email:
                 skipped += 1
                 continue
 
             body = _message_text(lesson, kind)
-            any_ok = False
-            all_ok = True
-            for phone in phones:
-                try:
-                    sender.send(phone, body)
-                    any_ok = True
-                except Exception as exc:
-                    all_ok = False
-                    logger.warning("Reminder send failed for %s: %s", phone, exc)
-
-            if any_ok and all_ok:
-                ReminderSent.objects.create(lesson=lesson, kind=kind, sent_at=now)
-                sent += 1
-            elif any_ok:
-                ReminderSent.objects.create(lesson=lesson, kind=kind, sent_at=now)
-                sent += 1
+            subject = "Lesson reminder"
+            try:
+                if users:
+                    notify_users(users, body, subject=subject)
+                if contact_email:
+                    notify_contact(contact_email, body, subject=subject)
+            except Exception:
+                logger.exception("Reminder failed for lesson %s", lesson.id)
                 failed += 1
-            else:
-                failed += 1
+                continue
+            ReminderSent.objects.create(lesson=lesson, kind=kind, sent_at=now)
+            sent += 1
 
     return {"sent": sent, "skipped": skipped, "failed": failed}

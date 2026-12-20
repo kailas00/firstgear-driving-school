@@ -36,6 +36,40 @@ class PublicEndpointsTests(TestCase):
         data.update(overrides)
         return data
 
+    def test_enquiry_with_email_stores_it_and_sends_confirmation(self):
+        from django.core import mail
+
+        with self.captureOnCommitCallbacks(execute=True):
+            res = self.client.post(
+                "/api/crm/public/enquiry",
+                self._base_payload(email="  Priya@Example.COM "),
+                format="json",
+            )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Contact.objects.get(phone="+919876540001").email, "priya@example.com")
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["priya@example.com"])
+
+    def test_enquiry_without_email_works_and_sends_nothing(self):
+        from django.core import mail
+
+        with self.captureOnCommitCallbacks(execute=True):
+            res = self.client.post("/api/crm/public/enquiry", self._base_payload(), format="json")
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertEqual(Contact.objects.get(phone="+919876540001").email, "")
+
+    def test_bad_email_is_rejected_and_existing_email_not_overwritten(self):
+        bad = self.client.post(
+            "/api/crm/public/enquiry", self._base_payload(email="not-an-email"), format="json"
+        )
+        self.assertEqual(bad.status_code, status.HTTP_400_BAD_REQUEST)
+        Contact.objects.create(phone="+919876540001", name="Priya", email="first@example.com")
+        self.client.post(
+            "/api/crm/public/enquiry", self._base_payload(email="other@example.com"), format="json"
+        )
+        self.assertEqual(Contact.objects.get(phone="+919876540001").email, "first@example.com")
+
     def test_public_creates_enquiry_and_consent(self):
         res = self.client.post("/api/crm/public/enquiry", self._base_payload(), format="json")
         self.assertEqual(res.status_code, status.HTTP_201_CREATED)
@@ -132,33 +166,6 @@ class PublicEndpointsTests(TestCase):
             REMOTE_ADDR="203.0.113.32",
         )
         self.assertEqual(r2.status_code, status.HTTP_409_CONFLICT)
-
-    def test_webhook_bad_secret_403(self):
-        res = self.client.post(
-            "/api/crm/whatsapp/inbound",
-            {"from": "9876540400", "body": "Hi", "message_id": "msg-bad"},
-            format="json",
-            HTTP_X_WEBHOOK_SECRET="wrong",
-        )
-        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
-
-    def test_webhook_duplicate_message_ignored(self):
-        payload = {"from": "9876540401", "body": "Want car course", "message_id": "msg-dup-1"}
-        r1 = self.client.post(
-            "/api/crm/whatsapp/inbound",
-            payload,
-            format="json",
-            HTTP_X_WEBHOOK_SECRET=settings.CRM_WHATSAPP_WEBHOOK_SECRET,
-        )
-        r2 = self.client.post(
-            "/api/crm/whatsapp/inbound",
-            payload,
-            format="json",
-            HTTP_X_WEBHOOK_SECRET=settings.CRM_WHATSAPP_WEBHOOK_SECRET,
-        )
-        self.assertEqual(r1.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(r2.status_code, status.HTTP_200_OK)
-        self.assertEqual(Activity.objects.filter(external_id="msg-dup-1").count(), 1)
 
     def test_public_endpoints_need_no_login_and_cannot_list_enquiries(self):
         slots = self.client.get("/api/crm/public/trial-slots?vehicle_type=CAR")

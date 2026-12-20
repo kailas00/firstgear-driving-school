@@ -13,19 +13,18 @@ from django.utils import timezone
 from apps.core.audit import log_audit
 from apps.learners.access import notifiable_parents
 from apps.lessons.models import Lesson
-from apps.notifications.senders import send_quietly
+from apps.notifications.senders import notify_users
 
 from .engine import _has_conflict
 from .models import RecoveryOption, RecoveryPlan
 
 
 def _tell(lesson, msg):
-    phones = []
     if lesson.learner is not None:
-        phones.append(lesson.learner.user.phone)
-        phones += [p.phone for p in notifiable_parents(lesson.learner)]
-    for phone in filter(None, phones):
-        transaction.on_commit(lambda p=phone, m=msg: send_quietly(p, m))
+        people = [lesson.learner.user, *notifiable_parents(lesson.learner)]
+        transaction.on_commit(
+            lambda ps=people, m=msg: notify_users(ps, m, subject="Change to your lesson")
+        )
 
 
 def stop_current_lesson(vehicle, actor, now=None) -> list[Lesson]:

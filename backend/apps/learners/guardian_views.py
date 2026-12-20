@@ -1,6 +1,7 @@
 import re
 import secrets
 
+from django.conf import settings
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -12,7 +13,7 @@ from apps.accounts.models import User
 from apps.core.audit import log_audit
 from apps.core.permissions import HasRole
 from apps.crm.phone import InvalidPhone, normalize_phone
-from apps.notifications.senders import send_quietly
+from apps.notifications.senders import notify_contact, notify_user
 
 from .models import Learner, ParentLink
 
@@ -52,8 +53,14 @@ def _generate_parent_username(name: str) -> str:
 class GuardianCreateSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=150)
     relationship = serializers.CharField(max_length=50)
-    phone = serializers.CharField(max_length=32)
+    phone = serializers.CharField(max_length=32, required=False, allow_blank=True, default="")
     email = serializers.EmailField(required=False, allow_blank=True, default="")
+
+    def validate(self, attrs):
+        if not attrs.get("phone", "").strip() and not attrs.get("email", "").strip():
+            raise serializers.ValidationError("Enter the guardian's email address or phone number.")
+        attrs["email"] = attrs.get("email", "").strip().lower()
+        return attrs
 
 
 class MyGuardiansView(APIView):
@@ -68,10 +75,14 @@ class MyGuardiansView(APIView):
         learner = get_object_or_404(Learner, user=request.user)
         serializer = GuardianCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        try:
-            phone = normalize_phone(serializer.validated_data["phone"])
-        except InvalidPhone as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        phone = None
+        raw_phone = serializer.validated_data["phone"].strip()
+        if raw_phone:
+            try:
+                phone = normalize_phone(raw_phone)
+            except InvalidPhone as exc:
+                return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        invite_email = serializer.validated_data["email"]
 
         active_count = ParentLink.objects.filter(
             learner=learner, revoked_at__isnull=True
@@ -82,15 +93,17 @@ class MyGuardiansView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        existing = User.objects.filter(phone=phone).first()
+        existing = User.objects.filter(phone=phone).first() if phone else None
+        if existing is None and invite_email:
+            existing = User.objects.filter(email__iexact=invite_email).first()
         if existing is not None and existing.role in NON_GUARDIAN_ROLES:
             return Response(
-                {"detail": "This phone belongs to a school staff account and cannot be added as a guardian."},
+                {"detail": "This contact belongs to a school staff account and cannot be added as a guardian."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         if existing is not None and existing.role != User.Role.PARENT:
             return Response(
-                {"detail": "This phone is already registered to a learner account."},
+                {"detail": "This contact is already registered to a learner account."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -103,7 +116,7 @@ class MyGuardiansView(APIView):
                     username=_generate_parent_username(serializer.validated_data["name"]),
                     first_name=first_name,
                     last_name=last_name,
-                    email=serializer.validated_data["email"],
+                    email=invite_email,
                     phone=phone,
                     role=User.Role.PARENT,
                 )
@@ -121,11 +134,22 @@ class MyGuardiansView(APIView):
                 },
             )
             learner_name = request.user.first_name or request.user.username
-            msg = (
-                f"FirstGear: {learner_name} added you as a view-only parent/guardian. "
-                "Sign in with your WhatsApp OTP to view updates."
-            )
-            transaction.on_commit(lambda: send_quietly(phone, msg))
+            if existing is not None:
+                msg = (
+                    f"FirstGear: {learner_name} added you as a view-only parent/guardian. "
+                    f"Sign in at {settings.FRONTEND_URL} to view updates."
+                )
+                transaction.on_commit(
+                    lambda: notify_user(parent_user, msg, subject="You were added as a guardian")
+                )
+            elif invite_email:
+                msg = (
+                    f"FirstGear: {learner_name} added you as a view-only parent/guardian. "
+                    f"Sign up at {settings.FRONTEND_URL} with this email address to view updates."
+                )
+                transaction.on_commit(
+                    lambda: notify_contact(invite_email, msg, subject="You were added as a guardian")
+                )
 
         log_audit(
             request.user,
@@ -167,12 +191,12 @@ class MyGuardianDetailView(APIView):
         if link.revoked_at is None:
             link.revoked_at = timezone.now()
             link.save(update_fields=["revoked_at", "updated_at"])
-            if link.parent.phone:
-                learner_name = request.user.first_name or request.user.username
-                send_quietly(
-                    link.parent.phone,
-                    f"FirstGear: Your view access for {learner_name} has been revoked.",
-                )
+            learner_name = request.user.first_name or request.user.username
+            notify_user(
+                link.parent,
+                f"FirstGear: Your view access for {learner_name} has been revoked.",
+                subject="Guardian access removed",
+            )
             log_audit(
                 request.user,
                 "GUARDIAN_REVOKED",

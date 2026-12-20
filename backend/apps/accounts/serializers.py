@@ -33,6 +33,8 @@ class UserMeSerializer(serializers.ModelSerializer):
             "role",
             "phone",
             "email",
+            "email_reminders",
+            "email_verified",
             "member_id",
             "member_since",
             "has_active_learner_link",
@@ -53,19 +55,6 @@ class UserMeSerializer(serializers.ModelSerializer):
 class LoginSerializer(serializers.Serializer):
     username = serializers.CharField(required=True)
     password = serializers.CharField(required=True, write_only=True)
-
-
-class OtpRequestSerializer(serializers.Serializer):
-    phone = serializers.CharField(required=True, max_length=32)
-
-
-class OtpVerifySerializer(serializers.Serializer):
-    phone = serializers.CharField(required=True, max_length=32)
-    code = serializers.RegexField(r"^\d{6}$", required=True)
-
-
-class Otp2FaVerifySerializer(serializers.Serializer):
-    code = serializers.RegexField(r"^\d{6}$", required=True)
 
 
 class InstructorProfileSerializer(serializers.ModelSerializer):

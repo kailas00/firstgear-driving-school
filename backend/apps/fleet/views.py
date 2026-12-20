@@ -19,7 +19,6 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.core.permissions import HasRole, ReadRolesWriteRoles
 from apps.lessons.models import Lesson
-from apps.notifications.senders import send_quietly
 
 from .models import Breakdown, MechanicContact, TrafficFine, Vehicle
 from .serializers import BreakdownSerializer, TrafficFineSerializer, VehicleSerializer

@@ -1,69 +1,97 @@
+"""One place that tells people things: an in-app notice for everyone, plus an
+email when the person has a confirmed address and wants reminders.
+
+Nothing here raises. A broken mail server must never stop a booking, a payment
+or a cancellation, so every failure is logged and swallowed."""
+
 import logging
 
-import requests
 from django.conf import settings
+from django.core.mail import send_mail
+
+from .models import NotificationLog, Notice
 
 logger = logging.getLogger(__name__)
 
-
-class SendError(Exception):
-    """Raised when a message provider fails to deliver a message."""
-
-
-class MessageSender:
-    def send(self, to: str, body: str) -> None:
-        raise NotImplementedError("Subclasses must implement send().")
+FOOTER_USER = (
+    "\n\n--\nYou get this because email reminders are on for your FirstGear account. "
+    "You can turn them off under Profile."
+)
+FOOTER_CONTACT = "\n\n--\nYou get this because you gave this address to FirstGear driving school."
 
 
-class ConsoleSender(MessageSender):
-    def send(self, to: str, body: str) -> None:
-        logger.info("Sending message to %s: %s", to, body)
+def _subject(body: str, subject: str | None) -> str:
+    if subject:
+        return subject
+    first = body.removeprefix("FirstGear: ").strip().splitlines()[0] if body.strip() else "Update"
+    return "FirstGear: " + (first[:70] + "…" if len(first) > 70 else first)
 
 
-class OpenWASender(MessageSender):
-    def send(self, to: str, body: str) -> None:
-        digits = "".join(ch for ch in to if ch.isdigit())
-        base_url = settings.OPENWA_URL.rstrip("/")
-        url = f"{base_url}/api/sessions/{settings.OPENWA_SESSION_ID}/messages/send-text"
-        headers = {"X-API-Key": settings.OPENWA_API_KEY}
-        payload = {"chatId": f"{digits}@c.us", "text": body}
-        try:
-            response = requests.post(url, headers=headers, json=payload, timeout=10)
-        except requests.RequestException as exc:
-            raise SendError(f"OpenWA request failed: {exc}") from exc
-        if not (200 <= response.status_code < 300):
-            raise SendError(f"OpenWA returned status {response.status_code}")
-
-
-def get_sender() -> MessageSender:
-    provider = settings.WHATSAPP_PROVIDER
-    if provider == "console":
-        return ConsoleSender()
-    if provider == "openwa":
-        return OpenWASender()
-    raise NotImplementedError(f"Unsupported WHATSAPP_PROVIDER: {provider}")
-
-
-def notify_in_app(to: str, body: str) -> int:
-    """Put the message in the FirstGear inbox of whoever has this phone number."""
+def send_email(email: str, body: str, *, subject: str | None = None, footer: str = FOOTER_CONTACT) -> bool:
+    """Send one email and record the result. Returns True when the mail server accepted it."""
+    email = (email or "").strip()
+    if not email:
+        return False
+    text = body.removeprefix("FirstGear: ")
+    log = NotificationLog(to=email, body=body, channel=NotificationLog.Channel.EMAIL)
     try:
-        from apps.accounts.models import User
+        send_mail(
+            _subject(body, subject),
+            text + footer,
+            settings.DEFAULT_FROM_EMAIL,
+            [email],
+            fail_silently=False,
+        )
+        log.status = NotificationLog.Status.SENT
+        ok = True
+    except Exception as exc:  # network, auth, bad address: never break the caller
+        logger.warning("Failed to email %s: %s", email, exc)
+        log.status = NotificationLog.Status.FAILED
+        log.error = str(exc)[:500]
+        ok = False
+    try:
+        log.save()
+    except Exception:
+        logger.exception("Could not save notification log")
+    return ok
 
-        from .models import Notice
 
-        users = list(User.objects.filter(phone=to, is_active=True))
-        Notice.objects.bulk_create([Notice(user=u, body=body.removeprefix("FirstGear: ")) for u in users])
-        return len(users)
+def can_email(user) -> bool:
+    return bool(
+        user is not None
+        and user.is_active
+        and user.email
+        and user.email_verified
+        and user.email_reminders
+    )
+
+
+def notify_user(user, body: str, *, subject: str | None = None) -> bool:
+    """Tell a person. Always puts a notice in their FirstGear inbox; also emails when allowed.
+    Returns True when an email was sent."""
+    if user is None:
+        return False
+    try:
+        Notice.objects.create(user=user, body=body.removeprefix("FirstGear: "))
     except Exception:
         logger.exception("Could not save in-app notice")
-        return 0
-
-
-def send_quietly(to: str, body: str) -> bool:
-    notify_in_app(to, body)
-    try:
-        get_sender().send(to, body)
-        return True
-    except SendError as exc:
-        logger.warning("Failed to send message to %s: %s", to, exc)
+    if not can_email(user):
         return False
+    return send_email(user.email, body, subject=subject, footer=FOOTER_USER)
+
+
+def notify_users(users, body: str, *, subject: str | None = None) -> int:
+    """Tell several people once each (duplicates by id are skipped). Returns emails sent."""
+    seen, sent = set(), 0
+    for user in users:
+        if user is None or user.pk in seen:
+            continue
+        seen.add(user.pk)
+        sent += 1 if notify_user(user, body, subject=subject) else 0
+    return sent
+
+
+def notify_contact(email: str, body: str, *, subject: str | None = None) -> bool:
+    """Email someone who has no account yet (an enquiry or a trial visitor).
+    Used only for a message they asked for by filling in the form."""
+    return send_email(email, body, subject=subject, footer=FOOTER_CONTACT)

@@ -9,7 +9,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.learners.access import notifiable_parents
-from apps.notifications.senders import send_quietly
+from apps.notifications.senders import notify_users
 
 from .credits import balance, consume, restore_for_school_cancel
 from .models import CreditEntry, Lesson
@@ -110,14 +110,11 @@ def send_class_count_update(lesson: Lesson) -> None:
             remaining=bal["available"],
             next_lesson_label=next_label,
         )
-        phones: list[str] = []
-        if lesson.learner.user.phone:
-            phones.append(lesson.learner.user.phone)
-        for parent in notifiable_parents(lesson.learner):
-            if parent.phone and parent.phone not in phones:
-                phones.append(parent.phone)
-        for phone in phones:
-            send_quietly(phone, msg)
+        notify_users(
+            [lesson.learner.user, *notifiable_parents(lesson.learner)],
+            msg,
+            subject="Lesson count update",
+        )
     except Exception:
         logger.exception("Failed sending class-count update for lesson %s", lesson.id)
 

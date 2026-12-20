@@ -5,8 +5,9 @@ from apps.core.models import BaseModel
 
 class NotificationLog(BaseModel):
     class Channel(models.TextChoices):
-        WHATSAPP = "WHATSAPP", "WhatsApp"
-        SMS = "SMS", "SMS"
+        EMAIL = "EMAIL", "Email"
+        WHATSAPP = "WHATSAPP", "WhatsApp (old)"
+        SMS = "SMS", "SMS (old)"
         CONSOLE = "CONSOLE", "Console"
 
     class Status(models.TextChoices):
@@ -14,12 +15,12 @@ class NotificationLog(BaseModel):
         SENT = "SENT", "Sent"
         FAILED = "FAILED", "Failed"
 
-    to = models.CharField(max_length=32)
+    to = models.CharField(max_length=254)
     body = models.TextField()
     channel = models.CharField(
         max_length=20,
         choices=Channel.choices,
-        default=Channel.CONSOLE,
+        default=Channel.EMAIL,
     )
     status = models.CharField(
         max_length=20,
@@ -37,7 +38,7 @@ class NotificationLog(BaseModel):
 
 class Notice(BaseModel):
     """An in-app message. Every text the school sends also lands here, so nothing is
-    missed when WhatsApp isn't connected."""
+    missed when a person has no email on file."""
 
     user = models.ForeignKey("accounts.User", on_delete=models.CASCADE, related_name="notices")
     body = models.TextField()

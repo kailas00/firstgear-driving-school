@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from apps.fleet.models import Vehicle
 from apps.learners.access import notifiable_parents
-from apps.notifications.senders import send_quietly
+from apps.notifications.senders import notify_users
 
 from .models import Lesson
 from .slots import find_slots, lesson_hours
@@ -105,11 +105,11 @@ def move_lesson(lesson, new_start, *, now=None) -> Lesson:
         lesson.save(update_fields=["start", "end", "instructor", "vehicle", "updated_at"])
         when = timezone.localtime(new_start).strftime("%d %b, %I:%M %p")
         msg = f"FirstGear: Your lesson is now on {when}."
-        phones = [lesson.learner.user.phone] if lesson.learner else []
         if lesson.learner:
-            phones += [p.phone for p in notifiable_parents(lesson.learner)]
-        for phone in filter(None, phones):
-            transaction.on_commit(lambda p=phone: send_quietly(p, msg))
+            people = [lesson.learner.user, *notifiable_parents(lesson.learner)]
+            transaction.on_commit(
+                lambda ps=people: notify_users(ps, msg, subject="Your lesson was moved")
+            )
     return lesson
 
 

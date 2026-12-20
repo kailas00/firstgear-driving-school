@@ -513,22 +513,63 @@ class NoShowAndBookingNoticeTests(TestCase):
         self.start1 = timezone.make_aware(datetime.combine(day, time(9, 0)))
         self.start2 = timezone.make_aware(datetime.combine(day, time(11, 0)))
 
-    def test_booking_sends_confirmation_notice_on_commit(self):
+    def _book(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            return book_lesson(
+                learner=self.learner,
+                start=self.start1,
+                vehicle_type=Vehicle.VehicleType.CAR,
+                enrollment=self.enrollment,
+                instructor=self.inst1,
+                vehicle=self.vehicle,
+            )
+
+    def test_booking_emails_verified_learner_and_adds_notice(self):
+        from django.core import mail
+
+        from apps.notifications.models import Notice
+
+        self.learner_user.email = "learner@example.com"
+        self.learner_user.email_verified = True
+        self.learner_user.email_reminders = True
+        self.learner_user.save()
+        self._book()
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["learner@example.com"])
+        self.assertEqual(mail.outbox[0].subject, "Your lesson is booked")
+        self.assertIn("Lesson booked for", mail.outbox[0].body)
+        self.assertEqual(Notice.objects.filter(user=self.learner_user).count(), 1)
+
+    def test_booking_without_usable_email_still_leaves_notice_only(self):
+        from django.core import mail
+
+        from apps.notifications.models import Notice
+
+        for email, verified, reminders in (
+            ("learner@example.com", True, False),
+            ("learner@example.com", False, True),
+            ("", True, True),
+        ):
+            Notice.objects.all().delete()
+            mail.outbox.clear()
+            self.learner_user.email = email
+            self.learner_user.email_verified = verified
+            self.learner_user.email_reminders = reminders
+            self.learner_user.save()
+            Lesson.objects.filter(learner=self.learner).delete()
+            self._book()
+            self.assertEqual(len(mail.outbox), 0)
+            self.assertEqual(Notice.objects.filter(user=self.learner_user).count(), 1)
+
+    def test_mail_server_failure_never_breaks_booking(self):
         from unittest.mock import patch
 
-        with patch("apps.lessons.booking.send_quietly") as mock_send:
-            with self.captureOnCommitCallbacks(execute=True):
-                book_lesson(
-                    learner=self.learner,
-                    start=self.start1,
-                    vehicle_type=Vehicle.VehicleType.CAR,
-                    enrollment=self.enrollment,
-                    instructor=self.inst1,
-                    vehicle=self.vehicle,
-                )
-        self.assertTrue(mock_send.called)
-        self.assertEqual(mock_send.call_args[0][0], self.learner_user.phone)
-        self.assertIn("Lesson booked for", mock_send.call_args[0][1])
+        self.learner_user.email = "learner@example.com"
+        self.learner_user.email_verified = True
+        self.learner_user.save()
+        with patch("apps.notifications.senders.send_mail", side_effect=OSError("smtp down")):
+            lesson = self._book()
+        self.assertEqual(lesson.status, Lesson.Status.SCHEDULED)
 
     def test_no_show_permissions_forfeit_and_double_call(self):
         lesson1 = book_lesson(

@@ -10,7 +10,7 @@ from apps.accounts.models import User
 from apps.learners.access import notifiable_parents
 from apps.lessons.models import Lesson
 from apps.lessons.slots import available_vehicles, eligible_instructors
-from apps.notifications.senders import send_quietly
+from apps.notifications.senders import notify_users
 
 from .models import RecoveryOption, RecoveryPlan, Unavailability
 
@@ -258,7 +258,7 @@ def approve_plan(plan: RecoveryPlan, choices: dict[str, str], actor) -> tuple[bo
         raise ValueError("Only DRAFT plans can be approved.")
 
     stale_ids: list[str] = []
-    notifications: list[tuple[str, str]] = []
+    notifications: list[tuple[list, str]] = []
 
     with transaction.atomic():
         for lesson_id, choice in choices.items():
@@ -321,14 +321,12 @@ def approve_plan(plan: RecoveryPlan, choices: dict[str, str], actor) -> tuple[bo
                 local_t = timezone.localtime(opt.new_start).strftime("%d %b, %I:%M %p")
                 msg = f"FirstGear: Your lesson has been rescheduled to {local_t}."
 
+            people = []
             if lesson.learner is not None:
-                if lesson.learner.user.phone:
-                    notifications.append((lesson.learner.user.phone, msg))
-                for parent in notifiable_parents(lesson.learner):
-                    if parent.phone:
-                        notifications.append((parent.phone, msg))
-            if lesson.instructor and lesson.instructor.phone:
-                notifications.append((lesson.instructor.phone, msg))
+                people = [lesson.learner.user, *notifiable_parents(lesson.learner)]
+            if lesson.instructor:
+                people.append(lesson.instructor)
+            notifications.append((people, msg))
 
         plan.status = RecoveryPlan.Status.APPROVED
         plan.approved_by = actor
@@ -336,5 +334,7 @@ def approve_plan(plan: RecoveryPlan, choices: dict[str, str], actor) -> tuple[bo
         plan.choices_json = choices
         plan.save(update_fields=["status", "approved_by", "approved_at", "choices_json", "updated_at"])
 
-        transaction.on_commit(lambda: [send_quietly(p, m) for p, m in notifications])
+        transaction.on_commit(
+            lambda: [notify_users(ps, m, subject="Change to your lesson") for ps, m in notifications]
+        )
     return True, []

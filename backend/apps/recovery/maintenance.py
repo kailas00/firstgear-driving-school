@@ -3,7 +3,7 @@ from datetime import date
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.notifications.senders import send_quietly
+from apps.notifications.senders import notify_users
 
 from .models import MaintenanceReminderSent, MaintenanceTask
 
@@ -68,9 +68,6 @@ def maintenance_alerts(today: date | None = None) -> int:
             role__in=(User.Role.OWNER, User.Role.STAFF, User.Role.MECHANIC),
             is_active=True,
         )
-        .exclude(phone__isnull=True)
-        .exclude(phone="")
-        .values_list("phone", flat=True)
     )
     sent_count = 0
     for task in MaintenanceTask.objects.select_related("vehicle").all():
@@ -94,7 +91,6 @@ def maintenance_alerts(today: date | None = None) -> int:
         if not created:
             continue
         msg = f"FirstGear Maintenance: {task.vehicle.name} — {task.name} ({info['label']})."
-        for phone in recipients:
-            send_quietly(phone, msg)
+        notify_users(recipients, msg, subject="Vehicle maintenance due")
         sent_count += 1
     return sent_count

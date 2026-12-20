@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 from unittest.mock import patch
 
+from django.core import mail
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from rest_framework import status
@@ -12,6 +13,7 @@ from apps.core.models import AuditLog
 from apps.fleet.models import Vehicle
 from apps.learners.models import Learner, ParentLink
 from apps.lessons.models import Lesson
+from apps.notifications.models import Notice
 from apps.reminders.models import ReminderSent
 from apps.reminders.services import send_due_reminders
 
@@ -108,20 +110,27 @@ class RemindersAndAuditApiTests(TestCase):
             status=Lesson.Status.CANCELLED,
         )
 
-        with patch("apps.reminders.services.get_sender") as mock_get_sender:
-            r1 = send_due_reminders(now=now)
-            r2 = send_due_reminders(now=now)
+        for u in (self.learner_user, self.parent_user):
+            u.email_verified = True
+            u.save()
+        r1 = send_due_reminders(now=now)
+        r2 = send_due_reminders(now=now)
 
         self.assertEqual(r1["sent"], 1)
         self.assertEqual(r2["sent"], 0)
         self.assertEqual(r2["skipped"], 1)
-        self.assertEqual(mock_get_sender.return_value.send.call_count, 2)  # learner + parent
-        recipients = {c.args[0] for c in mock_get_sender.return_value.send.call_args_list}
-        self.assertEqual(recipients, {self.learner_user.phone, self.parent_user.phone})
+        self.assertEqual(len(mail.outbox), 2)  # learner + parent, once each
+        recipients = {m.to[0] for m in mail.outbox}
+        self.assertEqual(recipients, {"rl@test.local", "rp@test.local"})
         self.assertTrue(ReminderSent.objects.filter(lesson=scheduled, kind="H24").exists())
+        self.assertEqual(Notice.objects.filter(user=self.learner_user).count(), 1)
+        self.assertEqual(Notice.objects.filter(user=self.parent_user).count(), 1)
 
-    def test_sender_failure_continues_and_records_nothing(self):
+    def test_person_without_email_gets_notice_and_job_does_not_crash(self):
         now = timezone.now()
+        self.learner_user.email = ""
+        self.learner_user.email_verified = False
+        self.learner_user.save()
         lesson = Lesson.objects.create(
             learner=self.learner,
             instructor=self.instructor,
@@ -130,13 +139,49 @@ class RemindersAndAuditApiTests(TestCase):
             end=now + timedelta(hours=24, minutes=45),
             status=Lesson.Status.SCHEDULED,
         )
-        with patch("apps.reminders.services.get_sender") as mock_get_sender:
-            mock_get_sender.return_value.send.side_effect = RuntimeError("down")
-            result = send_due_reminders(now=now)
+        result = send_due_reminders(now=now)
+        self.assertEqual(result["sent"], 1)
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertEqual(Notice.objects.filter(user=self.learner_user).count(), 1)
+        self.assertTrue(ReminderSent.objects.filter(lesson=lesson).exists())
 
-        self.assertEqual(result["sent"], 0)
-        self.assertEqual(result["failed"], 1)
-        self.assertFalse(ReminderSent.objects.filter(lesson=lesson).exists())
+    def test_mail_server_down_does_not_crash_and_notice_is_kept(self):
+        now = timezone.now()
+        self.learner_user.email_verified = True
+        self.learner_user.save()
+        Lesson.objects.create(
+            learner=self.learner,
+            instructor=self.instructor,
+            vehicle=self.vehicle,
+            start=now + timedelta(hours=24),
+            end=now + timedelta(hours=24, minutes=45),
+            status=Lesson.Status.SCHEDULED,
+        )
+        with patch("apps.notifications.senders.send_mail", side_effect=OSError("down")):
+            result = send_due_reminders(now=now)
+        self.assertEqual(result["sent"], 1)
+        self.assertEqual(Notice.objects.filter(user=self.learner_user).count(), 1)
+
+    def test_trial_visitor_with_email_gets_reminder_once(self):
+        from apps.crm.intake import intake
+        from apps.crm.models import Enquiry
+
+        now = timezone.now()
+        enquiry, _ = intake(phone="9876510001", name="Visitor", source=Enquiry.Source.WEBSITE)
+        enquiry.contact.email = "visitor@example.com"
+        enquiry.contact.save()
+        Lesson.objects.create(
+            enquiry=enquiry,
+            kind=Lesson.Kind.TRIAL,
+            instructor=self.instructor,
+            vehicle=self.vehicle,
+            start=now + timedelta(hours=24),
+            end=now + timedelta(hours=24, minutes=45),
+            status=Lesson.Status.SCHEDULED,
+        )
+        send_due_reminders(now=now)
+        send_due_reminders(now=now)
+        self.assertEqual([m.to[0] for m in mail.outbox], ["visitor@example.com"])
 
     def test_audit_permissions_and_delete_blocked(self):
         entry = record(None, self.owner, "TEST_ACTION", self.learner, password="nope", ok=True)

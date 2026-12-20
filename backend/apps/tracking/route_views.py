@@ -15,7 +15,7 @@ from apps.core.permissions import HasRole, IsStaffOrOwner
 from apps.learners.access import notifiable_parents
 from apps.learners.models import Learner
 from apps.lessons.models import Lesson
-from apps.notifications.senders import send_quietly
+from apps.notifications.senders import notify_users
 
 from .models import LocationPing, PickupRoute, PickupStop
 from .routes import compute_route_path
@@ -234,14 +234,11 @@ class OnMyWayView(APIView):
             f"Track the car: {frontend_url}/tracking?lesson={lesson.id}"
         )
         if lesson.learner is not None:
-            phones: list[str] = []
-            if lesson.learner.user.phone:
-                phones.append(lesson.learner.user.phone)
-            for parent in notifiable_parents(lesson.learner):
-                if parent.phone and parent.phone not in phones:
-                    phones.append(parent.phone)
-            for phone in phones:
-                send_quietly(phone, msg)
+            notify_users(
+                [lesson.learner.user, *notifiable_parents(lesson.learner)],
+                msg,
+                subject="Your instructor is on the way",
+            )
 
         return Response({"detail": "On my way sent.", "pickup_started_at": now.isoformat()})
 

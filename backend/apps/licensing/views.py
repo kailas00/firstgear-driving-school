@@ -14,7 +14,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.core.permissions import HasRole, IsStaffOrOwner
 from apps.learners.models import ParentLink
-from apps.notifications.senders import send_quietly
+from apps.notifications.senders import notify_user
 
 from .models import LicenceRecord, TestAttempt
 from .rules import (
@@ -149,9 +149,6 @@ class LicenceAlertsCronView(APIView):
             days_left = (expires - today).days
             if days_left not in REMINDER_DAYS:
                 continue
-            phone = rec.learner.user.phone
-            if not phone:
-                continue
             cache_key = f"cron_ll_alert:{rec.id}:{today.isoformat()}"
             if cache.get(cache_key):
                 continue
@@ -160,7 +157,7 @@ class LicenceAlertsCronView(APIView):
                 f"your FirstGear Learner's Licence expires in {days_left} days "
                 f"({expires.isoformat()}). Contact us to book your test."
             )
-            send_quietly(phone, msg)
+            notify_user(rec.learner.user, msg, subject="Your learner's licence is about to expire")
             cache.set(cache_key, True, timeout=86400)
             sent += 1
 

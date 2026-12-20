@@ -28,6 +28,8 @@ def _serialize_member(u: User) -> dict:
         "role": u.role,
         "phone": u.phone or "",
         "email": u.email or "",
+        "email_reminders": u.email_reminders,
+        "email_verified": u.email_verified,
         "is_active": u.is_active,
         "shift": prof.shift if prof else None,
         "teaches_car": prof.teaches_car if prof else None,

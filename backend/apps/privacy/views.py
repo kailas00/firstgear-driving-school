@@ -1,5 +1,7 @@
 import json
 
+import phonenumbers
+
 from django.core.cache import cache
 from django.db.models import Q
 from django.http import HttpResponse
@@ -10,7 +12,6 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
-from apps.accounts.otp import phone_hint
 from apps.billing.models import Invoice, Payment
 from apps.core.audit import record
 from apps.core.permissions import HasRole, IsStaffOrOwner
@@ -23,6 +24,18 @@ from apps.licensing.models import LicenceRecord
 from apps.vault.models import Document
 
 EXPORT_LIMIT_PER_HOUR = 3
+
+
+def phone_hint(phone: str) -> str:
+    """Masked number for people who may not see the real one, e.g. +91 ••••••1234."""
+    raw = (phone or "").strip()
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    last4 = digits[-4:] if len(digits) >= 4 else digits
+    try:
+        country_code = f"+{phonenumbers.parse(raw, 'IN').country_code}"
+    except phonenumbers.NumberParseException:
+        country_code = "+91"
+    return f"{country_code} {chr(0x2022) * 6}{last4}"
 
 
 def _build_overview(
@@ -40,6 +53,16 @@ def _build_overview(
         "phone_masked": phone_hint(learner.user.phone) if learner.user.phone else "",
         # Staff call learners and fill RTO forms, so they see the real number.
         "phone": (learner.user.phone or "") if include_staff_notes else "",
+        # Email details are for staff and the owner only.
+        **(
+            {
+                "email": learner.user.email or "",
+                "email_reminders": learner.user.email_reminders,
+                "email_verified": learner.user.email_verified,
+            }
+            if include_staff_notes
+            else {}
+        ),
         "date_of_birth": learner.date_of_birth.isoformat() if learner.date_of_birth else None,
         "pickup_address": learner.pickup_address,
         "prefers_female_instructor": learner.prefers_female_instructor,
@@ -72,6 +95,15 @@ def _build_overview(
             "name": link.parent.get_full_name() or link.parent.username,
             "phone": link.parent.phone if include_staff_notes and link.parent.phone else "",
             "phone_masked": phone_hint(link.parent.phone) if link.parent.phone else "",
+            **(
+                {
+                    "email": link.parent.email or "",
+                    "email_reminders": link.parent.email_reminders,
+                    "email_verified": link.parent.email_verified,
+                }
+                if include_staff_notes
+                else {}
+            ),
         }
         for link in ParentLink.objects.filter(learner=learner).select_related("parent")
     ]

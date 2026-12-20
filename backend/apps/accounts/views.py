@@ -1,9 +1,9 @@
-import json
-from datetime import datetime
-
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
-from django.utils import timezone
+from django.contrib.auth.password_validation import validate_password
+from django.core import signing
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import validate_email
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django_ratelimit.decorators import ratelimit
 from rest_framework import status, viewsets
@@ -14,58 +14,23 @@ from rest_framework.response import Response
 from apps.core.net import client_ip
 from apps.core.permissions import IsStaffOrOwner
 from apps.crm.phone import InvalidPhone, normalize_phone
-from apps.notifications.senders import SendError
 
-from .models import InstructorProfile, OtpChallenge, User
-from .otp import OTP_TTL, issue_code, phone_hint, verify_code
+from . import emailing
+from .models import InstructorProfile, User
 from .serializers import (
     InstructorProfileSerializer,
     LoginSerializer,
-    Otp2FaVerifySerializer,
-    OtpRequestSerializer,
-    OtpVerifySerializer,
     UserMeSerializer,
 )
 
 INVALID_CREDENTIALS_MSG = "Invalid username or password"
-OTP_REQUEST_OK_MSG = "If this number is registered, we've sent a code."
-OTP_VERIFY_FAIL_MSG = "Invalid or expired code."
-OTP_SENDER_DOWN_MSG = (
-    "WhatsApp is unavailable right now. Please sign in with your password."
-)
-STAFF_NO_PHONE_MSG = "Ask the owner to add your phone number."
 RATE_LIMIT_MSG = "Too many requests. Please try again later."
-
-STAFF_2FA_ROLES = (User.Role.STAFF, User.Role.OWNER)
-
-CODE_LOGIN_ROLES = (
-    User.Role.LEARNER,
-    User.Role.PARENT,
-    User.Role.INSTRUCTOR,
-)
+RESET_START_OK_MSG = "If that email is registered and confirmed, we've sent a reset link."
+BAD_LINK_MSG = "This link is invalid or has expired. Ask for a new one."
 
 
 def _ip_rate_key(group, request) -> str:
     return client_ip(request) or "unknown"
-
-
-def _phone_rate_key(group, request) -> str:
-    raw = ""
-    if hasattr(request, "data") and isinstance(request.data, dict):
-        raw = str(request.data.get("phone") or "")
-    elif request.body:
-        try:
-            body = json.loads(request.body.decode("utf-8"))
-            if isinstance(body, dict):
-                raw = str(body.get("phone") or "")
-        except (ValueError, UnicodeDecodeError):
-            raw = ""
-    if not raw:
-        raw = request.POST.get("phone", "")
-    try:
-        return normalize_phone(raw)
-    except InvalidPhone:
-        return raw.strip() or "invalid"
 
 
 @ensure_csrf_cookie
@@ -105,30 +70,6 @@ def login_view(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    if settings.STAFF_WHATSAPP_2FA and user.role in STAFF_2FA_ROLES:
-        if not user.phone:
-            return Response(
-                {"detail": STAFF_NO_PHONE_MSG},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        try:
-            issue_code(user, OtpChallenge.Purpose.STAFF_2FA)
-        except SendError:
-            return Response(
-                {"detail": OTP_SENDER_DOWN_MSG},
-                status=status.HTTP_503_SERVICE_UNAVAILABLE,
-            )
-        request.session["pending_2fa"] = {
-            "user_id": str(user.id),
-            "at": timezone.now().isoformat(),
-        }
-        return Response(
-            {
-                "otp_required": True,
-                "phone_hint": phone_hint(user.phone),
-            }
-        )
-
     login(request, user)
     return Response(UserMeSerializer(user).data)
 
@@ -136,153 +77,6 @@ def login_view(request):
 # DRF's @api_view marks the view csrf_exempt; clear it so CsrfViewMiddleware
 # enforces CSRF on login requests from unauthenticated clients.
 login_view.csrf_exempt = False
-
-
-@ratelimit(key=_ip_rate_key, rate="10/h", method="POST", block=False)
-@ratelimit(key=_phone_rate_key, rate="3/15m", method="POST", block=False)
-@api_view(["POST"])
-@permission_classes([AllowAny])
-def otp_request_view(request):
-    if getattr(request, "limited", False):
-        return Response(
-            {"detail": RATE_LIMIT_MSG},
-            status=status.HTTP_429_TOO_MANY_REQUESTS,
-        )
-
-    serializer = OtpRequestSerializer(data=request.data)
-    if not serializer.is_valid():
-        return Response({"detail": OTP_REQUEST_OK_MSG}, status=status.HTTP_200_OK)
-
-    try:
-        phone = normalize_phone(serializer.validated_data["phone"])
-    except InvalidPhone:
-        return Response({"detail": OTP_REQUEST_OK_MSG}, status=status.HTTP_200_OK)
-
-    user = User.objects.filter(phone=phone, is_active=True).first()
-    if user is not None and user.role in CODE_LOGIN_ROLES:
-        try:
-            issue_code(user, OtpChallenge.Purpose.LOGIN)
-        except SendError:
-            return Response(
-                {"detail": OTP_SENDER_DOWN_MSG},
-                status=status.HTTP_503_SERVICE_UNAVAILABLE,
-            )
-
-    return Response({"detail": OTP_REQUEST_OK_MSG}, status=status.HTTP_200_OK)
-
-
-otp_request_view.csrf_exempt = False
-
-
-@ratelimit(key=_ip_rate_key, rate="10/h", method="POST", block=False)
-@api_view(["POST"])
-@permission_classes([AllowAny])
-def otp_verify_view(request):
-    if getattr(request, "limited", False):
-        return Response(
-            {"detail": RATE_LIMIT_MSG},
-            status=status.HTTP_429_TOO_MANY_REQUESTS,
-        )
-
-    serializer = OtpVerifySerializer(data=request.data)
-    if not serializer.is_valid():
-        return Response(
-            {"detail": OTP_VERIFY_FAIL_MSG},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-    try:
-        phone = normalize_phone(serializer.validated_data["phone"])
-    except InvalidPhone:
-        return Response(
-            {"detail": OTP_VERIFY_FAIL_MSG},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-    user = User.objects.filter(phone=phone, is_active=True).first()
-    if (
-        user is None
-        or user.role not in CODE_LOGIN_ROLES
-        or not verify_code(user, OtpChallenge.Purpose.LOGIN, serializer.validated_data["code"])
-    ):
-        return Response(
-            {"detail": OTP_VERIFY_FAIL_MSG},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-    login(request, user, backend=settings.AUTHENTICATION_BACKENDS[0])
-    return Response(UserMeSerializer(user).data)
-
-
-otp_verify_view.csrf_exempt = False
-
-
-@ratelimit(key=_ip_rate_key, rate="10/h", method="POST", block=False)
-@api_view(["POST"])
-@permission_classes([AllowAny])
-def otp_verify_2fa_view(request):
-    if getattr(request, "limited", False):
-        return Response(
-            {"detail": RATE_LIMIT_MSG},
-            status=status.HTTP_429_TOO_MANY_REQUESTS,
-        )
-
-    pending = request.session.get("pending_2fa")
-    if not isinstance(pending, dict):
-        return Response(
-            {"detail": OTP_VERIFY_FAIL_MSG},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-    raw_user_id = pending.get("user_id")
-    raw_at = pending.get("at")
-    try:
-        started_at = datetime.fromisoformat(str(raw_at))
-    except (TypeError, ValueError):
-        request.session.pop("pending_2fa", None)
-        return Response(
-            {"detail": OTP_VERIFY_FAIL_MSG},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-    if timezone.is_naive(started_at):
-        started_at = timezone.make_aware(started_at, timezone.get_current_timezone())
-
-    if timezone.now() - started_at > OTP_TTL:
-        request.session.pop("pending_2fa", None)
-        return Response(
-            {"detail": OTP_VERIFY_FAIL_MSG},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-    serializer = Otp2FaVerifySerializer(data=request.data)
-    if not serializer.is_valid():
-        return Response(
-            {"detail": OTP_VERIFY_FAIL_MSG},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-    user = User.objects.filter(
-        pk=raw_user_id,
-        is_active=True,
-        role__in=STAFF_2FA_ROLES,
-    ).first()
-    if user is None or not verify_code(
-        user,
-        OtpChallenge.Purpose.STAFF_2FA,
-        serializer.validated_data["code"],
-    ):
-        return Response(
-            {"detail": OTP_VERIFY_FAIL_MSG},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-    request.session.pop("pending_2fa", None)
-    login(request, user, backend=settings.AUTHENTICATION_BACKENDS[0])
-    return Response(UserMeSerializer(user).data)
-
-
-otp_verify_2fa_view.csrf_exempt = False
 
 
 @api_view(["POST"])
@@ -413,8 +207,20 @@ def google_login_view(request):
             role=User.Role.LEARNER,
         )
         user.set_unusable_password()
-        user.save(update_fields=["password"])
+        user.email_verified = True
+        user.save(update_fields=["password", "email_verified"])
         Learner.objects.create(user=user, profile_complete=False)
+    else:
+        # Google vouches for this address; keep the stored one in step.
+        changed = []
+        if user.email != email:
+            user.email = email
+            changed.append("email")
+        if not user.email_verified:
+            user.email_verified = True
+            changed.append("email_verified")
+        if changed:
+            user.save(update_fields=changed)
 
     login(request, user, backend=settings.AUTHENTICATION_BACKENDS[0])
     return Response(UserMeSerializer(user).data)
@@ -477,6 +283,11 @@ def register_view(request):
         )
     if User.objects.filter(username__iexact=username).exists():
         return Response({"detail": "That username is already taken."}, status=status.HTTP_400_BAD_REQUEST)
+    if email:
+        try:
+            validate_email(email)
+        except DjangoValidationError:
+            return Response({"detail": "Enter a valid email address."}, status=status.HTTP_400_BAD_REQUEST)
     if email and User.objects.filter(email__iexact=email).exists():
         return Response({"detail": "An account with that email already exists."}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -495,8 +306,153 @@ def register_view(request):
         phone=None,
     )
     Learner.objects.create(user=user, profile_complete=False)
+    if email:
+        emailing.send_verification_email(user)
     login(request, user, backend=settings.AUTHENTICATION_BACKENDS[0])
     return Response(UserMeSerializer(user).data, status=status.HTTP_201_CREATED)
 
 
 register_view.csrf_exempt = False
+
+
+# ------------------------------------------------------- email preferences
+def _bad(msg, code=status.HTTP_400_BAD_REQUEST):
+    return Response({"detail": msg}, status=code)
+
+
+@api_view(["PATCH"])
+@permission_classes([IsAuthenticated])
+def preferences_view(request):
+    """Change your own reminder email and whether reminders are sent to it."""
+    user = request.user
+    data = request.data
+    changed_email = False
+    update_fields = []
+
+    if "email" in data:
+        raw = data.get("email")
+        if raw is not None and not isinstance(raw, str):
+            return _bad("Enter a valid email address.")
+        email = (raw or "").strip().lower()
+        if email:
+            try:
+                validate_email(email)
+            except DjangoValidationError:
+                return _bad("Enter a valid email address.")
+            if len(email) > 254:
+                return _bad("That email address is too long.")
+            if User.objects.filter(email__iexact=email).exclude(pk=user.pk).exists():
+                return _bad("That email is already used by another account.")
+        if email != (user.email or "").lower():
+            changed_email = True
+            user.email = email
+            user.email_verified = False
+            update_fields += ["email", "email_verified"]
+
+    if "email_reminders" in data:
+        value = data.get("email_reminders")
+        if not isinstance(value, bool):
+            return _bad("Email reminders must be true or false.")
+        user.email_reminders = value
+        update_fields.append("email_reminders")
+
+    if update_fields:
+        user.save(update_fields=update_fields)
+    if changed_email and user.email:
+        emailing.send_verification_email(user)
+    return Response(UserMeSerializer(user).data)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def email_resend_view(request):
+    user = request.user
+    if not user.email:
+        return _bad("Add an email address first.")
+    if user.email_verified:
+        return _bad("Your email is already confirmed.")
+    if not emailing.resend_allowed(user):
+        return _bad(
+            "You have asked for too many emails. Please try again in an hour.",
+            status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+    emailing.send_verification_email(user)
+    return Response({"detail": "We sent a confirmation link to your email."})
+
+
+@ratelimit(key=_ip_rate_key, rate="30/h", method="POST", block=False)
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def email_verify_view(request):
+    """Opened from the link in the mailbox, so no login is needed."""
+    if getattr(request, "limited", False):
+        return _bad(RATE_LIMIT_MSG, status.HTTP_429_TOO_MANY_REQUESTS)
+    token = request.data.get("token")
+    if not isinstance(token, str) or not token:
+        return _bad(BAD_LINK_MSG)
+    try:
+        payload = emailing.read_verify_token(token)
+    except signing.BadSignature:
+        return _bad(BAD_LINK_MSG)
+    user = User.objects.filter(pk=payload.get("uid"), is_active=True).first() if payload.get("uid") else None
+    if user is None or not user.email or user.email != payload.get("email"):
+        return _bad("This link is for an email address that is no longer on your account.")
+    if not user.email_verified:
+        user.email_verified = True
+        user.save(update_fields=["email_verified"])
+    return Response({"detail": "Your email is confirmed."})
+
+
+email_verify_view.csrf_exempt = False
+
+
+# ------------------------------------------------------- password reset (email)
+@ratelimit(key=_ip_rate_key, rate="10/h", method="POST", block=False)
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def password_reset_start_view(request):
+    if getattr(request, "limited", False):
+        return _bad(RATE_LIMIT_MSG, status.HTTP_429_TOO_MANY_REQUESTS)
+    email = request.data.get("email")
+    email = email.strip().lower() if isinstance(email, str) else ""
+    if email:
+        user = User.objects.filter(email__iexact=email, email_verified=True, is_active=True).first()
+        if user is not None and user.has_usable_password():
+            emailing.send_reset_email(user)
+    return Response({"detail": RESET_START_OK_MSG})
+
+
+password_reset_start_view.csrf_exempt = False
+
+
+@ratelimit(key=_ip_rate_key, rate="10/h", method="POST", block=False)
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def password_reset_confirm_view(request):
+    if getattr(request, "limited", False):
+        return _bad(RATE_LIMIT_MSG, status.HTTP_429_TOO_MANY_REQUESTS)
+    token = request.data.get("token")
+    new_password = request.data.get("new_password")
+    if not isinstance(token, str) or not isinstance(new_password, str):
+        return _bad(BAD_LINK_MSG)
+    try:
+        payload = emailing.read_reset_token(token)
+    except signing.BadSignature:
+        return _bad(BAD_LINK_MSG)
+    user = User.objects.filter(pk=payload.get("uid"), is_active=True).first() if payload.get("uid") else None
+    if user is None or user.password[-12:] != payload.get("pw"):
+        return _bad(BAD_LINK_MSG)
+    try:
+        validate_password(new_password, user=user)
+    except DjangoValidationError as exc:
+        return _bad(" ".join(exc.messages))
+    from .signup import _clear_lockout_counters, invalidate_other_sessions
+
+    user.set_password(new_password)
+    user.save(update_fields=["password"])
+    _clear_lockout_counters(user)
+    invalidate_other_sessions(user, keep_session_key=request.session.session_key)
+    return Response({"detail": "Password updated. You can now sign in."})
+
+
+password_reset_confirm_view.csrf_exempt = False

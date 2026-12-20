@@ -4,23 +4,23 @@ A driving school management system, built in 24 hours at the Odoo hackathon.
 
 The school we built it for is a real kind of place: a driving school in Pune with about 120 new learners a month, 12 cars, 6 scooters and 10 instructors. Today it runs on WhatsApp chats, a whiteboard and paper folders. Enquiries get forgotten, two learners get the same car, licence deadlines slip, and nobody can say where the money went. FirstGear puts the whole learner journey in one place, from the first enquiry to the licence.
 
-Try it fast: start the app, open `/demo` and press **Press start**. It walks you through everything as each role, so you don't need to know what's in it.
+Try it fast: start the app with `DEMO_MODE=True`, and the login page shows a **Try it as…** box. One click signs you in as any role.
 
 ## What it does
 
-- **One inbox for enquiries.** Website form, WhatsApp, calls and walk-ins land in the same list. On-duty staff get them in turn so nobody sits on a lead.
+- **One inbox for enquiries.** Website form, calls and walk-ins land in the same list. On-duty staff get them in turn so nobody sits on a lead.
 - **Free trial lessons.** A visitor picks a slot in the next 7 days, staff confirm it with a car and an instructor. Trials never touch credits or invoices, so they really are free.
 - **Scheduling that can't double book.** The database itself refuses two lessons that overlap on the same car or instructor. Slots follow instructor shifts, car vs scooter lesson length, and a preference for a female instructor.
-- **Lesson credits.** "20 lessons" is a ledger, not a number we edit. Late cancels (under 3 hours) burn a credit, school cancellations give it back.
+- **Lesson credits.** Lesson hours are a ledger, not a number we edit. Late cancels (under 3 hours) use up the hours, school cancellations give them back.
 - **Billing.** GST invoices (18% on school fees, RTO fees kept separate and untaxed), cash, UPI and Razorpay payments, PDF receipts.
 - **Breakdown recovery.** If a car or instructor drops out, it proposes new slots for the affected lessons, learners with a test coming up first. A person approves the plan.
 - **Licence tracking.** Learner's licence dates, the 30 day wait before a test, test booking blocked until fees are cleared.
 - **Encrypted document vault.** Aadhaar and licence scans are encrypted with AES-256-GCM, and each file key is wrapped with X25519 plus ML-KEM-768 (post-quantum). Only the last 4 Aadhaar digits are stored.
 - **Parents.** A parent sees only their child, and only the parts the learner allowed.
 - **Pickup tracking, mock theory tests, fleet and maintenance alerts, payroll and revenue reports.**
-- **WhatsApp everywhere.** Sign up and log in with a one-time code on WhatsApp, plus reminders and recovery messages.
+- **Email reminders.** Sign up and log in with a username and password, or with Google. Lesson, payment, licence and recovery reminders go by email to the address you registered and confirmed. You can turn them off under Profile.
 
-Six roles: owner, staff, instructor, mechanic, learner, parent. Each sees a different menu.
+Five roles can log in: owner, staff, instructor, learner, parent. Each sees a different menu. Mechanics have no login; they are contacts that staff and instructors can call.
 
 ## Stack
 
@@ -29,7 +29,7 @@ Six roles: owner, staff, instructor, mechanic, learner, parent. Each sees a diff
 | Frontend | Next.js 16, React 19, TypeScript, Tailwind, shadcn/ui, TanStack Query |
 | Backend | Django 6, Django REST Framework |
 | Database | PostgreSQL (needed for the no-double-booking rule) |
-| Messaging | WhatsApp through a self-hosted OpenWA gateway (optional, falls back to console) |
+| Messaging | Email through SMTP (Gmail works; prints to the terminal in development) |
 | Payments | Razorpay (webhook verified by signature), UPI links and QR |
 
 How a request flows: the browser calls `/api/...` on the Next.js app, Next forwards it to Django, Django checks the session and role, a service function applies the business rule inside a transaction, and PostgreSQL has the last word.
@@ -37,7 +37,7 @@ How a request flows: the browser calls `/api/...` on the Next.js app, Next forwa
 ```
 browser  ->  Next.js (/api rewrite)  ->  Django + DRF  ->  PostgreSQL
                                            |
-                                           +-> WhatsApp gateway (OpenWA)
+                                           +-> SMTP (email reminders)
 ```
 
 ## Run it on your machine
@@ -88,7 +88,8 @@ SEED_PASSWORD=choose-a-demo-password
 VAULT_MASTER_KEY=<see below>
 DEMO_MODE=True
 RAZORPAY_WEBHOOK_SECRET=demo-secret
-WHATSAPP_PROVIDER=console
+EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend
+FRONTEND_URL=http://localhost:3000
 ```
 
 `VAULT_MASTER_KEY` must be 32 random bytes in base64. Generate one:
@@ -142,28 +143,31 @@ The seed creates these users. The password for all of them is whatever you put i
 | `owner` | Owner |
 | `staff1` | Staff |
 | `instructor1` | Instructor |
-| `mechanic1` | Mechanic |
 | `learner1` | Learner |
 | `parent1` | Parent |
 
-With `DEMO_MODE=True` the login page also shows a **Try it as…** box: one click logs you in as any of these, no password and no WhatsApp needed.
+With `DEMO_MODE=True` the login page also shows a **Try it as…** box: one click logs you in as any of these, no password needed.
 
 Opening the site from another device on the same Wi-Fi (`http://<laptop-ip>:3000`) works too in demo/dev mode. Logins and buttons from `localhost` and private network addresses are trusted, so changing Wi-Fi doesn't break anything.
 
-## WhatsApp codes (optional)
+## Email reminders (optional)
 
-By default `WHATSAPP_PROVIDER=console`. The WhatsApp login code is printed in the backend terminal instead of being sent. That's enough to try login and sign up.
+By default `EMAIL_BACKEND` prints emails in the backend terminal instead of sending them. That is enough to try the confirmation link and reminders.
 
-To send real messages you need a WhatsApp gateway that exposes a send-text endpoint, which is what `OpenWASender` in `backend/apps/notifications/senders.py` talks to. Set these and restart:
+To send real email through Gmail, create a Google **app password** (never use the account password) and set:
 
 ```env
-WHATSAPP_PROVIDER=openwa
-OPENWA_URL=http://localhost:2785
-OPENWA_API_KEY=your-key
-OPENWA_SESSION_ID=your-session-id
+EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+EMAIL_HOST=smtp.gmail.com
+EMAIL_PORT=587
+EMAIL_USE_TLS=True
+EMAIL_HOST_USER=school@gmail.com
+EMAIL_HOST_PASSWORD=your-app-password
+DEFAULT_FROM_EMAIL=FirstGear <school@gmail.com>
+FRONTEND_URL=https://your-site.example
 ```
 
-A word of warning: automated messages from a personal number can get it banned. Use a spare number and go slowly.
+A person gets reminders only after adding an email under Profile and opening the confirmation link we send. People who sign in with Google are confirmed already.
 
 ## Google sign-in (optional)
 
@@ -199,12 +203,12 @@ cd backend
 python manage.py test
 ```
 
-213 tests: role permissions, booking rules, credit arithmetic, GST, OTP expiry and reuse, lockout, vault encryption round trip, slot clashes, recovery planning, demo endpoints. For the frontend, `npm run lint` and `npm run build` type-check everything.
+213 tests: role permissions, booking rules, credit arithmetic, GST, email confirmation links, lockout, vault encryption round trip, slot clashes, recovery planning, demo endpoints. For the frontend, `npm run lint` and `npm run build` type-check everything.
 
 ## Security, short version
 
 - Argon2 password hashing, lockout after 5 failed logins in 15 minutes
-- WhatsApp codes stored hashed, 5 minute expiry, 5 tries, single use
+- Email confirmation and password reset links are signed, expire (3 days and 1 hour), and the reset link works once
 - HttpOnly session cookies, CSRF tokens, per-IP rate limits
 - Role checks on every endpoint plus per-object checks (a learner only sees their own data)
 - Audit log of sensitive actions
@@ -238,9 +242,8 @@ We had 24 hours, so be kind.
 - The Razorpay checkout in demo mode is simulated. A production setup would use the real Razorpay checkout in its place.
 - The GST number on receipts is a placeholder.
 - Pickup ETA is straight-line distance at a fixed speed, not real road routing.
-- Staff WhatsApp two-factor exists but is off by default.
 - The vault master key is read from an environment variable. For real use it should come from a proper key service.
 
 ## Abstract
 
-FirstGear is a busy driving school in Pune that trains about 120 new learners a month across 12 cars, 6 scooters and 10 instructors. Like most small and mid-sized driving schools in India, it currently manages enrolment, scheduling, licensing paperwork, vehicle upkeep and revenue through fragmented tools such as WhatsApp messages, whiteboards and paper folders. This fragmentation causes forgotten enquiries, double-booked vehicles, missed licence deadlines, untraceable traffic violations and opaque financial reporting, eroding both efficiency and learner trust. This project presents the FirstGear platform, a unified system that digitises the complete learner journey from first enquiry to licence issuance. It consolidates multi-channel enquiries into a single inbox, enforces conflict-free scheduling of instructors and vehicles, and tracks each learner's skill progression through structured lesson feedback. A role-based interface serves learners, parents, instructors, office staff, mechanics and the owner. In addition to conventional password login, the platform offers an optional one-time-password sign-in delivered over WhatsApp, giving learners and parents a frictionless alternative and providing staff with an added layer of verification. Sensitive identity documents are protected in an encrypted vault, ensuring compliance with the Digital Personal Data Protection Act, 2023. Automated reminders for licence expiries and servicing, real-time pickup tracking, photographic breakdown reporting and a consolidated analytics dashboard covering revenue, utilisation, first-attempt pass rates and enquiry-to-enrolment conversion together enable the school to improve service quality, protect learner data and sustain profitability.
+FirstGear is a busy driving school in Pune that trains about 120 new learners a month across 12 cars, 6 scooters and 10 instructors. Like most small and mid-sized driving schools in India, it currently manages enrolment, scheduling, licensing paperwork, vehicle upkeep and revenue through fragmented tools such as WhatsApp messages, whiteboards and paper folders. This fragmentation causes forgotten enquiries, double-booked vehicles, missed licence deadlines, untraceable traffic violations and opaque financial reporting, eroding both efficiency and learner trust. This project presents the FirstGear platform, a unified system that digitises the complete learner journey from first enquiry to licence issuance. It consolidates multi-channel enquiries into a single inbox, enforces conflict-free scheduling of instructors and vehicles, and tracks each learner's skill progression through structured lesson feedback. A role-based interface serves learners, parents, instructors, office staff, mechanics and the owner. In addition to conventional password login, the platform offers Google sign-in as a frictionless alternative for learners and parents, and sends reminders to each person's confirmed email address. Sensitive identity documents are protected in an encrypted vault, ensuring compliance with the Digital Personal Data Protection Act, 2023. Automated reminders for licence expiries and servicing, real-time pickup tracking, photographic breakdown reporting and a consolidated analytics dashboard covering revenue, utilisation, first-attempt pass rates and enquiry-to-enrolment conversion together enable the school to improve service quality, protect learner data and sustain profitability.

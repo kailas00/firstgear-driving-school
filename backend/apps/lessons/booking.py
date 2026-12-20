@@ -8,7 +8,7 @@ from apps.accounts.models import User
 from apps.fleet.models import Breakdown, Vehicle
 from apps.learners.access import notifiable_parents
 from apps.learners.models import Enrollment
-from apps.notifications.senders import send_quietly
+from apps.notifications.senders import notify_users
 
 from .models import Lesson, LessonReport, SkillRating
 from .slots import MAX_HOURS, MIN_HOURS, available_vehicles, eligible_instructors, lesson_hours
@@ -160,13 +160,16 @@ def book_lesson(
                     enrollment=resolved_enrollment, kind=CreditEntry.Kind.GRANT
                 ).exists():
                     reserve(lesson, actor=actor)
-            if lesson.learner is not None and lesson.learner.user.phone:
+            if lesson.learner is not None:
                 local_s = timezone.localtime(lesson.start)
                 msg = (
                     f"FirstGear: Lesson booked for {local_s.strftime('%d %b')} "
                     f"at {local_s.strftime('%I:%M %p').lstrip('0')}."
                 )
-                transaction.on_commit(lambda p=lesson.learner.user.phone, m=msg: send_quietly(p, m))
+                people = [lesson.learner.user, *notifiable_parents(lesson.learner)]
+                transaction.on_commit(
+                    lambda ps=people, m=msg: notify_users(ps, m, subject="Your lesson is booked")
+                )
             return lesson
     except IntegrityError as exc:
         raise SlotTaken("That slot is already taken.") from exc
@@ -249,13 +252,10 @@ def mark_no_show(lesson: Lesson, *, actor, now=None) -> Lesson:
                 f"FirstGear: Missed lesson on {local_s.strftime('%d %b')} "
                 f"at {local_s.strftime('%I:%M %p').lstrip('0')} was marked No Show."
             )
-            phones = []
-            if lesson.learner.user.phone:
-                phones.append(lesson.learner.user.phone)
-            for parent in notifiable_parents(lesson.learner):
-                if parent.phone and parent.phone not in phones:
-                    phones.append(parent.phone)
-            transaction.on_commit(lambda ps=list(phones), m=msg: [send_quietly(p, m) for p in ps])
+            people = [lesson.learner.user, *notifiable_parents(lesson.learner)]
+            transaction.on_commit(
+                lambda ps=people, m=msg: notify_users(ps, m, subject="Missed lesson")
+            )
     original.refresh_from_db()
     return original
 

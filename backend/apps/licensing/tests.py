@@ -79,7 +79,7 @@ class LicenceCronTests(TestCase):
         bad = self.client.post("/api/cron/licence-alerts", HTTP_X_CRON_SECRET="wrong")
         self.assertEqual(bad.status_code, status.HTTP_403_FORBIDDEN)
 
-        with patch("apps.licensing.views.send_quietly") as mock_send:
+        with patch("apps.licensing.views.notify_user") as mock_send:
             r1 = self.client.post("/api/cron/licence-alerts", HTTP_X_CRON_SECRET="cron-secret-123")
             r2 = self.client.post("/api/cron/licence-alerts", HTTP_X_CRON_SECRET="cron-secret-123")
         self.assertEqual(r1.status_code, status.HTTP_200_OK)

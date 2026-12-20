@@ -276,27 +276,6 @@ class ConcurrencyGuardTests(TestCase):
         self.assertEqual(Lesson.objects.filter(enquiry=e).count(), 1)
 
 
-@override_settings(CRM_WHATSAPP_WEBHOOK_SECRET="secret-abc")
-class WebhookSecretTests(TestCase):
-    def test_non_ascii_header_is_403(self):
-        res = APIClient().post(
-            "/api/crm/whatsapp/inbound",
-            {"from": "9876540341", "body": "hi", "message_id": "m-1"},
-            format="json",
-            HTTP_X_WEBHOOK_SECRET="sécret-ü",
-        )
-        self.assertEqual(res.status_code, 403)
-
-    def test_missing_header_403_and_valid_ok(self):
-        c = APIClient()
-        payload = {"from": "9876540342", "body": "hi", "message_id": "m-2"}
-        self.assertEqual(c.post("/api/crm/whatsapp/inbound", payload, format="json").status_code, 403)
-        self.assertEqual(
-            c.post("/api/crm/whatsapp/inbound", payload, format="json", HTTP_X_WEBHOOK_SECRET="secret-abc").status_code,
-            201,
-        )
-
-
 class CacheTableMigrationTests(TestCase):
     def test_migration_exists(self):
         import importlib

@@ -37,6 +37,11 @@ class User(AbstractUser):
         default=Gender.UNSPECIFIED,
     )
 
+    # Reminders and school messages go to this address. A message only goes out
+    # when the address is confirmed and the person has not switched reminders off.
+    email_reminders = models.BooleanField(default=True)
+    email_verified = models.BooleanField(default=False)
+
     REQUIRED_FIELDS = ["email"]
 
     def __str__(self):

@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.lessons.models import Lesson
-from apps.notifications.senders import send_quietly
+from apps.notifications.senders import notify_contact
 
 from .models import Activity, Enquiry, TrialRequest, TrialWindow
 from .pipeline import TransitionError, change_status
@@ -265,7 +265,11 @@ def confirm(
             f"for {trial_request.date.isoformat()} at {trial_request.window.start_time:%H:%M}. "
             f"Instructor: {instructor_name}."
         )
-        transaction.on_commit(lambda: send_quietly(enquiry.contact.phone, msg))
+        contact_email = enquiry.contact.email
+        if contact_email:
+            transaction.on_commit(
+                lambda: notify_contact(contact_email, "FirstGear: " + msg, subject="Your trial lesson is confirmed")
+            )
         return lesson
 
 

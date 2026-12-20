@@ -68,9 +68,11 @@ class TrialConfirmTests(TestCase):
 
     def test_confirm_creates_trial_lesson_and_sends(self):
         e, _ = intake(phone="9876520001", name="Trial Confirm", source=Enquiry.Source.WEBSITE)
+        e.contact.email = "visitor@example.com"
+        e.contact.save()
         req = request_trial(e, self.window_today, self.today, actor=self.staff, today=self.today)
 
-        with patch("apps.crm.trials.send_quietly") as mock_send:
+        with patch("apps.crm.trials.notify_contact") as mock_send:
             with self.captureOnCommitCallbacks(execute=True):
                 lesson = confirm(req, instructor=self.inst1, vehicle=self.car, actor=self.staff)
 

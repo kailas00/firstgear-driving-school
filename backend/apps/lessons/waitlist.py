@@ -6,7 +6,7 @@ from datetime import datetime
 from django.db import transaction
 from django.utils import timezone
 
-from apps.notifications.senders import send_quietly
+from apps.notifications.senders import notify_user
 
 from .models import WaitlistEntry
 
@@ -40,9 +40,11 @@ def fill_from_waitlist(on_date, *, now=None) -> list:
                 logger.info("Waitlist entry %s not booked at %s", entry.id, start, exc_info=True)
                 continue
             when = timezone.localtime(start).strftime("%d %b, %I:%M %p")
-            phone = entry.learner.user.phone
-            if phone:
-                send_quietly(phone, f"FirstGear: A time opened up. You're booked for {when}.")
+            notify_user(
+                entry.learner.user,
+                f"FirstGear: A time opened up. You're booked for {when}.",
+                subject="A time opened up",
+            )
             booked.append(lesson)
             break
     return booked

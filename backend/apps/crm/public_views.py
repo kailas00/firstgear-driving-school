@@ -1,10 +1,6 @@
-import hashlib
-import hmac
-import json
-
 from django.conf import settings
 from django.core.cache import cache
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.decorators import method_decorator
@@ -17,7 +13,7 @@ from rest_framework.views import APIView
 
 from apps.core.net import client_ip
 from apps.courses.models import Course
-from apps.notifications.senders import send_quietly
+from apps.notifications.senders import notify_contact
 
 from .intake import intake
 from .models import Activity, Enquiry, TrialWindow
@@ -57,6 +53,7 @@ def _map_source(raw_src: str) -> tuple[str, str]:
 class PublicEnquirySerializer(serializers.Serializer):
     name = serializers.CharField(max_length=150)
     phone = serializers.CharField(max_length=32)
+    email = serializers.EmailField(max_length=254, required=False, allow_blank=True, default="")
     course_id = serializers.UUIDField(required=False, allow_null=True, default=None)
     for_whom = serializers.ChoiceField(
         choices=Enquiry.ForWhom.choices,
@@ -86,6 +83,9 @@ class PublicEnquirySerializer(serializers.Serializer):
             return normalize_phone(value)
         except InvalidPhone as exc:
             raise serializers.ValidationError(str(exc)) from exc
+
+    def validate_email(self, value):
+        return (value or "").strip().lower()
 
     def validate_consent(self, value):
         if value is not True:
@@ -175,6 +175,7 @@ class PublicEnquiryView(APIView):
         data = serializer.validated_data
 
         phone = data["phone"]
+        email = data.get("email") or ""
         today = timezone.localdate()
         phone_key = f"crm_pub_phone:{phone}:{today.isoformat()}"
         phone_count = cache.get(phone_key, 0)
@@ -229,6 +230,9 @@ class PublicEnquiryView(APIView):
                     )
                     enquiry.save(update_fields=["notes", "updated_at"])
                 contact = enquiry.contact
+                if email and not contact.email:
+                    contact.email = email
+                    contact.save(update_fields=["email", "updated_at"])
                 if contact.consent_at is None:
                     contact.consent_at = timezone.now()
                     contact.consent_version = data["consent_version"]
@@ -243,7 +247,13 @@ class PublicEnquiryView(APIView):
                     window = get_object_or_404(TrialWindow, pk=data["window_id"])
                     request_trial(enquiry, window, data["date"], actor=None)
 
-                transaction.on_commit(lambda: send_quietly(phone, response_detail))
+                if email:
+                    confirmation = "FirstGear: " + response_detail
+                    transaction.on_commit(
+                        lambda: notify_contact(
+                            email, confirmation, subject="We got your enquiry"
+                        )
+                    )
         except OutsideHorizon as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         except TrialFull:
@@ -255,135 +265,3 @@ class PublicEnquiryView(APIView):
         cache.set(phone_key, phone_count + 1, timeout=86400)
         return Response({"detail": response_detail}, status=status.HTTP_201_CREATED)
 
-
-@method_decorator(csrf_exempt, name="dispatch")
-class WhatsAppInboundView(APIView):
-    permission_classes = [AllowAny]
-    authentication_classes = []
-
-    def post(self, request):
-        expected = settings.CRM_WHATSAPP_WEBHOOK_SECRET or ""
-        provided = request.headers.get("X-Webhook-Secret", "")
-        if not expected or not hmac.compare_digest(
-            provided.encode("utf-8"), expected.encode("utf-8")
-        ):
-            return Response(
-                {"detail": "Invalid webhook secret."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
-        raw_from = request.data.get("from", "")
-        body = str(request.data.get("body") or "")
-        message_id = str(request.data.get("message_id") or "").strip()
-
-        if not message_id:
-            return Response(
-                {"detail": "message_id is required."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        if Activity.objects.filter(external_id=message_id).exists():
-            return Response({"detail": "Duplicate ignored."}, status=status.HTTP_200_OK)
-
-        try:
-            intake(
-                phone=raw_from,
-                name="",
-                source=Enquiry.Source.WHATSAPP,
-                actor=None,
-                activity_kind=Activity.Kind.WHATSAPP_IN,
-                summary=body[:500] or "Inbound WhatsApp message",
-                external_id=message_id,
-            )
-        except InvalidPhone as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        except IntegrityError:
-            return Response({"detail": "Duplicate ignored."}, status=status.HTTP_200_OK)
-
-        return Response({"detail": "Received."}, status=status.HTTP_201_CREATED)
-
-
-def _verify_openwa_signature(raw_body: bytes, signature: str, secret: str) -> bool:
-    if not secret or not signature.startswith("sha256="):
-        return False
-    expected = "sha256=" + hmac.new(
-        secret.encode("utf-8"),
-        raw_body,
-        hashlib.sha256,
-    ).hexdigest()
-    return hmac.compare_digest(signature, expected)
-
-
-@method_decorator(csrf_exempt, name="dispatch")
-class OpenWAInboundView(APIView):
-    permission_classes = [AllowAny]
-    authentication_classes = []
-
-    def post(self, request):
-        raw_body = request._request.body
-        signature = request.headers.get("X-OpenWA-Signature", "")
-        secret = settings.OPENWA_WEBHOOK_SECRET or ""
-        if not _verify_openwa_signature(raw_body, signature, secret):
-            return Response(
-                {"detail": "Invalid signature."},
-                status=status.HTTP_401_UNAUTHORIZED,
-            )
-
-        try:
-            payload = json.loads(raw_body.decode("utf-8"))
-        except (ValueError, UnicodeDecodeError):
-            return Response(
-                {"detail": "Invalid JSON body."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        if not isinstance(payload, dict):
-            return Response({"detail": "Ignored."}, status=status.HTTP_200_OK)
-
-        if payload.get("event") != "message.received":
-            return Response({"detail": "Ignored."}, status=status.HTTP_200_OK)
-
-        data = payload.get("data")
-        if (
-            not isinstance(data, dict)
-            or data.get("fromMe")
-            or data.get("isGroup")
-            or data.get("kind") != "individual"
-        ):
-            return Response({"detail": "Ignored."}, status=status.HTTP_200_OK)
-
-        raw_from = str(data.get("from") or "").strip()
-        if raw_from.endswith("@lid"):
-            phone_candidate = str(data.get("senderPhone") or "").strip()
-            if not phone_candidate:
-                return Response({"detail": "Ignored."}, status=status.HTTP_200_OK)
-        elif raw_from.endswith("@c.us"):
-            phone_candidate = raw_from[:-5]
-        else:
-            phone_candidate = raw_from
-
-        if phone_candidate and not phone_candidate.startswith("+"):
-            phone_candidate = f"+{phone_candidate}"
-
-        idempotency_key = str(payload.get("idempotencyKey") or "").strip() or None
-        if idempotency_key and Activity.objects.filter(external_id=idempotency_key).exists():
-            return Response({"detail": "Duplicate ignored."}, status=status.HTTP_200_OK)
-
-        body_text = str(data.get("body") or "")[:500] or "Inbound WhatsApp message"
-
-        try:
-            intake(
-                phone=phone_candidate,
-                name="",
-                source=Enquiry.Source.WHATSAPP,
-                actor=None,
-                activity_kind=Activity.Kind.WHATSAPP_IN,
-                summary=body_text,
-                external_id=idempotency_key,
-            )
-        except InvalidPhone as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        except IntegrityError:
-            return Response({"detail": "Duplicate ignored."}, status=status.HTTP_200_OK)
-
-        return Response({"detail": "Received."}, status=status.HTTP_201_CREATED)

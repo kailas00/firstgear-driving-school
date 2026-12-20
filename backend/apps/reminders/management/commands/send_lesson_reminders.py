@@ -4,7 +4,7 @@ from apps.reminders.services import send_due_reminders
 
 
 class Command(BaseCommand):
-    help = "Send due H24 and H2 lesson reminders via WhatsApp."
+    help = "Send due H24 and H2 lesson reminders by email and in the app."
 
     def handle(self, *args, **options):
         result = send_due_reminders()
