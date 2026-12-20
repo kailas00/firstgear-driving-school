@@ -227,10 +227,13 @@ def mark_no_show(lesson: Lesson, *, actor, now=None) -> Lesson:
         raise PermissionError("Only the assigned instructor or staff can mark no-show.")
     if actor.role not in (User.Role.INSTRUCTOR, User.Role.STAFF, User.Role.OWNER):
         raise PermissionError("You do not have permission to mark no-show.")
-    if lesson.status != Lesson.Status.SCHEDULED:
-        raise BookingError("Only scheduled lessons can be marked as no-show.")
-
     with transaction.atomic():
+        # Lock the row so two people cannot mark (and bill) the same lesson twice.
+        lesson = Lesson.objects.select_for_update().get(pk=lesson.pk)
+        if lesson.status != Lesson.Status.SCHEDULED or lesson.started_at is not None:
+            raise BookingError("Only scheduled lessons can be marked as no-show.")
+        if now < lesson.start:
+            raise BookingError("A no-show can only be marked once the lesson time has started.")
         lesson.status = Lesson.Status.NO_SHOW
         lesson.save(update_fields=["status", "updated_at"])
         if lesson.kind != Lesson.Kind.TRIAL and lesson.enrollment is not None:
@@ -252,6 +255,7 @@ def mark_no_show(lesson: Lesson, *, actor, now=None) -> Lesson:
                 if parent.phone and parent.phone not in phones:
                     phones.append(parent.phone)
             transaction.on_commit(lambda ps=list(phones), m=msg: [send_quietly(p, m) for p in ps])
+    lesson.refresh_from_db()
     return lesson
 
 

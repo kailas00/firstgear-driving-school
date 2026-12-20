@@ -548,6 +548,16 @@ class NoShowAndBookingNoticeTests(TestCase):
             vehicle=self.vehicle,
         )
 
+        # A future lesson cannot be marked yet
+        self.client.force_authenticate(user=self.staff)
+        early = self.client.post(f"/api/lessons/{lesson1.id}/no-show")
+        self.assertEqual(early.status_code, status.HTTP_400_BAD_REQUEST)
+        # Move both lessons into the past so they can be marked
+        for l in (lesson1, lesson2):
+            Lesson.objects.filter(pk=l.pk).update(
+                start=l.start - timedelta(days=3), end=l.end - timedelta(days=3)
+            )
+
         # Unrelated instructor cannot mark no-show
         self.client.force_authenticate(user=self.inst2)
         res = self.client.post(f"/api/lessons/{lesson1.id}/no-show")
