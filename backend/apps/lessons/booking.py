@@ -223,6 +223,7 @@ def start_lesson(lesson: Lesson, *, actor, now=None) -> Lesson:
 def mark_no_show(lesson: Lesson, *, actor, now=None) -> Lesson:
     if now is None:
         now = timezone.now()
+    original = lesson
     if actor.role == User.Role.INSTRUCTOR and lesson.instructor_id != actor.id:
         raise PermissionError("Only the assigned instructor or staff can mark no-show.")
     if actor.role not in (User.Role.INSTRUCTOR, User.Role.STAFF, User.Role.OWNER):
@@ -255,8 +256,8 @@ def mark_no_show(lesson: Lesson, *, actor, now=None) -> Lesson:
                 if parent.phone and parent.phone not in phones:
                     phones.append(parent.phone)
             transaction.on_commit(lambda ps=list(phones), m=msg: [send_quietly(p, m) for p in ps])
-    lesson.refresh_from_db()
-    return lesson
+    original.refresh_from_db()
+    return original
 
 
 def submit_report(
