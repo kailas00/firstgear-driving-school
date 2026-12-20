@@ -16,7 +16,7 @@ from apps.courses.models import Course
 from apps.notifications.senders import notify_contact
 
 from .intake import intake
-from .models import Activity, Enquiry, TrialWindow
+from .models import Activity, Contact, Enquiry, TrialWindow
 from .phone import InvalidPhone, normalize_phone
 from .trials import OutsideHorizon, TrialFull, available_slots, request_trial
 
@@ -204,6 +204,10 @@ class PublicEnquiryView(APIView):
         wants_trial = bool(data["window_id"] and data["date"])
         response_detail = SUCCESS_TRIAL_DETAIL if wants_trial else SUCCESS_DETAIL
 
+        # An address typed into the open form is only trusted on a brand-new contact,
+        # so a stranger cannot attach their email to someone else's phone number.
+        contact_existed = Contact.objects.filter(phone=phone).exists()
+
         try:
             with transaction.atomic():
                 enquiry, created = intake(
@@ -230,7 +234,7 @@ class PublicEnquiryView(APIView):
                     )
                     enquiry.save(update_fields=["notes", "updated_at"])
                 contact = enquiry.contact
-                if email and not contact.email:
+                if email and not contact.email and not contact_existed:
                     contact.email = email
                     contact.save(update_fields=["email", "updated_at"])
                 if contact.consent_at is None:

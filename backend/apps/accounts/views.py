@@ -213,6 +213,12 @@ def google_login_view(request):
     else:
         # Google vouches for this address; keep the stored one in step.
         changed = []
+        if not user.email_verified and user.has_usable_password():
+            # Someone may have signed up with this address before its owner did, and
+            # knows that password. Cut it off: the owner now signs in through Google
+            # (or resets the password by email), and old sessions stop working.
+            user.set_unusable_password()
+            changed.append("password")
         if user.email != email:
             user.email = email
             changed.append("email")
@@ -358,7 +364,7 @@ def preferences_view(request):
 
     if update_fields:
         user.save(update_fields=update_fields)
-    if changed_email and user.email:
+    if changed_email and user.email and emailing.resend_allowed(user):
         emailing.send_verification_email(user)
     return Response(UserMeSerializer(user).data)
 
