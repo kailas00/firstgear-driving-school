@@ -20,8 +20,10 @@ from apps.accounts.models import User
 from apps.core.permissions import HasRole, ReadRolesWriteRoles
 from apps.lessons.models import Lesson
 
-from .models import Breakdown, MechanicContact, TrafficFine, Vehicle
-from .serializers import BreakdownSerializer, TrafficFineSerializer, VehicleSerializer
+from apps.core.audit import log_audit
+
+from .models import Breakdown, FuelLog, MechanicContact, TrafficFine, Vehicle
+from .serializers import BreakdownSerializer, FuelLogSerializer, TrafficFineSerializer, VehicleSerializer
 from .services import detect_breakdown_media, fleet_alerts, trace_fine_driver
 
 
@@ -35,6 +37,8 @@ class VehicleViewSet(viewsets.ModelViewSet):
                 User.Role.OWNER,
                 User.Role.MECHANIC,
                 User.Role.INSTRUCTOR,
+                User.Role.LEARNER,
+                User.Role.PARENT,
             ],
             write_roles=[User.Role.STAFF, User.Role.OWNER],
         )
@@ -263,3 +267,70 @@ class MechanicContactViewSet(viewsets.ModelViewSet):
     def perform_destroy(self, instance):
         instance.is_active = False
         instance.save(update_fields=["is_active", "updated_at"])
+
+
+class FuelLogViewSet(viewsets.GenericViewSet):
+    """Record real fuel fills. Owner/staff see all; instructors only their own entries."""
+
+    queryset = FuelLog.objects.select_related("vehicle", "filled_by")
+    serializer_class = FuelLogSerializer
+    permission_classes = [HasRole(User.Role.OWNER, User.Role.STAFF, User.Role.INSTRUCTOR)]
+
+    def get_permissions(self):
+        if self.action == "destroy":
+            return [HasRole(User.Role.OWNER)()]
+        return super().get_permissions()
+
+    def list(self, request):
+        qs = self.get_queryset()
+        if request.user.role == User.Role.INSTRUCTOR:
+            qs = qs.filter(filled_by=request.user)
+        vehicle = request.query_params.get("vehicle")
+        if vehicle:
+            try:
+                qs = qs.filter(vehicle_id=uuid.UUID(vehicle))
+            except ValueError:
+                return Response({"detail": "Invalid vehicle."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(FuelLogSerializer(qs[:50], many=True).data)
+
+    def create(self, request):
+        serializer = FuelLogSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        vehicle = serializer.validated_data["vehicle"]
+        if request.user.role == User.Role.INSTRUCTOR:
+            from datetime import timedelta
+
+            now = timezone.now()
+            if not Lesson.objects.filter(
+                vehicle=vehicle,
+                instructor=request.user,
+                start__gte=now - timedelta(days=7),
+                start__lte=now + timedelta(days=2),
+            ).exists():
+                return Response(
+                    {"detail": "You can only add fuel for a car you taught in the last 7 days or teach soon. Ask staff to add this one."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+        log = serializer.save(filled_by=request.user)
+        log_audit(
+            request.user,
+            "FUEL_LOG_CREATED",
+            "FuelLog",
+            str(log.id),
+            request=request,
+            metadata={"vehicle": str(vehicle.id), "litres": str(log.litres), "cost_paise": log.cost_paise},
+        )
+        return Response(FuelLogSerializer(log).data, status=status.HTTP_201_CREATED)
+
+    def destroy(self, request, pk=None):
+        log = get_object_or_404(FuelLog, pk=pk)
+        log_audit(
+            request.user,
+            "FUEL_LOG_DELETED",
+            "FuelLog",
+            str(log.id),
+            request=request,
+            metadata={"vehicle": str(log.vehicle_id), "litres": str(log.litres), "cost_paise": log.cost_paise},
+        )
+        log.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)

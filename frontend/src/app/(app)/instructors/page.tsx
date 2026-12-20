@@ -125,7 +125,7 @@ function InstructorsContent() {
                       <option value="">Auto (any available)</option>
                       {vehicles.map((v) => (
                         <option key={v.id} value={v.id}>
-                          {v.name} ({v.registration_number})
+                          {v.name} — {v.make_model} ({v.registration_number} · {v.fuel_type ?? "PETROL"} · ~₹{Math.round((v.fuel_cost_per_hour_paise ?? 0) / 100)}/hr)
                         </option>
                       ))}
                     </select>

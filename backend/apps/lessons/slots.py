@@ -186,6 +186,8 @@ def find_slots(
                 # Fair share: offer the instructor with the fewest hours booked that day.
                 chosen_inst = min(free_insts, key=lambda u: _day_hours(scheduled, u.id))
                 chosen_veh = free_vehs[0]
+                from apps.fleet.fuel import estimate_fuel
+
                 slots.append(
                     {
                         "start": cursor.isoformat(),
@@ -196,6 +198,17 @@ def find_slots(
                         "vehicle_name": chosen_veh.name,
                         "free_instructors": len(free_insts),
                         "free_vehicles": len(free_vehs),
+                        "available_vehicles": [
+                            {
+                                "id": str(v.id),
+                                "name": v.name,
+                                "make_model": v.make_model,
+                                "registration_number": v.registration_number,
+                                "fuel_type": v.fuel_type,
+                                "fuel_cost_per_hour_paise": estimate_fuel(v, 60)["est_cost_paise"],
+                            }
+                            for v in free_vehs
+                        ],
                     }
                 )
         cursor += step

@@ -1,9 +1,15 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 
-from .models import Breakdown, TrafficFine, Vehicle
+from .fuel import estimate_fuel, mileage_for
+from .models import Breakdown, FuelLog, TrafficFine, Vehicle
 
 
 class VehicleSerializer(serializers.ModelSerializer):
+    fuel_cost_per_hour_paise = serializers.SerializerMethodField()
+    estimated_mileage_kmpl = serializers.SerializerMethodField()
+
     class Meta:
         model = Vehicle
         fields = [
@@ -14,11 +20,19 @@ class VehicleSerializer(serializers.ModelSerializer):
             "make_model",
             "fuel_type",
             "mileage_kmpl",
+            "estimated_mileage_kmpl",
+            "fuel_cost_per_hour_paise",
             "is_dual_control",
             "status",
             "odometer_km",
         ]
-        read_only_fields = ["id"]
+        read_only_fields = ["id", "estimated_mileage_kmpl", "fuel_cost_per_hour_paise"]
+
+    def get_fuel_cost_per_hour_paise(self, obj):
+        return estimate_fuel(obj, 60)["est_cost_paise"]
+
+    def get_estimated_mileage_kmpl(self, obj):
+        return mileage_for(obj)
 
 
 class BreakdownSerializer(serializers.ModelSerializer):
@@ -85,3 +99,33 @@ class TrafficFineSerializer(serializers.ModelSerializer):
         instructor_name = self.get_driver_name(obj)
         learner_name = self.get_learner_name(obj) or "Trial learner"
         return f"Driver at the time: {instructor_name} with learner {learner_name}"
+
+
+class FuelLogSerializer(serializers.ModelSerializer):
+    vehicle_name = serializers.CharField(source="vehicle.name", read_only=True)
+    filled_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = FuelLog
+        fields = ["id", "vehicle", "vehicle_name", "filled_on", "litres", "cost_paise", "filled_by_name", "created_at"]
+        read_only_fields = ["id", "created_at"]
+        extra_kwargs = {
+            "litres": {"min_value": Decimal("0.1"), "max_value": Decimal("200")},
+            "cost_paise": {"min_value": 1, "max_value": 5_000_000},
+        }
+
+    def get_filled_by_name(self, obj):
+        u = obj.filled_by
+        return (u.get_full_name() or u.username) if u else ""
+
+    def validate_filled_on(self, value):
+        from django.utils import timezone
+
+        if value > timezone.localdate():
+            raise serializers.ValidationError("The date cannot be in the future.")
+        return value
+
+    def validate_vehicle(self, value):
+        if value.status == Vehicle.Status.RETIRED:
+            raise serializers.ValidationError("This car is not in use.")
+        return value

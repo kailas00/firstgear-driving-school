@@ -250,7 +250,11 @@ function VehiclesContent() {
                       {v.registration_number} · {v.make_model}
                     </p>
                     <p className="text-xs text-muted-foreground tabular-nums">
-                      {v.vehicle_type} · {v.odometer_km.toLocaleString("en-IN")} km
+                      {v.vehicle_type} · {v.fuel_type ?? "PETROL"}
+                      {v.fuel_cost_per_hour_paise
+                        ? ` · ~₹${Math.round(v.fuel_cost_per_hour_paise / 100)}/hr fuel`
+                        : ""}{" "}
+                      · {v.odometer_km.toLocaleString("en-IN")} km
                     </p>
                     {fuelById[v.id] && (
                       <p

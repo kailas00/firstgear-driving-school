@@ -47,6 +47,15 @@ interface LessonRow {
   status: string;
 }
 
+interface SlotVehicleOption {
+  id: string;
+  name: string;
+  make_model: string;
+  registration_number: string;
+  fuel_type: string;
+  fuel_cost_per_hour_paise: number;
+}
+
 interface SlotOption {
   start: string;
   end: string;
@@ -56,6 +65,7 @@ interface SlotOption {
   vehicle_name?: string;
   free_instructors?: number;
   free_vehicles?: number;
+  available_vehicles?: SlotVehicleOption[];
 }
 
 interface LearnerOverviewRow {
@@ -143,7 +153,19 @@ function ScheduleContent() {
     queryFn: () => apiFetch("/api/instructors"),
     enabled: isStaff,
   });
-  const vehiclesQuery = useQuery<{ id: string; name: string; registration_number: string; vehicle_type: string; status: string }[], ApiError>({
+  const vehiclesQuery = useQuery<
+    {
+      id: string;
+      name: string;
+      make_model: string;
+      registration_number: string;
+      vehicle_type: string;
+      fuel_type?: string;
+      fuel_cost_per_hour_paise?: number;
+      status: string;
+    }[],
+    ApiError
+  >({
     queryKey: ["fleet-vehicles"],
     queryFn: () => apiFetch("/api/fleet/vehicles"),
     enabled: isStaff,
@@ -256,7 +278,7 @@ function ScheduleContent() {
           start: slot.start,
           vehicle_type: vehicleType,
           instructor_id: (isStaff && manualInstructorId) || slot.instructor_id,
-          vehicle_id: (isStaff && manualVehicleId) || slot.vehicle_id,
+          vehicle_id: manualVehicleId || slot.vehicle_id,
           kind,
           hours,
           pickup_required: pickupRequired,
@@ -592,34 +614,38 @@ function ScheduleContent() {
                   </Button>
                 </div>
 
-                {isStaff && (
+                {(isStaff || (picked.available_vehicles?.length ?? 0) > 0) && (
                   <div className="grid gap-2 border-t border-border/60 pt-2.5 sm:grid-cols-2">
+                    {isStaff && (
+                      <select
+                        aria-label="Choose instructor"
+                        value={manualInstructorId || picked.instructor_id}
+                        onChange={(e) => setManualInstructorId(e.target.value)}
+                        className="h-9 rounded-xl border border-input bg-background px-2.5 text-xs"
+                      >
+                        {(instructorsQuery.data?.results ?? []).map((inst) => (
+                          <option key={inst.user_id} value={inst.user_id}>
+                            {inst.full_name}
+                            {inst.gender === "FEMALE" ? " (Female)" : ""}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                     <select
-                      aria-label="Choose instructor"
-                      value={manualInstructorId || picked.instructor_id}
-                      onChange={(e) => setManualInstructorId(e.target.value)}
-                      className="h-9 rounded-xl border border-input bg-background px-2.5 text-xs"
-                    >
-                      {(instructorsQuery.data?.results ?? []).map((inst) => (
-                        <option key={inst.user_id} value={inst.user_id}>
-                          {inst.full_name}
-                          {inst.gender === "FEMALE" ? " (Female)" : ""}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      aria-label="Choose vehicle"
+                      aria-label="Choose car"
                       value={manualVehicleId || picked.vehicle_id}
                       onChange={(e) => setManualVehicleId(e.target.value)}
                       className="h-9 rounded-xl border border-input bg-background px-2.5 text-xs"
                     >
-                      {(vehiclesQuery.data ?? [])
-                        .filter((v) => v.vehicle_type === vehicleType)
-                        .map((v) => (
-                          <option key={v.id} value={v.id}>
-                            {v.name} ({v.registration_number})
-                          </option>
-                        ))}
+                      {(picked.available_vehicles && picked.available_vehicles.length > 0
+                        ? picked.available_vehicles
+                        : (vehiclesQuery.data ?? []).filter((v) => v.vehicle_type === vehicleType)
+                      ).map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.name} — {v.make_model} ({v.fuel_type ?? "PETROL"} · ~₹
+                          {Math.round((v.fuel_cost_per_hour_paise ?? 0) / 100)}/hr fuel)
+                        </option>
+                      ))}
                     </select>
                   </div>
                 )}

@@ -57,6 +57,8 @@ export interface Vehicle {
   make_model: string;
   fuel_type?: "PETROL" | "DIESEL" | "CNG" | string;
   mileage_kmpl?: string | null;
+  estimated_mileage_kmpl?: number;
+  fuel_cost_per_hour_paise?: number;
   is_dual_control: boolean;
   status: string;
   odometer_km: number;
