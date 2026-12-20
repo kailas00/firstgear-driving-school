@@ -45,13 +45,6 @@ const INBOX: NavItem = {
   icon: "inbox",
 };
 
-const CRM_REPORT: NavItem = {
-  label: "Enquiry report",
-  href: "/crm/report",
-  description: "How many enquiries became learners, and why others did not.",
-  icon: "report",
-};
-
 const TRIAL_WINDOWS: NavItem = {
   label: "Trial times",
   href: "/crm/trial-windows",
@@ -164,13 +157,6 @@ const RECOVERY: NavItem = {
   icon: "recovery",
 };
 
-const REPORTS: NavItem = {
-  label: "Reports",
-  href: "/reports",
-  description: "Revenue by course, vehicle costs, and payroll.",
-  icon: "reports",
-};
-
 const GUARDIANS: NavItem = {
   label: "Guardians",
   href: "/guardians",
@@ -196,8 +182,8 @@ const NAV_GROUPS_BY_ROLE: Partial<Record<Role, readonly NavGroup[]>> = {
     { title: "Every day", items: [DASHBOARD, INBOX, SCHEDULE, LEARNERS, BILLING] },
     { title: "Cars", items: [VEHICLES, MAINTENANCE, RECOVERY, TRACKING] },
     {
-      title: "Setup and reports",
-      items: [TEAM, COURSES, INSTRUCTORS, TRIAL_WINDOWS, LICENCES, DOCUMENTS, CRM_REPORT, REPORTS, AUDIT],
+      title: "Setup",
+      items: [TEAM, COURSES, INSTRUCTORS, TRIAL_WINDOWS, LICENCES, DOCUMENTS, AUDIT],
     },
   ],
   STAFF: [

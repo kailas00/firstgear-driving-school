@@ -27,7 +27,6 @@ export const ROLE_STEPS: Record<Role, GuideStep[]> = {
     { target: nav("/crm"), title: "Enquiries", text: "People who asked about lessons. Call them back from here." },
     { target: nav("/schedule"), title: "Lessons", text: "Every booked lesson. Book a new one on the right." },
     { target: nav("/billing"), title: "Fees", text: "Who has paid and who still owes money." },
-    { target: nav("/reports"), title: "Reports", text: "Monthly money, car costs and staff pay." },
   ],
   STAFF: [
     { target: nav("/crm"), title: "Enquiries", text: "New people who asked about lessons. Reply to the oldest first." },
