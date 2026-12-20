@@ -22,6 +22,36 @@ Try it fast: start the app with `DEMO_MODE=True`, and the login page shows a **T
 
 Five roles can log in: owner, staff, instructor, learner, parent. Each sees a different menu. Mechanics have no login; they are contacts that staff and instructors can call.
 
+## Screenshots
+
+| Landing & Enquiry | Log in (Username/Password, Google & Demo) |
+|---|---|
+| ![Landing page](screenshots/01-landing.jpg) | ![Login page](screenshots/02-login.jpg) |
+
+| Learner — Book a Lesson | Learner — Pickup Pin Map |
+|---|---|
+| ![Book a lesson](screenshots/04-learner-book-lesson.jpg) | ![Pickup pin map](screenshots/06-pickup-pin-map.jpg) |
+
+| Learner — Encrypted Documents | Fees & Payments |
+|---|---|
+| ![Learner documents](screenshots/07-learner-documents.jpg) | ![Fees and payments](screenshots/09-fees-payments.jpg) |
+
+| Enquiry Inbox (CRM) | Owner Dashboard |
+|---|---|
+| ![Enquiry inbox](screenshots/14-enquiry-inbox.jpg) | ![Owner dashboard](screenshots/08-owner-dashboard.jpg) |
+
+| Instructor — Live Pickup Route Map | Vehicles & Fuel |
+|---|---|
+| ![Instructor live map](screenshots/15-instructor-live-map.jpg) | ![Vehicles and fuel](screenshots/11-vehicles-fuel.jpg) |
+
+| Breakdown Recovery | Licences & Test Results |
+|---|---|
+| ![Breakdown recovery](screenshots/10-breakdown-recovery.jpg) | ![Licences and test results](screenshots/13-licences-test-results.jpg) |
+
+| Reports & Expenses |
+|---|
+| ![Reports and expenses](screenshots/12-reports-expenses.jpg) |
+
 ## Stack
 
 | Part | What we used |
@@ -203,7 +233,7 @@ cd backend
 python manage.py test
 ```
 
-213 tests: role permissions, booking rules, credit arithmetic, GST, email confirmation links, lockout, vault encryption round trip, slot clashes, recovery planning, demo endpoints. For the frontend, `npm run lint` and `npm run build` type-check everything.
+325 tests: role permissions, booking rules, credit arithmetic, GST, email confirmation links, lockout, vault encryption round trip, slot clashes, recovery planning, demo endpoints. For the frontend, `npm run lint` and `npm run build` type-check everything.
 
 ## Security, short version
 
