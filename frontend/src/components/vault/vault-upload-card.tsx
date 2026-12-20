@@ -85,7 +85,7 @@ export function VaultUploadCard() {
     },
   });
 
-  function handleDrop(e: DragEvent<HTMLDivElement>) {
+  function handleDrop(e: DragEvent<HTMLElement>) {
     e.preventDefault();
     setDragging(false);
     const dropped = e.dataTransfer.files?.[0];
@@ -109,7 +109,9 @@ export function VaultUploadCard() {
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div
+          {/* The whole shaded box is one big button: a label tied to the hidden file input. */}
+          <label
+            htmlFor="vault-file"
             onDragOver={(e) => {
               e.preventDefault();
               setDragging(true);
@@ -117,24 +119,27 @@ export function VaultUploadCard() {
             onDragLeave={() => setDragging(false)}
             onDrop={handleDrop}
             className={cn(
-              "flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-6 text-center transition-colors",
+              "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-8 text-center transition-colors focus-within:ring-2 focus-within:ring-brand-olive/50 hover:border-brand-olive hover:bg-accent/10",
               dragging
                 ? "border-brand-olive bg-accent/20"
                 : "border-border bg-background",
             )}
           >
-            <Upload className="size-5 text-muted-foreground" />
-            <p className="text-sm font-medium">
+            <Upload className="size-6 text-muted-foreground" />
+            <span className="text-sm font-medium">
               {file ? file.name : t("Drop a photo or PDF here (up to 5 MB)")}
-            </p>
+            </span>
+            <span className="text-xs text-muted-foreground">
+              {file ? t("Tap to choose a different file") : t("Or tap anywhere in this box to choose a file")}
+            </span>
             <input
               id="vault-file"
               type="file"
               accept=".pdf,.jpg,.jpeg,.png"
               onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              className="text-xs text-muted-foreground"
+              className="sr-only"
             />
-          </div>
+          </label>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
