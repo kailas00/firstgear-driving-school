@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
 import { FirstGearLogo } from "@/components/firstgear-logo";
+import { BackHomeLink } from "@/components/back-home-link";
 import { ApiError, apiFetch } from "@/lib/api";
 import type { LoginPayload, Me, Role } from "@/lib/types";
 import { GoogleSignIn } from "@/components/auth/google-sign-in";
@@ -139,6 +140,7 @@ export default function LoginPage() {
   return (
     <main className="min-h-screen bg-background px-5 py-8 text-foreground">
       <div className="mx-auto flex max-w-md flex-col gap-8">
+        <BackHomeLink />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link href="/" className="flex items-center">
             <FirstGearLogo />

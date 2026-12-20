@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
 import { FirstGearLogo } from "@/components/firstgear-logo";
+import { BackHomeLink } from "@/components/back-home-link";
 import { toast } from "sonner";
 import { apiFetch, ApiError } from "@/lib/api";
 import type { Me } from "@/lib/types";
@@ -52,6 +53,7 @@ export default function SignupPage() {
   return (
     <div className="min-h-screen bg-background px-4 py-10 text-foreground">
       <div className="mx-auto max-w-md space-y-6">
+        <BackHomeLink />
         <div className="flex items-center justify-between">
           <Link href="/" className="inline-flex items-center">
             <FirstGearLogo />

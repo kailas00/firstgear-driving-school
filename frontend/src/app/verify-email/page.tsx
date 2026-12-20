@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { FirstGearLogo } from "@/components/firstgear-logo";
+import { BackHomeLink } from "@/components/back-home-link";
 import { apiFetch, ApiError } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 
@@ -75,6 +76,7 @@ export default function VerifyEmailPage() {
   return (
     <div className="min-h-screen bg-background px-4 py-10 text-foreground">
       <div className="mx-auto max-w-md space-y-6">
+        <BackHomeLink />
         <Link href="/" className="inline-flex items-center">
           <FirstGearLogo />
         </Link>

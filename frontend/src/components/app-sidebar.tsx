@@ -99,7 +99,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     } finally {
       queryClient.clear();
       setLoggingOut(false);
-      router.replace("/login");
+      router.replace("/");
     }
   }
 

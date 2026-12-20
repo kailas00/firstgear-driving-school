@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { FirstGearLogo } from "@/components/firstgear-logo";
+import { BackHomeLink } from "@/components/back-home-link";
 import { ApiError, apiFetch } from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -130,6 +131,7 @@ export default function ResetPasswordPage() {
   return (
     <div className="min-h-screen bg-background px-4 py-10 text-foreground">
       <div className="mx-auto max-w-md space-y-6">
+        <BackHomeLink />
         <Link href="/" className="inline-flex items-center">
           <FirstGearLogo />
         </Link>
