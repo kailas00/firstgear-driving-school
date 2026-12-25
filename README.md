@@ -6,7 +6,9 @@ It started as a 24-hour hackathon build for a school in Pune (12 cars, 6 scooter
 
 ![Owner's home](screenshots/08-owner-home.jpg)
 
-**Try it in a few minutes:** follow [Run the demo](#run-the-demo). The login page then has a **Try it as…** box that signs you in as any role with one click.
+**Try it on your computer:** follow [How to run it](#how-to-run-it). The login page then has a **Try it as…** box that signs you in as any role with one click.
+
+> **Payments are a demo.** The payment page works from start to finish, but no real money moves. The payment system is **not fully integrated**: the code to connect Razorpay is included, but it has never been used with a live Razorpay account. If you want to use FirstGear in a real school, take this code, connect your own payment account and test it first. See [Adding real payments](#adding-real-payments).
 
 ## What each person gets
 
@@ -75,39 +77,82 @@ Booking, moving, free trials and breakdowns all ask the same [timetable](backend
 
 **How it was tested.** Besides tests for each rule, a [simulation](backend/apps/lessons/tests_scenarios.py) runs 12 random weeks of 220 bookings, moves, cancellations, breakdowns and sick days each. After each week it checks that nobody is double booked, nobody works outside their shift, course hours add up, and no blocked lesson was forgotten. Other tests press the same button from two threads at once.
 
-## Run the demo
+## How to run it
 
-You need Python 3.12, Node 20 or newer, and PostgreSQL. SQLite will not work, because the no-overlap rule is a PostgreSQL feature.
+This runs the demo school on your own computer. You need two terminals: one for the backend and one for the frontend.
 
-**1. Get the code and make a database**
+### Step 1: Install these
+
+| Program | Version | Check it with |
+|---|---|---|
+| [Python](https://www.python.org/downloads/) | 3.12 or newer | `python --version` |
+| [Node.js](https://nodejs.org/) | 20 or newer | `node --version` |
+| [PostgreSQL](https://www.postgresql.org/download/) | 14 or newer | It comes with **pgAdmin**, used in step 3 |
+| [Git](https://git-scm.com/downloads) | any | `git --version` |
+
+On Windows, tick **Add Python to PATH** in the Python installer. Remember the password you choose while installing PostgreSQL.
+
+### Step 2: Get the code
 
 ```bash
 git clone https://github.com/kailas00/firstgear-driving-school.git
 cd firstgear-driving-school
 ```
 
+### Step 3: Make a database
+
+Open **pgAdmin** and connect to your server. Right-click the **postgres** database, choose **Query Tool**, and run these two lines one at a time:
+
 ```sql
 CREATE USER firstgear WITH PASSWORD 'pick-a-password' CREATEDB;
+```
+
+```sql
 CREATE DATABASE firstgear OWNER firstgear;
 ```
 
-**2. Backend**
+SQLite will not work. The rule that stops double bookings is a PostgreSQL feature.
 
-```bash
+### Step 4: Set up the backend
+
+In the first terminal, from the `firstgear-driving-school` folder.
+
+**Windows (PowerShell)**
+
+```powershell
+copy .env.example backend\.env
 cd backend
 python -m venv .venv
-.venv\Scripts\activate          # Mac and Linux: source .venv/bin/activate
+.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
-Copy `.env.example` from the top folder to `backend/.env`. Then change these lines:
+**Mac and Linux**
 
-| Setting | Put in |
+```bash
+cp .env.example backend/.env
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+You should now see `(.venv)` at the start of the line. Make a key for encrypting documents, and copy what it prints:
+
+```bash
+python -c "import os,base64;print(base64.b64encode(os.urandom(32)).decode())"
+```
+
+Open `backend/.env` in a text editor and change these four lines. Leave the rest as it is.
+
+| Line | Change it to |
 |---|---|
-| `DATABASE_URL` | the password you picked above |
+| `DATABASE_URL` | the same line with your password from step 3 in place of `pick-a-password` |
 | `DJANGO_SECRET_KEY` | any long random text |
 | `SEED_PASSWORD` | a password for the sample people |
-| `VAULT_MASTER_KEY` | the output of `python -c "import os,base64;print(base64.b64encode(os.urandom(32)).decode())"` |
+| `VAULT_MASTER_KEY` | the key you just copied |
+
+### Step 5: Fill the database and start the backend
 
 ```bash
 python manage.py migrate
@@ -115,27 +160,76 @@ python manage.py seed_full_demo
 python manage.py runserver 8000
 ```
 
-**3. Frontend**, in a second terminal
+The second command ends with `Full demo seed ready`. The third says `Starting development server at http://127.0.0.1:8000/`. **Leave this terminal open.**
 
-```bash
+### Step 6: Start the frontend
+
+Open a second terminal in the `firstgear-driving-school` folder.
+
+**Windows (PowerShell)**
+
+```powershell
+copy frontend\.env.local.example frontend\.env.local
 cd frontend
 npm install
-```
-
-Copy `frontend/.env.local.example` to `frontend/.env.local`, then:
-
-```bash
 npm run build
 npm start
 ```
 
-Open http://localhost:3000, press **Log in**, and choose a role under **Try it as…**. You can also log in as `owner`, `staff1`, `instructor1`, `learner1` or `parent1` with your `SEED_PASSWORD`.
+**Mac and Linux**
 
-The sample school has 30 learners, two weeks of finished lessons, a week of bookings, a broken-down car and a leave request waiting for an answer.
+```bash
+cp frontend/.env.local.example frontend/.env.local
+cd frontend
+npm install
+npm run build
+npm start
+```
+
+When it says `Ready`, leave this terminal open too.
+
+### Step 7: Open it
+
+Go to **http://localhost:3000**, press **Log in**, and pick a role under **Try it as…**. No password is needed.
+
+You can also log in as `owner`, `staff1`, `instructor1`, `learner1` or `parent1` with your `SEED_PASSWORD`. The sample school has 30 learners, two weeks of finished lessons, a week of bookings, a broken-down car and a leave request waiting for an answer.
+
+**A quick tour**
+
+1. As the **learner**, open **Fees** and pay a bill on the demo payment page. Then book a lesson.
+2. As the **instructor**, ask for leave under **Time off**.
+3. As **staff**, approve it from **Home** and see the lessons move to someone else.
+4. As the **owner**, open **Reports** and change a price under **Courses**.
+
+### Next time
+
+Press `Ctrl+C` in both terminals to stop. To start again you only need this:
+
+| Terminal | Commands |
+|---|---|
+| Backend, Windows | `cd backend`, then `.venv\Scripts\Activate.ps1`, then `python manage.py runserver 8000` |
+| Backend, Mac and Linux | `cd backend`, then `source .venv/bin/activate`, then `python manage.py runserver 8000` |
+| Frontend | `cd frontend`, then `npm start` |
+
+After downloading a newer version, also run `pip install -r requirements.txt` and `python manage.py migrate` in the backend, and `npm install` and `npm run build` in the frontend.
+
+### If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| `python` is not recognised | Install Python again with **Add Python to PATH** ticked, then open a new terminal. |
+| PowerShell says running scripts is disabled | Run `Set-ExecutionPolicy -Scope Process RemoteSigned`, then the `Activate.ps1` line again. |
+| `DJANGO_SECRET_KEY not found` | The settings file is missing. It must be `backend/.env`, not `.env.txt`. |
+| `password authentication failed` | The password in `DATABASE_URL` doesn't match step 3. If it contains symbols such as `@` or `#`, use one with only letters and numbers. |
+| `connection refused` on port 5432 | PostgreSQL isn't running. Start it from Windows **Services**, or with your system's service command. |
+| The page opens but logging in fails | Check that the backend terminal is still running on port 8000. |
+| Port 3000 or 8000 is in use | Close the other program that uses it. |
+| No **Try it as…** box | `DEMO_MODE` must be `True` in `backend/.env`. Restart the backend after changing it. |
+| You changed `frontend/.env.local` and nothing happened | Run `npm run build` again, then `npm start`. |
 
 ## Set it up for your own school
 
-Use a new, empty database, and do steps 1 to 3 above with two differences.
+Use a new, empty database and follow [How to run it](#how-to-run-it), with two differences.
 
 **1. In `backend/.env`** turn the demo off and add your details:
 
@@ -150,7 +244,7 @@ SCHOOL_UPI_ID=yourschool@upi
 
 The name and GST number go on receipts, and the name goes on messages. The location is where the pickup map starts.
 
-**2. Instead of `seed_full_demo`**, run:
+**2. In step 5, instead of `seed_full_demo`**, run:
 
 ```bash
 python manage.py setup_school
@@ -167,19 +261,23 @@ It asks for the owner's login, and adds four starter courses and the theory ques
 
 **On a real server**, also set `DEBUG=False`, serve the site over https, put your address in `ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, `CSRF_TRUSTED_ORIGINS` and `FRONTEND_URL`, and back up the database, the `MEDIA_ROOT` folder and `VAULT_MASTER_KEY`. Without that key, uploaded documents cannot be opened again.
 
-## Taking real payments
+## Adding real payments
 
-The payment page has three modes and picks one by itself:
+**What you get today:** a demo payment page. It shows the bill, takes a pretend payment, makes the receipt and starts the course. No money moves.
+
+**What is included but unproven:** code that opens Razorpay's payment window and records the result. It has been tested only with simulated replies, never with a live account. Treat it as a starting point: connect it, test it, and change it if your account needs something different.
+
+The app chooses what to show from your settings:
 
 | Settings | What learners see |
 |---|---|
-| No Razorpay keys, `DEMO_MODE=True` | A demo page that says no money moves. The bill, receipt and course still update. |
-| No Razorpay keys, `DEMO_MODE=False` | "Pay at the school desk". Staff record cash or UPI. |
+| No Razorpay keys, `DEMO_MODE=True` | The demo payment page |
+| No Razorpay keys, `DEMO_MODE=False` | "Pay at the school desk". Staff record cash or UPI. A school can run like this with no online payments. |
 | Razorpay keys added | Razorpay's own payment window |
 
-To switch on Razorpay:
+**To connect Razorpay**
 
-1. Make an account at razorpay.com and create an API key in **test mode**.
+1. Make an account at [razorpay.com](https://razorpay.com) and create an API key in **test mode**.
 2. Put it in `backend/.env`:
 
    ```env
@@ -188,9 +286,12 @@ To switch on Razorpay:
    RAZORPAY_WEBHOOK_SECRET=any-long-random-text
    ```
 
-3. In Razorpay, add a webhook for `payment.captured` with the same secret and the address `https://your-site/api/billing/webhooks/razorpay`. This records the payment even if the learner closes the page too early.
+3. In Razorpay, add a webhook for `payment.captured` with the same secret and the address `https://your-site/api/billing/webhooks/razorpay`. This records the payment even if the learner closes the page too early. Razorpay must be able to reach that address, so it won't work on `localhost`.
 4. Turn on automatic capture in Razorpay, and restart the backend.
-5. Make a test payment. When it works, swap in the live keys.
+5. In test mode, try a payment that works, one that fails, and one where you close the page early. Check the bill after each.
+6. Only when all three are right, swap in the live keys and set `DEMO_MODE=False`.
+
+**To use another payment company**, start with [`billing/gateway.py`](backend/apps/billing/gateway.py). Everything about Razorpay on the server is there and in the webhook in `billing/views.py`. The payment page is `frontend/src/app/(app)/pay/[id]/page.tsx`. Keep calling `capture()` for each successful payment, because it updates the bill and stops a payment from being counted twice.
 
 Each payment is checked by signature and recorded once, even if Razorpay reports it twice. Card details never reach this app.
 
@@ -211,7 +312,7 @@ Each payment is checked by signature and recorded once, even if Razorpay reports
 | Frontend | Next.js 16, React 19, TypeScript, Tailwind, shadcn/ui, TanStack Query |
 | Backend | Django 6, Django REST Framework |
 | Database | PostgreSQL |
-| Payments | Razorpay |
+| Payments | Demo page, with Razorpay code to connect |
 | Maps | Leaflet with OpenStreetMap |
 
 ```
@@ -247,7 +348,7 @@ python manage.py test
 
 ## What it does not do yet
 
-- Razorpay has been tested with simulated replies from Razorpay, not with a live account. Do a test-mode payment before going live.
+- **Online payments are not fully integrated.** The payment page is a demo, and the Razorpay code has never been used with a live account.
 - One school per installation. There are no branches.
 - Pickup arrival times are estimated from distance and an average speed, not live traffic.
 - The key for encrypted documents is read from the settings file. A large school should keep it in a key service.

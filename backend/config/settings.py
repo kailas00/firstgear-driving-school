@@ -1,4 +1,5 @@
 """Django settings for FirstGear backend."""
+import secrets
 from pathlib import Path
 
 import dj_database_url
@@ -126,7 +127,7 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "/media/"
-MEDIA_ROOT = Path(config("MEDIA_ROOT", default=str(BASE_DIR / "media")))
+MEDIA_ROOT = Path(config("MEDIA_ROOT", default="") or BASE_DIR / "media")
 
 # Document vault, billing, and cron settings
 VAULT_MASTER_KEY = config("VAULT_MASTER_KEY", default="")
@@ -152,6 +153,9 @@ FUEL_PRICE_PER_LITRE_PAISE = {
     "CNG": config("FUEL_PRICE_CNG_PAISE", default=9000, cast=int),
 }
 DEMO_MODE = config("DEMO_MODE", default=False, cast=bool)
+if DEMO_MODE and not RAZORPAY_WEBHOOK_SECRET and not RAZORPAY_KEY_ID:
+    # The demo payment page signs its own messages, so it needs a secret but nobody has to choose one.
+    RAZORPAY_WEBHOOK_SECRET = secrets.token_hex(32)
 GOOGLE_CLIENT_ID = config("GOOGLE_CLIENT_ID", default="")
 FRONTEND_URL = config("FRONTEND_URL", default="http://localhost:3000")
 RECOVERY_WEIGHTS = {

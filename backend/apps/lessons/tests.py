@@ -1,4 +1,4 @@
-from datetime import date, datetime, time, timedelta
+from datetime import datetime, time, timedelta
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
@@ -23,6 +23,11 @@ from apps.lessons.booking import (
 from apps.lessons.slots import lesson_duration_minutes, lesson_hours
 
 from .models import Lesson, LessonReport, SkillRating
+
+
+def at_ten(days):
+    """10 am some days from now, so the tests pass at any time of day."""
+    return timezone.localtime(timezone.now() + timedelta(days=days)).replace(hour=10, minute=0, second=0, microsecond=0)
 
 
 class LessonDurationTests(SimpleTestCase):
@@ -94,7 +99,7 @@ class LessonConstraintTests(TestCase):
             learner=self.learner,
             course=self.course,
             lessons_total=1,
-            start_date=date.today(),
+            start_date=timezone.localdate(),
             price_paise=750000,
         )
         self.vehicle = Vehicle.objects.create(
@@ -197,7 +202,7 @@ class LessonConstraintTests(TestCase):
         self.assertIsNone(trial.learner_id)
 
     def test_overlap_constraints_and_back_to_back_allowed(self):
-        base = timezone.now() + timedelta(days=1)
+        base = at_ten(1)
         first = Lesson.objects.create(
             learner=self.learner,
             instructor=self.instructor,
@@ -250,7 +255,7 @@ class LessonConstraintTests(TestCase):
         )
 
     def test_late_cancel_counts_and_extra_requires_fee(self):
-        soon = timezone.now() + timedelta(hours=1)
+        soon = at_ten(1)
         lesson = book_lesson(
             self.learner,
             soon,
@@ -259,13 +264,13 @@ class LessonConstraintTests(TestCase):
             vehicle=self.vehicle,
             enrollment=self.enrollment,
         )
-        cancel_lesson(lesson)
+        cancel_lesson(lesson, now=soon - timedelta(hours=1))
         lesson.refresh_from_db()
         self.assertEqual(lesson.status, Lesson.Status.LATE_CANCELLED)
         self.enrollment.refresh_from_db()
         self.assertEqual(self.enrollment.lessons_used, 1)
 
-        later = timezone.now() + timedelta(days=2)
+        later = at_ten(2)
         with self.assertRaises(BookingError):
             book_lesson(
                 self.learner,
@@ -293,7 +298,7 @@ class LessonConstraintTests(TestCase):
         self.assertEqual(extra.extra_fee_paise, 52000)
 
     def test_double_booking_raises_slot_taken_and_permissions(self):
-        when = timezone.now() + timedelta(days=1)
+        when = at_ten(1)
         lesson = book_lesson(
             self.learner,
             when,
@@ -420,7 +425,7 @@ class SmartBookingTests(TestCase):
             price_paise=100, pricing=Course.Pricing.PER_COURSE, lesson_count=10, lesson_minutes=60, extra_lesson_price_paise=45000,
         )
         Enrollment.objects.create(learner=self.l2, course=course, lessons_total=10,
-                                  start_date=date.today(), price_paise=100)
+                                  start_date=timezone.localdate(), price_paise=100)
         entry = WaitlistEntry.objects.create(learner=self.l2, on_date=self.day, from_hour=9, to_hour=13)
         self.assertEqual(fill_from_waitlist(self.day), [])
         taken[4].status = Lesson.Status.CANCELLED  # 10 am frees up
@@ -444,7 +449,7 @@ class WaitlistApiTests(TestCase):
             extra_lesson_price_paise=45000,
         )
         Enrollment.objects.create(learner=learner, course=course, lessons_total=10,
-                                  start_date=date.today(), price_paise=100)
+                                  start_date=timezone.localdate(), price_paise=100)
         self.day = (timezone.localdate() + timedelta(days=3)).isoformat()
 
     def test_join_see_place_and_leave(self):
@@ -503,7 +508,7 @@ class NoShowAndBookingNoticeTests(TestCase):
             learner=self.learner,
             course=self.course,
             lessons_total=5,
-            start_date=date.today(),
+            start_date=timezone.localdate(),
             price_paise=100,
         )
         self.vehicle = Vehicle.objects.create(

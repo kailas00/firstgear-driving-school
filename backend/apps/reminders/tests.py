@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.core import mail
@@ -75,7 +75,7 @@ class RemindersAndAuditApiTests(TestCase):
         )
         self.learner = Learner.objects.create(
             user=self.learner_user,
-            date_of_birth=date.today() - timedelta(days=17 * 365),
+            date_of_birth=timezone.localdate() - timedelta(days=17 * 365),
         )
         ParentLink.objects.create(parent=self.parent_user, learner=self.learner)
         self.vehicle = Vehicle.objects.create(

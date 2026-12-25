@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -66,7 +67,7 @@ class LicenceCronTests(TestCase):
             role=User.Role.LEARNER,
         )
         self.learner = Learner.objects.create(user=self.user)
-        today = date.today()
+        today = timezone.localdate()
         self.rec = LicenceRecord.objects.create(
             learner=self.learner,
             stage=LicenceRecord.Stage.LL_ISSUED,
@@ -111,7 +112,7 @@ class TestResultRecordingTests(TestCase):
         self.rec = LicenceRecord.objects.create(
             learner=learner, stage=LicenceRecord.Stage.TEST_BOOKED
         )
-        today = date.today()
+        today = timezone.localdate()
         self.past = TestAttempt.objects.create(licence=self.rec, test_date=today - timedelta(days=1))
         self.future = TestAttempt.objects.create(licence=self.rec, test_date=today + timedelta(days=3))
 

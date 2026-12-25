@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import timedelta
 
 from django.test import TestCase
 from django.utils import timezone
@@ -49,12 +49,12 @@ class InsightsApiTests(TestCase):
         lic = LicenceRecord.objects.create(learner=learner, stage=LicenceRecord.Stage.PASSED)
         TestAttempt.objects.create(
             licence=lic,
-            test_date=date.today() - timedelta(days=10),
+            test_date=timezone.localdate() - timedelta(days=10),
             result=TestAttempt.Result.FAILED,
         )
         TestAttempt.objects.create(
             licence=lic,
-            test_date=date.today() - timedelta(days=1),
+            test_date=timezone.localdate() - timedelta(days=1),
             result=TestAttempt.Result.PASSED,
         )
 

@@ -72,7 +72,7 @@ class TimeOffTests(TestCase):
             URL,
             {
                 "start": self.s.at(0, day + timedelta(days=first)).isoformat(),
-                "end": self.s.at(23, day + timedelta(days=last)).isoformat(),
+                "end": (self.s.at(23, day + timedelta(days=last)) + timedelta(minutes=59)).isoformat(),
                 "reason": "SICK",
             },
             format="json",
