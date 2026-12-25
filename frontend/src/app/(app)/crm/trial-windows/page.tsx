@@ -1,5 +1,6 @@
 "use client";
 
+import { codeLabel } from "@/lib/labels";
 import { useState, type FormEvent } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -285,7 +286,7 @@ function TrialWindowsContent() {
                     <TableCell className="tabular-nums">
                       {w.start_time.slice(0, 5)}
                     </TableCell>
-                    <TableCell>{w.vehicle_type}</TableCell>
+                    <TableCell>{codeLabel(w.vehicle_type)}</TableCell>
                     <TableCell className="tabular-nums">{w.capacity}</TableCell>
                     <TableCell>
                       <ActiveBadge isActive={w.is_active} />

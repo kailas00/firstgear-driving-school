@@ -85,10 +85,10 @@ export function NeedsNewTimeCard({ staffView }: { staffView: boolean }) {
       <p className="mb-4 text-sm text-muted-foreground">
         {staffView
           ? t(
-              "A car broke down and no other car was free at these times. The learners have been asked to pick a new time; you can pick for them."
+              "The car or instructor isn't available and nobody else was free then. The learners have been asked to pick a new time. You can also pick for them."
             )
           : t(
-              "The car for this lesson broke down and no other car is free then. Pick a new time below. Your hours are safe."
+              "Your car or instructor isn't available then. Pick a new time below. Your hours are safe."
             )}
       </p>
       <ul className="space-y-3">

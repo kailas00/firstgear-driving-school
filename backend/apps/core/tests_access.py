@@ -56,7 +56,7 @@ ACCESS = {
     ("POST", "crm-trial-request-decline-request"): OFFICE, ("GET", "crm-trial-request-detail"): OFFICE,
     ("GET", "crm-trial-window-detail"): OFFICE, ("DELETE", "crm-trial-window-detail"): {O},
     ("GET", "audit-detail"): {O}, ("GET", "vault-requirement-config-detail"): {O},
-    ("GET", "vehicle-detail"): {O, S, I}, ("PATCH", "vehicle-detail"): OFFICE,
+    ("GET", "vehicle-detail"): {O, S, I}, ("PATCH", "vehicle-detail"): OFFICE, ("POST", "vehicle-papers"): OFFICE,
     ("DELETE", "fleet-mechanic-detail"): OFFICE, ("DELETE", "fleet-fuel-log-detail"): {O}, ("GET", "crm-contact-list"): OFFICE, ("GET", "crm-followup-list"): OFFICE,
     ("GET", "crm-trial-request-list"): OFFICE, ("GET", "crm-duty"): OFFICE,
     ("GET", "crm-trial-window-list"): OFFICE, ("POST", "crm-trial-window-list"): {O},

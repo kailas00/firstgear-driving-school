@@ -107,6 +107,17 @@ class BookingRuleTests(TestCase):
         with self.assertRaises(SlotTaken):
             book_lesson(learner, s.at(10), CAR)
 
+    def test_second_course_is_used_when_the_newest_has_no_hours_left(self):
+        s = self.s
+        s.instructor(), s.vehicle()
+        learner = s.learner(hours=5)
+        newest = Enrollment.objects.create(
+            learner=learner, course=s.course(), lessons_total=1, start_date=timezone.localdate(), price_paise=100000
+        )
+        grant_for_enrollment(newest)
+        self.assertEqual(book_lesson(learner, s.at(9), CAR).enrollment, newest)
+        self.assertNotEqual(book_lesson(learner, s.at(10), CAR).enrollment, newest)
+
     def test_chosen_instructor_must_be_on_shift(self):
         s = self.s
         morning = s.instructor(shift=Shift.MORNING)

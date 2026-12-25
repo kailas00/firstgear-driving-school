@@ -120,7 +120,7 @@ function EnquiryDetailContent() {
       </div>
 
       <Card className="rounded-3xl">
-        <CardContent className="space-y-4 pt-6">
+        <CardContent className="space-y-4">
           <StatusActions enquiry={enquiry} />
 
           <div className="flex flex-wrap gap-1.5">

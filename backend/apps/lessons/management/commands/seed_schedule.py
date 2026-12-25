@@ -16,7 +16,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         learners = list(Learner.objects.select_related("user").order_by("user__username"))
-        car_course = Course.objects.filter(vehicle_type=Course.VehicleType.CAR).first()
+        car_course = Course.objects.filter(code=Course.Code.CAR_LEARNER).first()
         instructors = list(
             InstructorProfile.objects.select_related("user")
             .filter(is_active=True, teaches_car=True)

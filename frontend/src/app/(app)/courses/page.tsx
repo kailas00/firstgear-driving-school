@@ -1,8 +1,10 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { codeLabel } from "@/lib/labels";
 import { ApiError, apiFetch } from "@/lib/api";
-import { RequireRole } from "@/lib/auth";
+import { CourseDialog } from "@/components/course-dialog";
+import { RequireRole, useMe } from "@/lib/auth";
 import { formatPaise } from "@/lib/money";
 import type { Course, PaginatedResponse } from "@/lib/types";
 import { ActiveBadge } from "@/components/status-badge";
@@ -22,6 +24,7 @@ import {
 } from "@/components/ui/table";
 
 function CoursesContent() {
+  const isOwner = useMe().data?.role === "OWNER";
   const query = useQuery<PaginatedResponse<Course>, ApiError>({
     queryKey: ["courses"],
     queryFn: () => apiFetch<PaginatedResponse<Course>>("/api/courses"),
@@ -44,13 +47,13 @@ function CoursesContent() {
           <TableHeader>
             <TableRow>
               <TableHead>Name</TableHead>
-              <TableHead>Code</TableHead>
               <TableHead>Vehicle</TableHead>
               <TableHead>Price</TableHead>
-              <TableHead>Pricing</TableHead>
+              <TableHead>Paid</TableHead>
               <TableHead>Lessons</TableHead>
-              <TableHead>Extra lesson</TableHead>
+              <TableHead>Extra hour</TableHead>
               <TableHead>Status</TableHead>
+              {isOwner && <TableHead className="sr-only">Edit</TableHead>}
             </TableRow>
           </TableHeader>
 
@@ -69,17 +72,14 @@ function CoursesContent() {
               {courses.map((course) => (
                 <TableRow key={course.id}>
                   <TableCell className="font-medium">{course.name}</TableCell>
-                  <TableCell className="font-mono text-xs text-muted-foreground">
-                    {course.code}
-                  </TableCell>
                   <TableCell>
-                    <Badge variant="outline">{course.vehicle_type}</Badge>
+                    <Badge variant="outline">{codeLabel(course.vehicle_type)}</Badge>
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
                     {formatPaise(course.price_paise)}
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-muted-foreground">
-                    {course.pricing.replace(/_/g, " ")}
+                    {course.pricing === "PER_COURSE" ? "For the course" : "By the hour"}
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
                     {course.lesson_count !== null
@@ -92,6 +92,11 @@ function CoursesContent() {
                   <TableCell>
                     <ActiveBadge isActive={course.is_active} />
                   </TableCell>
+                  {isOwner && (
+                    <TableCell className="text-right">
+                      <CourseDialog course={course} />
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>

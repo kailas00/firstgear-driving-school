@@ -14,10 +14,10 @@ from apps.crm.models import Enquiry
 from apps.fleet.models import Vehicle
 from apps.learners.models import Enrollment, Learner
 from apps.lessons.booking import (
-    EXTRA_LESSON_FEE_PAISE,
     BookingError,
     SlotTaken,
     book_lesson,
+    learner_progress,
     cancel_lesson,
 )
 from apps.lessons.slots import lesson_duration_minutes, lesson_hours
@@ -276,6 +276,11 @@ class LessonConstraintTests(TestCase):
                 kind=Lesson.Kind.REGULAR,
                 enrollment=self.enrollment,
             )
+        progress = learner_progress(self.learner)["courses"][0]
+        self.assertEqual((progress["used"], progress["booked"], progress["left"]), (1, 0, 0))
+        # The school sets the price of an extra hour on the course.
+        Course.objects.filter(pk=self.enrollment.course_id).update(extra_lesson_price_paise=52000)
+        self.enrollment.refresh_from_db()
         extra = book_lesson(
             self.learner,
             later,
@@ -285,7 +290,7 @@ class LessonConstraintTests(TestCase):
             kind=Lesson.Kind.EXTRA,
             enrollment=self.enrollment,
         )
-        self.assertEqual(extra.extra_fee_paise, EXTRA_LESSON_FEE_PAISE)
+        self.assertEqual(extra.extra_fee_paise, 52000)
 
     def test_double_booking_raises_slot_taken_and_permissions(self):
         when = timezone.now() + timedelta(days=1)

@@ -9,6 +9,7 @@ from .models import Breakdown, FuelLog, TrafficFine, Vehicle
 class VehicleSerializer(serializers.ModelSerializer):
     fuel_cost_per_hour_paise = serializers.SerializerMethodField()
     estimated_mileage_kmpl = serializers.SerializerMethodField()
+    papers = serializers.SerializerMethodField()
 
     class Meta:
         model = Vehicle
@@ -25,11 +26,16 @@ class VehicleSerializer(serializers.ModelSerializer):
             "is_dual_control",
             "status",
             "odometer_km",
+            "papers",
         ]
         read_only_fields = ["id", "estimated_mileage_kmpl", "fuel_cost_per_hour_paise"]
 
     def get_fuel_cost_per_hour_paise(self, obj):
         return estimate_fuel(obj, 60)["est_cost_paise"]
+
+    def get_papers(self, obj) -> dict:
+        """When each paper runs out, by type."""
+        return {d.doc_type: d.valid_until.isoformat() for d in obj.documents.all()}
 
     def get_estimated_mileage_kmpl(self, obj):
         return mileage_for(obj)

@@ -133,6 +133,11 @@ VAULT_MASTER_KEY = config("VAULT_MASTER_KEY", default="")
 RAZORPAY_KEY_ID = config("RAZORPAY_KEY_ID", default="")
 RAZORPAY_KEY_SECRET = config("RAZORPAY_KEY_SECRET", default="")
 RAZORPAY_WEBHOOK_SECRET = config("RAZORPAY_WEBHOOK_SECRET", default="")
+# The school's own details: used on receipts, in messages and as the start of the pickup map.
+SCHOOL_NAME = config("SCHOOL_NAME", default="FirstGear")
+SCHOOL_GSTIN = config("SCHOOL_GSTIN", default="")
+SCHOOL_LAT = config("SCHOOL_LAT", default=18.5074, cast=float)
+SCHOOL_LNG = config("SCHOOL_LNG", default=73.8077, cast=float)
 SCHOOL_UPI_ID = config("SCHOOL_UPI_ID", default="firstgear@upi")
 CRON_SECRET = config("CRON_SECRET", default="")
 

@@ -88,7 +88,7 @@ function CrmReportContent() {
         <>
           <div className="grid gap-4 sm:grid-cols-3">
             <Card className="rounded-3xl">
-              <CardContent className="pt-6">
+              <CardContent>
                 <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Total enquiries
                 </p>
@@ -98,7 +98,7 @@ function CrmReportContent() {
               </CardContent>
             </Card>
             <Card className="rounded-3xl">
-              <CardContent className="pt-6">
+              <CardContent>
                 <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Avg first response
                 </p>
@@ -113,7 +113,7 @@ function CrmReportContent() {
               </CardContent>
             </Card>
             <Card className="rounded-3xl">
-              <CardContent className="pt-6">
+              <CardContent>
                 <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Enrolled
                 </p>

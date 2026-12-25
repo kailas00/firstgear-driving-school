@@ -308,7 +308,7 @@ def generate_upi_uri(invoice: Invoice) -> tuple[str, int]:
     query = urlencode(
         {
             "pa": settings.SCHOOL_UPI_ID,
-            "pn": "FirstGear",
+            "pn": settings.SCHOOL_NAME,
             "am": rupees,
             "tn": invoice.number or str(invoice.id)[:8],
         }
@@ -324,9 +324,10 @@ def generate_invoice_pdf(invoice: Invoice) -> bytes:
     pdf = FPDF()
     pdf.add_page()
     pdf.set_font("Helvetica", "B", 18)
-    pdf.cell(0, 10, "FirstGear Driving School - Pune", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 10, settings.SCHOOL_NAME, new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", "", 10)
-    pdf.cell(0, 6, "GSTIN: 27XXXXX0000X1ZX (Placeholder)", new_x="LMARGIN", new_y="NEXT")
+    if settings.SCHOOL_GSTIN:
+        pdf.cell(0, 6, f"GSTIN: {settings.SCHOOL_GSTIN}", new_x="LMARGIN", new_y="NEXT")
     pdf.ln(4)
 
     pdf.set_font("Helvetica", "B", 12)

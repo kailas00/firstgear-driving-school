@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from django.conf import settings
 from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -9,12 +10,6 @@ from apps.core.permissions import HasRole
 
 from .models import Lesson
 from .serializers import LessonSerializer
-
-SCHOOL_DEPOT = {
-    "name": "FirstGear Depot (Kothrud)",
-    "lat": 18.5074,
-    "lng": 73.8077,
-}
 
 SHIFT_HOURS = {
     InstructorProfile.Shift.MORNING: "06:00 – 13:00",
@@ -138,7 +133,7 @@ class InstructorOverviewView(APIView):
                     "teaches_scooter": profile.teaches_scooter if profile else False,
                 },
                 "assigned_vehicles": list(seen_vehicles.values()),
-                "depot": SCHOOL_DEPOT,
+                "depot": {"name": settings.SCHOOL_NAME, "lat": settings.SCHOOL_LAT, "lng": settings.SCHOOL_LNG},
                 "summary": {
                     "today_total": len(today_data),
                     "today_completed": today_completed,

@@ -14,7 +14,7 @@ from .models import Lesson, LessonReport, SkillRating
 from .slots import MAX_HOURS, MIN_HOURS, lesson_hours
 from .timetable import INSTRUCTOR, VEHICLE, Timetable, last_pairing, lock_timetable, shift_covers, within_opening_hours
 
-EXTRA_LESSON_FEE_PAISE = 45000  # Rs. 450 per extra hour
+EXTRA_LESSON_FEE_PAISE = 45000  # per hour, for a learner with no course to take the price from
 LATE_CANCEL_WINDOW = timedelta(hours=3)
 COUNTED_STATUSES = (
     Lesson.Status.COMPLETED,
@@ -49,16 +49,21 @@ def sync_enrollment_used(enrollment: Enrollment) -> int:
     return used
 
 
+def _course_to_use(learner, vehicle_type: str) -> Enrollment | None:
+    """The newest course for this vehicle that still has hours, or just the newest."""
+    active = list(
+        Enrollment.objects.filter(
+            learner=learner, status=Enrollment.Status.ACTIVE, course__vehicle_type=vehicle_type
+        ).order_by("-start_date", "-created_at")
+    )
+    taken = COUNTED_STATUSES + (Lesson.Status.SCHEDULED,)
+    return next((e for e in active if hours_used(e, taken) < e.lessons_total), active[0] if active else None)
+
+
 def _resolve_enrollment(
     learner, kind: str, vehicle_type: str, explicit_enrollment=None, hours: int = MIN_HOURS
 ) -> tuple[Enrollment | None, int]:
-    enrollment = explicit_enrollment or (
-        Enrollment.objects.filter(
-            learner=learner, status=Enrollment.Status.ACTIVE, course__vehicle_type=vehicle_type
-        )
-        .order_by("-start_date")
-        .first()
-    )
+    enrollment = explicit_enrollment or _course_to_use(learner, vehicle_type)
     if kind == Lesson.Kind.REGULAR:
         if enrollment is None:
             raise BookingError(f"This learner has no active {vehicle_type.lower()} course.")
@@ -66,12 +71,14 @@ def _resolve_enrollment(
         booked = hours_used(enrollment, statuses=COUNTED_STATUSES + (Lesson.Status.SCHEDULED,))
         left = enrollment.lessons_total - booked
         if left <= 0:
-            raise BookingError("All course hours are used up. Book extra hours (Rs. 450 an hour).")
+            price = enrollment.course.extra_lesson_price_paise // 100
+            raise BookingError(f"All course hours are used up. Book extra hours (Rs. {price} an hour).")
         if hours > left:
             raise BookingError(f"Only {left} course hour{'s' if left != 1 else ''} left. Pick a shorter session.")
         return enrollment, 0
     if kind == Lesson.Kind.EXTRA:
-        return enrollment, EXTRA_LESSON_FEE_PAISE * hours
+        per_hour = enrollment.course.extra_lesson_price_paise if enrollment else EXTRA_LESSON_FEE_PAISE
+        return enrollment, per_hour * hours
     return enrollment, 0
 
 
@@ -343,6 +350,30 @@ def _open_course_request(learner) -> str:
     return enq.course_interest.name if enq.course_interest_id else "a course"
 
 
+def course_hours(learner) -> list[dict]:
+    """Hours on each course the learner is taking. `left` already takes off lessons booked for later."""
+    rows = []
+    for e in (
+        Enrollment.objects.filter(learner=learner, status=Enrollment.Status.ACTIVE)
+        .select_related("course")
+        .order_by("-start_date", "-created_at")
+    ):
+        used = hours_used(e)
+        booked = hours_used(e, statuses=(Lesson.Status.SCHEDULED,))
+        rows.append(
+            {
+                "name": e.course.name,
+                "vehicle_type": e.course.vehicle_type,
+                "total": e.lessons_total,
+                "used": used,
+                "booked": booked,
+                "left": max(0, e.lessons_total - used - booked),
+                "extra_hour_paise": e.course.extra_lesson_price_paise,
+            }
+        )
+    return rows
+
+
 def learner_progress(learner) -> dict:
     averages = list(
         SkillRating.objects.filter(report__lesson__learner=learner)
@@ -376,6 +407,7 @@ def learner_progress(learner) -> dict:
         "has_course": enrollment is not None,
         "course_requested": _open_course_request(learner) if enrollment is None else "",
         "course_name": enrollment.course.name if enrollment is not None else "",
+        "courses": course_hours(learner),
         "skills": [
             {"skill": row["skill"], "avg_score": round(float(row["avg_score"]), 2)}
             for row in averages

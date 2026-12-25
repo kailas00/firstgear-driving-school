@@ -1,5 +1,6 @@
 import hmac
 import uuid
+from datetime import date
 from pathlib import Path
 
 from django.conf import settings
@@ -17,19 +18,25 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
+from apps.core.audit import log_audit
 from apps.core.permissions import HasRole, ReadRolesWriteRoles
 from apps.lessons.models import Lesson
 from apps.lessons.timetable import lock_timetable
 
-from apps.core.audit import log_audit
-
-from .models import Breakdown, FuelLog, MechanicContact, TrafficFine, Vehicle
+from .models import Breakdown, FuelLog, MechanicContact, TrafficFine, Vehicle, VehicleDocument
 from .serializers import BreakdownSerializer, FuelLogSerializer, TrafficFineSerializer, VehicleSerializer
 from .services import detect_breakdown_media, fleet_alerts, trace_fine_driver
 
 
+def parse_date_or_none(value):
+    try:
+        return date.fromisoformat(str(value))
+    except ValueError:
+        return None
+
+
 class VehicleViewSet(viewsets.ModelViewSet):
-    queryset = Vehicle.objects.all()
+    queryset = Vehicle.objects.prefetch_related("documents")
     serializer_class = VehicleSerializer
     permission_classes = [
         ReadRolesWriteRoles(
@@ -42,6 +49,23 @@ class VehicleViewSet(viewsets.ModelViewSet):
             write_roles=[User.Role.STAFF, User.Role.OWNER],
         )
     ]
+
+    @action(detail=True, methods=["post"])
+    def papers(self, request, pk=None):
+        """Set when a paper runs out. A renewed paper replaces the old one."""
+        vehicle = self.get_object()
+        doc_type = request.data.get("doc_type")
+        valid_until = parse_date_or_none(request.data.get("valid_until"))
+        if doc_type not in VehicleDocument.DocType.values or valid_until is None:
+            return Response({"detail": "Choose the paper and its last day."}, status=status.HTTP_400_BAD_REQUEST)
+        with transaction.atomic():
+            old = vehicle.documents.filter(doc_type=doc_type).order_by("-valid_until").first()
+            number = str(request.data.get("number") or (old.number if old else ""))[:64]
+            vehicle.documents.filter(doc_type=doc_type).delete()
+            VehicleDocument.objects.create(
+                vehicle=vehicle, doc_type=doc_type, number=number, valid_until=valid_until
+            )
+        return Response({"detail": "Saved."})
 
 
 class BreakdownViewSet(viewsets.GenericViewSet):

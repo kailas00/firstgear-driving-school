@@ -1,5 +1,6 @@
 "use client";
 
+import { codeLabel } from "@/lib/labels";
 import { useState } from "react";
 import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
@@ -80,7 +81,7 @@ function CrmInboxContent() {
                       {req.enquiry_phone}
                     </span>
                     <span className="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-semibold text-accent-foreground">
-                      {req.vehicle_type}
+                      {codeLabel(req.vehicle_type)}
                     </span>
                   </div>
                   <p className="text-xs text-muted-foreground">

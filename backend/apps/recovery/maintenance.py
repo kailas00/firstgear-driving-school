@@ -27,7 +27,10 @@ def compute_countdown(
     )
     if next_due_date is None:
         if km_due:
-            return {"days_left": 0, "label": "Overdue by mileage", "state": "overdue"}
+            return {"days_left": 0, "label": "Overdue by distance", "state": "overdue"}
+        if next_due_km is not None and current_km is not None:
+            left = next_due_km - current_km
+            return {"days_left": None, "label": f"Due in {left:,} km", "state": "soon" if left <= 500 else "ok"}
         return {"days_left": None, "label": "No due date", "state": "ok"}
 
     days_left = (next_due_date - today).days
@@ -39,13 +42,13 @@ def compute_countdown(
         }
     if days_left == 0:
         return {"days_left": 0, "label": "Due today", "state": "today"}
+    if km_due:  # the distance ran out before the date did
+        return {"days_left": days_left, "label": "Overdue by distance", "state": "overdue"}
     if days_left == 1:
         return {"days_left": 1, "label": "Due tomorrow", "state": "soon"}
     if days_left <= 30:
         state = "soon" if days_left <= 15 else "ok"
         return {"days_left": days_left, "label": f"Due in {days_left} days", "state": state}
-    if km_due:
-        return {"days_left": days_left, "label": "Overdue by mileage", "state": "overdue"}
     return {"days_left": days_left, "label": f"Due in {days_left} days", "state": "ok"}
 
 

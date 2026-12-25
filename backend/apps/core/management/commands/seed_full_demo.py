@@ -12,8 +12,12 @@ from apps.billing.services import create_enrollment_invoice, record_payment
 from apps.courses.models import Course
 from apps.fleet.models import Breakdown, ServiceRecord, TrafficFine, Vehicle, VehicleDocument
 from apps.learners.models import Enrollment, Learner, ParentLink
-from apps.lessons.booking import book_lesson, cancel_lesson, submit_report
+from apps.lessons.booking import BookingError, SlotTaken, book_lesson, cancel_lesson, submit_report
 from apps.lessons.models import Lesson, SkillRating
+from apps.notifications.models import Notice
+from apps.recovery.engine import FAR_FUTURE_DAYS, create_unavailability
+from apps.recovery.models import MaintenanceTask, Unavailability
+from apps.recovery.smart import auto_apply
 from apps.licensing.models import LicenceRecord, MockTestAttempt, TestAttempt
 
 PUNE_AREAS = [
@@ -65,6 +69,7 @@ class Command(BaseCommand):
 
         # Login lockout and rate limits keep their counters in this table.
         call_command("createcachetable")
+        call_command("vault_init")
 
         call_command("seed_demo")
         call_command("seed_questions")
@@ -76,8 +81,7 @@ class Command(BaseCommand):
         tz = timezone.get_current_timezone()
 
         owner = User.objects.filter(role=User.Role.OWNER).first()
-        courses = list(Course.objects.filter(vehicle_type=Course.VehicleType.CAR))
-        car_course = courses[0]
+        car_course = Course.objects.get(code=Course.Code.CAR_LEARNER)
         instructors = [
             p.user
             for p in InstructorProfile.objects.select_related("user").filter(
@@ -173,7 +177,7 @@ class Command(BaseCommand):
                 )
 
         # Invoices in every state (PAID, PARTIALLY_PAID, ISSUED)
-        for idx, learner in enumerate(learners[:6]):
+        for idx, learner in enumerate(learners[:18]):
             enr, _ = Enrollment.objects.get_or_create(
                 learner=learner,
                 course=car_course,
@@ -197,12 +201,14 @@ class Command(BaseCommand):
             elif idx % 3 == 1:
                 record_payment(inv, inv.total_paise // 2, Payment.Method.CASH, actor=owner, reference=f"CASH-DEMO-{idx}")
 
+        self._fill_diary(learners[:18], today, now, tz)
+
         # The demo learner always has one unpaid invoice, so "Pay now" has something to pay.
         demo_learner = Learner.objects.filter(user__username="learner1").first()
         if demo_learner and not any(
             i.status in ("ISSUED", "PARTIALLY_PAID") for i in demo_learner.invoices.all()
         ):
-            extra_course = Course.objects.exclude(pk=car_course.pk).filter(is_active=True).first()
+            extra_course = Course.objects.get(code=Course.Code.TWO_WHEELER)
             if extra_course:
                 extra_enr, _ = Enrollment.objects.get_or_create(
                     learner=demo_learner,
@@ -257,14 +263,54 @@ class Command(BaseCommand):
                 except Exception:
                     pass
 
-            Breakdown.objects.get_or_create(
-                vehicle=cars[-1],
-                description="Demo tyre puncture near Baner depot",
-                defaults={
-                    "reported_by": instructors[0],
-                    "status": Breakdown.Status.OPEN,
-                },
+            broken, reported = Breakdown.objects.get_or_create(
+                vehicle=cars[1],
+                description="Flat tyre near Baner",
+                defaults={"reported_by": instructors[0], "status": Breakdown.Status.OPEN},
             )
+            if reported:
+                # The same steps as a real report: the car leaves the road and its lessons move.
+                cars[1].status = Vehicle.Status.BROKEN_DOWN
+                cars[1].save(update_fields=["status", "updated_at"])
+                _, plan = create_unavailability(
+                    resource_type=Unavailability.ResourceType.VEHICLE,
+                    vehicle=cars[1],
+                    start=now,
+                    end=now + timedelta(days=FAR_FUTURE_DAYS),
+                    reason=Unavailability.Reason.BREAKDOWN,
+                    source_ref=f"breakdown:{broken.id}",
+                    created_by=instructors[0],
+                )
+                auto_apply(plan, instructors[0])
+            for car, (name, days, km, since) in zip(
+                cars, [("Oil change", 90, 5000, 83), ("Brake check", 180, 10000, 120), ("Tyre rotation", None, 8000, 40)]
+            ):
+                MaintenanceTask.objects.get_or_create(
+                    vehicle=car,
+                    name=name,
+                    defaults={
+                        "interval_days": days,
+                        "interval_km": km,
+                        "last_done_on": today - timedelta(days=since),
+                        "last_done_km": max(0, car.odometer_km - km + 900),
+                        "next_due_date": today + timedelta(days=days - since) if days else None,
+                        "next_due_km": car.odometer_km + 900,
+                    },
+                )
+            # One leave request waiting for the office to say yes or no.
+            leave_start = timezone.make_aware(datetime.combine(today + timedelta(days=6), time(0, 0)), tz)
+            if not Unavailability.objects.filter(
+                instructor=instructors[-1], reason=Unavailability.Reason.LEAVE
+            ).exists():
+                Unavailability.objects.create(
+                    resource_type=Unavailability.ResourceType.INSTRUCTOR,
+                    instructor=instructors[-1],
+                    start=leave_start,
+                    end=leave_start + timedelta(days=2, minutes=-1),
+                    reason=Unavailability.Reason.LEAVE,
+                    active=False,
+                    created_by=instructors[-1],
+                )
             TrafficFine.objects.get_or_create(
                 challan_number="MH12-DEMO-9001",
                 defaults={
@@ -293,9 +339,51 @@ class Command(BaseCommand):
                 },
             )
 
+        # Old news: a fresh demo shouldn't open with a pile of unread messages.
+        transaction.on_commit(lambda: Notice.objects.filter(read_at__isnull=True).update(read_at=now))
+
         self.stdout.write(
             self.style.SUCCESS(
                 f"Full demo seed ready: {Learner.objects.count()} learners, "
                 f"{Lesson.objects.count()} lessons, {LicenceRecord.objects.count()} licences."
             )
         )
+
+    def _fill_diary(self, learners, today, now, tz):
+        """Two weeks of finished lessons and a week ahead, booked by the real booking code."""
+        if Lesson.objects.filter(status=Lesson.Status.COMPLETED).count() > 20:
+            return
+        first_instructor = User.objects.get(username="instructor1")
+        skills = list(SkillRating.Skill.values)
+        finished = []
+        for day in range(-14, 7):
+            on = today + timedelta(days=day)
+            if on.weekday() == 6:
+                continue
+            for n in range(8):
+                learner = learners[(day * 8 + n) % len(learners)]
+                start = timezone.make_aware(datetime.combine(on, time(7 + (n * 3) % 12, 0)), tz)
+                try:
+                    lesson = book_lesson(
+                        learner,
+                        start,
+                        Vehicle.VehicleType.CAR,
+                        # The demo instructor always has a morning's work.
+                        instructor=first_instructor if n in (0, 1) else None,
+                        pickup_required=True,
+                        now=start - timedelta(days=1),
+                    )
+                except (BookingError, SlotTaken):
+                    continue
+                if lesson.end < now:
+                    finished.append(lesson)
+        # Reported only once everything is booked, so no two lessons share an instructor or a car.
+        for n, lesson in enumerate(finished):
+            submit_report(
+                lesson,
+                written_by=lesson.instructor,
+                notes="Good progress. Practise mirrors before turning.",
+                ratings=[
+                    {"skill": skill, "score": min(5, 3 + n // 60 + (k + n) % 2)} for k, skill in enumerate(skills[:6])
+                ],
+            )

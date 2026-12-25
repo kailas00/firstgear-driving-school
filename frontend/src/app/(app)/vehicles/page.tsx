@@ -4,11 +4,13 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Wrench } from "lucide-react";
 import { toast } from "sonner";
+import { codeLabel } from "@/lib/labels";
 import { ApiError, apiFetch } from "@/lib/api";
 import { RequireRole, useMe } from "@/lib/auth";
 import { formatPaise } from "@/lib/money";
 import type { PaginatedResponse, Vehicle } from "@/lib/types";
 import { StatusBadge } from "@/components/status-badge";
+import { VehicleDialog } from "@/components/fleet/vehicle-dialog";
 import { AddFuelDialog } from "@/components/fleet/add-fuel-dialog";
 import {
   FUEL_NOTE,
@@ -195,7 +197,10 @@ function VehiclesContent() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-semibold tracking-tight">Cars</h1>
-        <AddFuelDialog />
+        <div className="flex gap-2">
+          <AddFuelDialog />
+          {canSeeAlerts && <VehicleDialog />}
+        </div>
       </div>
 
       <Tabs defaultValue="fleet">
@@ -241,16 +246,19 @@ function VehiclesContent() {
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {vehicles.map((v) => (
                 <Card key={v.id} className="rounded-3xl">
-                  <CardContent className="space-y-2 pt-6">
+                  <CardContent className="space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="font-semibold">{v.name}</span>
-                      <StatusBadge status={v.status} />
+                      <span className="flex items-center gap-1">
+                        {canSeeAlerts && <VehicleDialog vehicle={v} />}
+                        <StatusBadge status={v.status} />
+                      </span>
                     </div>
                     <p className="text-xs text-muted-foreground">
                       {v.registration_number} · {v.make_model}
                     </p>
                     <p className="text-xs text-muted-foreground tabular-nums">
-                      {v.vehicle_type} · {v.fuel_type ?? "PETROL"}
+                      {codeLabel(v.vehicle_type)} · {v.fuel_type === "CNG" ? "CNG" : codeLabel(v.fuel_type ?? "PETROL")}
                       {v.fuel_cost_per_hour_paise
                         ? ` · ~₹${Math.round(v.fuel_cost_per_hour_paise / 100)}/hr fuel`
                         : ""}{" "}
@@ -355,7 +363,7 @@ function VehiclesContent() {
           <div className="space-y-2.5">
             {(breakdownsQuery.data ?? []).map((b) => (
               <Card key={b.id} className="rounded-3xl">
-                <CardContent className="flex flex-col gap-3 pt-6 sm:flex-row sm:items-center sm:justify-between">
+                <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <span className="font-semibold">{b.vehicle_name}</span>
@@ -452,7 +460,7 @@ function VehiclesContent() {
             <div className="space-y-2.5">
               {(finesQuery.data ?? []).map((fine) => (
                 <Card key={fine.id} className="rounded-3xl">
-                  <CardContent className="flex flex-col gap-1 pt-6 sm:flex-row sm:items-center sm:justify-between">
+                  <CardContent className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                     <div className="space-y-0.5">
                       <p className="font-semibold">
                         {fine.vehicle_name} · {fine.challan_number}

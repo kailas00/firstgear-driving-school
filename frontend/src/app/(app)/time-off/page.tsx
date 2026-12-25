@@ -45,7 +45,7 @@ function TimeOff() {
     const left = r?.needs_new_time ?? 0;
     toast.success(
       r?.moved || left
-        ? `Saved. ${r?.moved ?? 0} lesson(s) moved${left ? `, ${left} still need a new time` : ""}.`
+        ? `Saved. ${r?.moved ?? 0} lessons moved${left ? `, ${left} still need a new time` : ""}.`
         : "Saved."
     );
   };
@@ -131,7 +131,7 @@ function TimeOff() {
                   {office && `${r.instructor_name}: `}{day(r.start)}{day(r.end) !== day(r.start) && ` to ${day(r.end)}`}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {r.reason === "SICK" ? "Sick" : "Leave"}{r.lessons > 0 && ` · ${r.lessons} lesson(s) to move`}
+                  {r.reason === "SICK" ? "Sick" : "Leave"}{r.lessons > 0 && ` · ${r.lessons} ${r.lessons === 1 ? "lesson" : "lessons"} to move`}
                 </p>
               </div>
               {office && r.state === "WAITING" ? (

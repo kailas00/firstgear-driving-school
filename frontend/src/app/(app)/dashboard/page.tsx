@@ -79,9 +79,9 @@ export default function DashboardPage() {
         <div className="space-y-6">
           <div className="grid gap-4 sm:grid-cols-3">
             <Card className="rounded-3xl">
-              <CardContent className="pt-6">
-                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Revenue (30d)
+              <CardContent>
+                <p className="text-sm font-medium text-muted-foreground">
+                  Money in, last 30 days
                 </p>
                 <p className="mt-2 text-3xl font-semibold tabular-nums">
                   {formatPaise(data.revenue_total.value ?? 0)}
@@ -90,8 +90,8 @@ export default function DashboardPage() {
               </CardContent>
             </Card>
             <Card className="rounded-3xl">
-              <CardContent className="pt-6">
-                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <CardContent>
+                <p className="text-sm font-medium text-muted-foreground">
                   First-try pass rate
                 </p>
                 <p className="mt-2 text-3xl font-semibold tabular-nums">
@@ -101,15 +101,15 @@ export default function DashboardPage() {
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {data.first_try_pass_rate.value !== null
-                    ? `From ${data.first_try_pass_rate.sample_size ?? 0} recorded test results. Record results on the Licences page.`
+                    ? `From ${data.first_try_pass_rate.sample_size ?? 0} test results`
                     : "No test results recorded yet. Record them on the Licences page."}
                 </p>
               </CardContent>
             </Card>
             <Card className="rounded-3xl bg-accent/60">
-              <CardContent className="pt-6">
-                <p className="text-xs font-semibold uppercase tracking-wider text-brand-olive">
-                  Enquiries (30d)
+              <CardContent>
+                <p className="text-sm font-medium text-brand-olive">
+                  Enquiries, last 30 days
                 </p>
                 <p className="mt-2 text-3xl font-semibold tabular-nums text-foreground">
                   {data.conversion.value}
@@ -124,7 +124,7 @@ export default function DashboardPage() {
           <div className="grid gap-6 lg:grid-cols-2">
             <Card className="rounded-3xl">
               <CardHeader>
-                <CardTitle className="text-base">Revenue by course</CardTitle>
+                <CardTitle className="text-base">Money in by course</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 {data.revenue_by_course.length === 0 ? (
@@ -182,14 +182,14 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {isInstructor && <InstructorHome mode="dashboard" />}
+      {isInstructor && <InstructorHome />}
 
       {me?.role === "PARENT" && me.has_active_learner_link === false ? (
         <Card className="rounded-3xl">
           <CardHeader>
             <CardTitle className="text-lg">Waiting for learner approval</CardTitle>
             <CardDescription>
-              Parents can only view progress, pickup, or fees after a learner adds them from their Guardians page. Ask your learner to grant access.
+              Ask your child to open Parents in their menu and add you. Their lessons and fees then show here.
             </CardDescription>
           </CardHeader>
         </Card>

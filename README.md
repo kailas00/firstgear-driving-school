@@ -1,136 +1,113 @@
 # FirstGear
 
-A driving school management system, built in 24 hours at the Odoo hackathon.
+Software to run a driving school: enquiries, lessons, cars, fees and licences in one place. It has a separate, simple view for the owner, office staff, instructors, learners and parents.
 
-The school we built it for is a real kind of place: a driving school in Pune with about 120 new learners a month, 12 cars, 6 scooters and 10 instructors. Today it runs on WhatsApp chats, a whiteboard and paper folders. Enquiries get forgotten, two learners get the same car, licence deadlines slip, and nobody can say where the money went. FirstGear puts the whole learner journey in one place, from the first enquiry to the licence.
+It started as a 24-hour hackathon build for a school in Pune (12 cars, 6 scooters, 10 instructors, about 120 new learners a month) that ran on WhatsApp chats, a whiteboard and paper folders. I have since reworked it so the parts talk to each other and a real school can set it up.
 
-Try it fast: start the app with `DEMO_MODE=True`, and the login page shows a **Try it as…** box. One click signs you in as any role.
+![Owner's home](screenshots/08-owner-home.jpg)
 
-## What it does
+**Try it in a few minutes:** follow [Run the demo](#run-the-demo). The login page then has a **Try it as…** box that signs you in as any role with one click.
 
-- **One inbox for enquiries.** Website form, calls and walk-ins land in the same list. On-duty staff get them in turn so nobody sits on a lead.
-- **Free trial lessons.** A visitor picks a slot in the next 7 days, staff confirm it with a car and an instructor. Trials never touch credits or invoices, so they really are free.
-- **Scheduling that can't double book.** The database itself refuses two lessons that overlap on the same car or instructor. Slots follow instructor shifts, car vs scooter lesson length, and a preference for a female instructor.
-- **Lesson credits.** Lesson hours are a ledger, not a number we edit. Late cancels (under 3 hours) use up the hours, school cancellations give them back.
-- **Billing.** GST invoices (18% on school fees, RTO fees kept separate and untaxed), cash, UPI and Razorpay payments, PDF receipts.
-- **Breakdown recovery.** If a car or instructor drops out, it proposes new slots for the affected lessons, learners with a test coming up first. A person approves the plan.
-- **Licence tracking.** Learner's licence dates, the 30 day wait before a test, test booking blocked until fees are cleared.
-- **Encrypted document vault.** Aadhaar and licence scans are encrypted with AES-256-GCM, and each file key is wrapped with X25519 plus ML-KEM-768 (post-quantum). Only the last 4 Aadhaar digits are stored.
-- **Parents.** A parent sees only their child, and only the parts the learner allowed.
-- **Pickup tracking, mock theory tests, fleet and maintenance alerts, payroll and revenue reports.**
-- **Email reminders.** Sign up and log in with a username and password, or with Google. Lesson, payment, licence and recovery reminders go by email to the address you registered and confirmed. You can turn them off under Profile.
+## What each person gets
 
-Five roles can log in: owner, staff, instructor, learner, parent. Each sees a different menu. Mechanics have no login; they are contacts that staff and instructors can call.
+| | Learner | Parent | Instructor | Staff | Owner |
+|---|---|---|---|---|---|
+| **Lessons** | Book and cancel their own, pick a new time if the school has to move one | See their child's | See their own, start with a PIN, write the report | Book, move and cancel for anyone | Same as staff |
+| **Fees** | Pay their own bills | Pay their child's | – | Take desk payments, make bills | Also undo a payment |
+| **Cars** | – | – | Report a breakdown, log fuel | Add cars, service, papers, fines | Same as staff |
+| **Time off** | – | – | Ask for leave | Approve leave | Same as staff |
+| **Documents** | Upload | Only if the learner allows it | – | Check and approve | Same as staff |
+| **Prices, team, pay, income, activity log** | – | – | Own pay only | – | Full control |
+
+These rules are enforced by the server, not only hidden in the menu. [One table](backend/apps/core/tests_access.py) lists who may open each API route. The tests check it for every role and fail if someone adds a route without deciding who may use it.
 
 ## Screenshots
 
-| Landing & Enquiry | Log in (Username/Password, Google & Demo) |
+| Learner: choose a course | Learner: pay (demo page) |
 |---|---|
-| ![Landing page](screenshots/01-landing.jpg) | ![Login page](screenshots/02-login.jpg) |
+| ![Choose a course](screenshots/03-learner-choose-course.jpg) | ![Demo payment page](screenshots/04-learner-pay-demo.jpg) |
 
-| Learner — Book a Lesson | Learner — Pickup Pin Map |
+| Learner: lessons | Instructor: today, with one next step per lesson |
 |---|---|
-| ![Book a lesson](screenshots/04-learner-book-lesson.jpg) | ![Pickup pin map](screenshots/06-pickup-pin-map.jpg) |
+| ![Lessons](screenshots/05-learner-lessons.jpg) | ![Instructor home](screenshots/06-instructor-home.jpg) |
 
-| Learner — Encrypted Documents | Fees & Payments |
+| Staff: schedule | Staff: lessons to move after instructors call in sick |
 |---|---|
-| ![Learner documents](screenshots/07-learner-documents.jpg) | ![Fees and payments](screenshots/09-fees-payments.jpg) |
+| ![Schedule](screenshots/09-staff-schedule.jpg) | ![Lessons to move](screenshots/19-lessons-to-move.jpg) |
 
-| Enquiry Inbox (CRM) | Owner Dashboard |
+| Staff: fees | Staff: enquiries |
 |---|---|
-| ![Enquiry inbox](screenshots/14-enquiry-inbox.jpg) | ![Owner dashboard](screenshots/08-owner-dashboard.jpg) |
+| ![Fees](screenshots/10-fees.jpg) | ![Enquiries](screenshots/11-enquiries.jpg) |
 
-| Instructor — Live Pickup Route Map | Vehicles & Fuel |
+| Staff: cars | Office: licences |
 |---|---|
-| ![Instructor live map](screenshots/15-instructor-live-map.jpg) | ![Vehicles and fuel](screenshots/11-vehicles-fuel.jpg) |
+| ![Cars](screenshots/12-cars.jpg) | ![Licences](screenshots/14-licences.jpg) |
 
-| Breakdown Recovery | Licences & Test Results |
+| On a phone: learner | On a phone: instructor |
 |---|---|
-| ![Breakdown recovery](screenshots/10-breakdown-recovery.jpg) | ![Licences and test results](screenshots/13-licences-test-results.jpg) |
+| <img src="screenshots/17-phone-learner.jpg" width="300" alt="Learner on a phone"> | <img src="screenshots/18-phone-instructor.jpg" width="300" alt="Instructor on a phone"> |
 
-| Reports & Expenses |
-|---|
-| ![Reports and expenses](screenshots/12-reports-expenses.jpg) |
+More in [screenshots/](screenshots).
 
-## Stack
+## How the scheduling works
 
-| Part | What we used |
-|---|---|
-| Frontend | Next.js 16, React 19, TypeScript, Tailwind, shadcn/ui, TanStack Query |
-| Backend | Django 6, Django REST Framework |
-| Database | PostgreSQL (needed for the no-double-booking rule) |
-| Messaging | Email through SMTP (Gmail works; prints to the terminal in development) |
-| Payments | Razorpay (webhook verified by signature), UPI links and QR |
+Booking, moving, free trials and breakdowns all ask the same [timetable](backend/apps/lessons/timetable.py) one question: who and what is free at this time?
 
-How a request flows: the browser calls `/api/...` on the Next.js app, Next forwards it to Django, Django checks the session and role, a service function applies the business rule inside a transaction, and PostgreSQL has the last word.
+**What it looks at**
 
-```
-browser  ->  Next.js (/api rewrite)  ->  Django + DRF  ->  PostgreSQL
-                                           |
-                                           +-> SMTP (email reminders)
-```
+- opening hours (6 am to 8 pm) and each instructor's shift
+- what the instructor teaches and what the learner is learning (car or scooter)
+- lessons already booked for the learner, the instructor and the car
+- leave, sick days, breakdowns and service bookings
+- whether the learner asked for a female instructor
+- course hours left
 
-## Run it on your machine
+**How it chooses.** Among instructors who are free, it takes the one with the fewest hours that day, then the learner's last instructor. For the car, it takes that instructor's usual one, then the one the learner drove last.
 
-You need Python 3.12, Node 20 or newer, and PostgreSQL. Git, obviously.
+**When a car breaks down or an instructor is away**
 
-### 1. Get the code
+1. The lessons affected are found. Learners with a driving test coming up go first.
+2. A lesson that can keep its time with another car or instructor is moved straight away, and everyone is told.
+3. For the rest, up to three new times are offered. Each is scored: same time +40, same instructor +25, a car the learner knows +10, minus 1 for every 15 minutes moved (at most 20) and a little for extra distance.
+4. The learner picks a time, or staff decide under **Lessons to move**. If a time is taken meanwhile, nothing is saved and the next best one is shown.
+
+**Two people pressing Book at the same moment.** Changes to the timetable take a database lock, so they go one at a time. Behind that, PostgreSQL itself refuses overlapping lessons for a car or an instructor.
+
+**How it was tested.** Besides tests for each rule, a [simulation](backend/apps/lessons/tests_scenarios.py) runs 12 random weeks of 220 bookings, moves, cancellations, breakdowns and sick days each. After each week it checks that nobody is double booked, nobody works outside their shift, course hours add up, and no blocked lesson was forgotten. Other tests press the same button from two threads at once.
+
+## Run the demo
+
+You need Python 3.12, Node 20 or newer, and PostgreSQL. SQLite will not work, because the no-overlap rule is a PostgreSQL feature.
+
+**1. Get the code and make a database**
 
 ```bash
 git clone https://github.com/kailas00/firstgear-driving-school.git
 cd firstgear-driving-school
 ```
 
-### 2. Database
-
-Create an empty PostgreSQL database and a user that can use it:
-
 ```sql
 CREATE USER firstgear WITH PASSWORD 'pick-a-password' CREATEDB;
 CREATE DATABASE firstgear OWNER firstgear;
 ```
 
-SQLite will not work. The overlap rule on lessons is a Postgres feature.
-
-### 3. Backend
+**2. Backend**
 
 ```bash
 cd backend
 python -m venv .venv
-```
-
-Activate it: `.venv\Scripts\activate` on Windows, `source .venv/bin/activate` on Mac and Linux. Then:
-
-```bash
+.venv\Scripts\activate          # Mac and Linux: source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Make a file called `backend/.env` (it is git-ignored, don't commit it):
+Copy `.env.example` from the top folder to `backend/.env`. Then change these lines:
 
-```env
-DEBUG=True
-DJANGO_SECRET_KEY=any-long-random-string
-DATABASE_URL=postgres://firstgear:pick-a-password@localhost:5432/firstgear
-ALLOWED_HOSTS=localhost,127.0.0.1
-CORS_ALLOWED_ORIGINS=http://localhost:3000
-CSRF_TRUSTED_ORIGINS=http://localhost:3000
-SEED_PASSWORD=choose-a-demo-password
-VAULT_MASTER_KEY=<see below>
-DEMO_MODE=True
-RAZORPAY_WEBHOOK_SECRET=demo-secret
-EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend
-FRONTEND_URL=http://localhost:3000
-```
-
-`VAULT_MASTER_KEY` must be 32 random bytes in base64. Generate one:
-
-```bash
-python -c "import os,base64;print(base64.b64encode(os.urandom(32)).decode())"
-```
-
-Keep `DEBUG=True` for local work. With it off the app turns on secure-only cookies and they won't stick over plain http.
-
-Set up the tables and load the sample data, then start the server:
+| Setting | Put in |
+|---|---|
+| `DATABASE_URL` | the password you picked above |
+| `DJANGO_SECRET_KEY` | any long random text |
+| `SEED_PASSWORD` | a password for the sample people |
+| `VAULT_MASTER_KEY` | the output of `python -c "import os,base64;print(base64.b64encode(os.urandom(32)).decode())"` |
 
 ```bash
 python manage.py migrate
@@ -138,93 +115,126 @@ python manage.py seed_full_demo
 python manage.py runserver 8000
 ```
 
-### 4. Frontend
-
-In a second terminal:
+**3. Frontend**, in a second terminal
 
 ```bash
 cd frontend
 npm install
 ```
 
-Create `frontend/.env.local`:
-
-```env
-BACKEND_URL=http://localhost:8000
-```
-
-Then either `npm run dev` (port 3000) or, for a production style run:
+Copy `frontend/.env.local.example` to `frontend/.env.local`, then:
 
 ```bash
 npm run build
 npm start
 ```
 
-`BACKEND_URL` is baked in at build time, so set it before `npm run build`. If you change it later, rebuild.
+Open http://localhost:3000, press **Log in**, and choose a role under **Try it as…**. You can also log in as `owner`, `staff1`, `instructor1`, `learner1` or `parent1` with your `SEED_PASSWORD`.
 
-Open http://localhost:3000.
+The sample school has 30 learners, two weeks of finished lessons, a week of bookings, a broken-down car and a leave request waiting for an answer.
 
-### 5. Log in
+## Set it up for your own school
 
-The seed creates these users. The password for all of them is whatever you put in `SEED_PASSWORD`.
+Use a new, empty database, and do steps 1 to 3 above with two differences.
 
-| Username | Role |
+**1. In `backend/.env`** turn the demo off and add your details:
+
+```env
+DEMO_MODE=False
+SCHOOL_NAME=Sharma Driving School
+SCHOOL_GSTIN=your GST number
+SCHOOL_LAT=18.5074
+SCHOOL_LNG=73.8077
+SCHOOL_UPI_ID=yourschool@upi
+```
+
+The name and GST number go on receipts, and the name goes on messages. The location is where the pickup map starts.
+
+**2. Instead of `seed_full_demo`**, run:
+
+```bash
+python manage.py setup_school
+```
+
+It asks for the owner's login, and adds four starter courses and the theory questions. It adds no sample people, and it is safe to run again.
+
+**3. Log in as the owner** and go through the menu once:
+
+1. **Courses**: set your prices and hours.
+2. **Team**: add staff and instructors, with their shifts.
+3. **Cars**: add each car with its insurance and PUC dates.
+4. **Courses → Trial times**: choose when free trials can happen.
+
+**On a real server**, also set `DEBUG=False`, serve the site over https, put your address in `ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, `CSRF_TRUSTED_ORIGINS` and `FRONTEND_URL`, and back up the database, the `MEDIA_ROOT` folder and `VAULT_MASTER_KEY`. Without that key, uploaded documents cannot be opened again.
+
+## Taking real payments
+
+The payment page has three modes and picks one by itself:
+
+| Settings | What learners see |
 |---|---|
-| `owner` | Owner |
-| `staff1` | Staff |
-| `instructor1` | Instructor |
-| `learner1` | Learner |
-| `parent1` | Parent |
+| No Razorpay keys, `DEMO_MODE=True` | A demo page that says no money moves. The bill, receipt and course still update. |
+| No Razorpay keys, `DEMO_MODE=False` | "Pay at the school desk". Staff record cash or UPI. |
+| Razorpay keys added | Razorpay's own payment window |
 
-With `DEMO_MODE=True` the login page also shows a **Try it as…** box: one click logs you in as any of these, no password needed.
+To switch on Razorpay:
 
-Opening the site from another device on the same Wi-Fi (`http://<laptop-ip>:3000`) works too in demo/dev mode. Logins and buttons from `localhost` and private network addresses are trusted, so changing Wi-Fi doesn't break anything.
+1. Make an account at razorpay.com and create an API key in **test mode**.
+2. Put it in `backend/.env`:
 
-## Email reminders (optional)
+   ```env
+   RAZORPAY_KEY_ID=rzp_test_...
+   RAZORPAY_KEY_SECRET=...
+   RAZORPAY_WEBHOOK_SECRET=any-long-random-text
+   ```
 
-By default `EMAIL_BACKEND` prints emails in the backend terminal instead of sending them. That is enough to try the confirmation link and reminders.
+3. In Razorpay, add a webhook for `payment.captured` with the same secret and the address `https://your-site/api/billing/webhooks/razorpay`. This records the payment even if the learner closes the page too early.
+4. Turn on automatic capture in Razorpay, and restart the backend.
+5. Make a test payment. When it works, swap in the live keys.
 
-To send real email through Gmail, create a Google **app password** (never use the account password) and set:
+Each payment is checked by signature and recorded once, even if Razorpay reports it twice. Card details never reach this app.
 
-```env
-EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
-EMAIL_HOST=smtp.gmail.com
-EMAIL_PORT=587
-EMAIL_USE_TLS=True
-EMAIL_HOST_USER=school@gmail.com
-EMAIL_HOST_PASSWORD=your-app-password
-DEFAULT_FROM_EMAIL=FirstGear <school@gmail.com>
-FRONTEND_URL=https://your-site.example
+## Optional extras
+
+**Email reminders.** By default emails are printed in the backend terminal. For Gmail, create an app password and set `EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` and `DEFAULT_FROM_EMAIL`. People get email only after confirming their address.
+
+**Google sign-in.** Create a web OAuth client ID in Google Cloud, add your site's address to its allowed origins, and set `GOOGLE_CLIENT_ID`. New Google users become learners.
+
+**Daily reminders.** Have a scheduler call `/api/cron/lesson-reminders`, `/api/cron/licence-alerts` and `/api/cron/fleet-alerts` with the header `X-Cron-Secret` set to your `CRON_SECRET`.
+
+**Languages.** Learner screens come in English, Hindi and Malayalam. Translations are in `frontend/src/lib/i18n.tsx`.
+
+## How it is built
+
+| Part | Used |
+|---|---|
+| Frontend | Next.js 16, React 19, TypeScript, Tailwind, shadcn/ui, TanStack Query |
+| Backend | Django 6, Django REST Framework |
+| Database | PostgreSQL |
+| Payments | Razorpay |
+| Maps | Leaflet with OpenStreetMap |
+
+```
+browser -> Next.js (/api is forwarded) -> Django -> PostgreSQL
+                                            |-> email, Razorpay
 ```
 
-A person gets reminders only after adding an email under Profile and opening the confirmation link we send. People who sign in with Google are confirmed already.
-
-## Google sign-in (optional)
-
-1. In Google Cloud Console, create an OAuth client ID of type **Web application**.
-2. Add your site's address (for example `http://localhost:3000`) under **Authorised JavaScript origins**.
-3. Put the client ID in `backend/.env` and restart the backend:
-
-```env
-GOOGLE_CLIENT_ID=1234567890-abc.apps.googleusercontent.com
+```
+backend/apps/       one folder per area: lessons, billing, fleet, recovery, crm, licensing ...
+frontend/src/app/   pages
+frontend/src/config/nav.ts   which menu each role sees
 ```
 
-The login page then shows Google's own button. The backend checks the Google token (right app, verified email) before logging anyone in. New Google users become learners. Staff and instructors still use username and password.
+In the backend, `views.py` handles requests and the rules live in files named after what they do. Good places to start reading:
 
-## Languages and the first-visit guide
+- [`lessons/timetable.py`](backend/apps/lessons/timetable.py): who and what is free
+- [`lessons/booking.py`](backend/apps/lessons/booking.py): booking and cancelling
+- [`recovery/engine.py`](backend/apps/recovery/engine.py): finding new times
+- [`billing/gateway.py`](backend/apps/billing/gateway.py): online payments
 
-Learners can switch the home page, login, sign up, their home screen, lessons and fees between English, हिन्दी and മലയാളം (the switch is top right, or at the bottom of the menu). The choice is remembered on the device. Translations live in `frontend/src/lib/i18n.tsx`. English text is the key, so a missing translation just shows English.
+**Course hours are a ledger**, not a number that gets edited. Each booking, cancellation and refund is its own line, so a balance can always be explained. Cancelling less than 3 hours before uses the hour up; a cancellation by the school gives it back.
 
-New visitors get a short guide that points at each part of the screen ("this is for that"). It shows once per role. **Show me around** in the menu plays it again.
-
-## Demo mode
-
-`DEMO_MODE=True` turns on:
-
-- one-click login as any role
-- a test checkout (UPI / card / net banking) that sends a correctly signed Razorpay event to the real webhook, so the signature check and invoice update are the real code
-
-Turn it off for anything that isn't a demo. With it off, those endpoints return 404.
+**Security.** Passwords are hashed with Argon2, and five wrong tries lock the login for a while. Documents are encrypted (AES-256-GCM, with keys wrapped by X25519 and ML-KEM-768), and only the last four Aadhaar digits are stored. Sensitive actions go into an activity log.
 
 ## Tests
 
@@ -233,47 +243,12 @@ cd backend
 python manage.py test
 ```
 
-325 tests: role permissions, booking rules, credit arithmetic, GST, email confirmation links, lockout, vault encryption round trip, slot clashes, recovery planning, demo endpoints. For the frontend, `npm run lint` and `npm run build` type-check everything.
+394 backend tests. For the frontend, run `npm run lint` and `npm run build`. I also clicked through every role's main jobs in a real browser, from signing up and paying to moving lessons after a sick day.
 
-## Security, short version
+## What it does not do yet
 
-- Argon2 password hashing, lockout after 5 failed logins in 15 minutes
-- Email confirmation and password reset links are signed, expire (3 days and 1 hour), and the reset link works once
-- HttpOnly session cookies, CSRF tokens, per-IP rate limits
-- Role checks on every endpoint plus per-object checks (a learner only sees their own data)
-- Audit log of sensitive actions
-- Razorpay webhooks verified by HMAC signature, cron endpoints need a secret
-- Uploads checked by real file content, 5 MB limit
-
-Secrets live only in `.env` files, never in the repo.
-
-## Project layout
-
-```
-backend/
-  config/            settings and url routing
-  apps/              one Django app per area:
-    accounts crm courses learners lessons billing fleet recovery
-    licensing practice vault tracking notifications reminders
-    reports insights privacy core
-frontend/
-  src/app/           pages ((app) = logged in, (public) = open pages)
-  src/components/    UI pieces
-  src/lib/           api client, auth, demo tour data
-  src/config/nav.ts  which menu each role sees
-```
-
-Most backend apps keep the HTTP code in `views.py` and the real rules in a service file (`booking.py`, `services.py`, `trials.py` and so on). If you want to understand a feature, read the service file first.
-
-## What's rough
-
-We had 24 hours, so be kind.
-
-- The Razorpay checkout in demo mode is simulated. A production setup would use the real Razorpay checkout in its place.
-- The GST number on receipts is a placeholder.
-- Pickup ETA is straight-line distance at a fixed speed, not real road routing.
-- The vault master key is read from an environment variable. For real use it should come from a proper key service.
-
-## Abstract
-
-FirstGear is a busy driving school in Pune that trains about 120 new learners a month across 12 cars, 6 scooters and 10 instructors. Like most small and mid-sized driving schools in India, it currently manages enrolment, scheduling, licensing paperwork, vehicle upkeep and revenue through fragmented tools such as WhatsApp messages, whiteboards and paper folders. This fragmentation causes forgotten enquiries, double-booked vehicles, missed licence deadlines, untraceable traffic violations and opaque financial reporting, eroding both efficiency and learner trust. This project presents the FirstGear platform, a unified system that digitises the complete learner journey from first enquiry to licence issuance. It consolidates multi-channel enquiries into a single inbox, enforces conflict-free scheduling of instructors and vehicles, and tracks each learner's skill progression through structured lesson feedback. A role-based interface serves learners, parents, instructors, office staff, mechanics and the owner. In addition to conventional password login, the platform offers Google sign-in as a frictionless alternative for learners and parents, and sends reminders to each person's confirmed email address. Sensitive identity documents are protected in an encrypted vault, ensuring compliance with the Digital Personal Data Protection Act, 2023. Automated reminders for licence expiries and servicing, real-time pickup tracking, photographic breakdown reporting and a consolidated analytics dashboard covering revenue, utilisation, first-attempt pass rates and enquiry-to-enrolment conversion together enable the school to improve service quality, protect learner data and sustain profitability.
+- Razorpay has been tested with simulated replies from Razorpay, not with a live account. Do a test-mode payment before going live.
+- One school per installation. There are no branches.
+- Pickup arrival times are estimated from distance and an average speed, not live traffic.
+- The key for encrypted documents is read from the settings file. A large school should keep it in a key service.
+- Office screens are in English only.

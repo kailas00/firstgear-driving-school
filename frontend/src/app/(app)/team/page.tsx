@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, UserPlus } from "lucide-react";
 import { toast } from "sonner";
+import { codeLabel } from "@/lib/labels";
 import { ApiError, apiFetch } from "@/lib/api";
 import { RequireRole } from "@/lib/auth";
 import { Badge } from "@/components/ui/badge";
@@ -242,7 +243,7 @@ function TeamContent() {
                   <p className="text-xs text-muted-foreground">
                     @{m.username} · {m.member_id}
                     {m.phone ? ` · ${m.phone}` : ""}
-                    {m.shift ? ` · ${m.shift}` : ""}
+                    {m.shift ? ` · ${codeLabel(m.shift)}` : ""}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">

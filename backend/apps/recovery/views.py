@@ -257,7 +257,7 @@ class RecoveryPlanApproveView(APIView):
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         if not ok:
             return Response(
-                {"detail": "Some selected slots are no longer available.", "stale_lessons": stale_ids},
+                {"detail": "A time was taken in the meantime, so nothing was saved. The next best one is picked now. Check it and save again.", "stale_lessons": stale_ids},
                 status=status.HTTP_409_CONFLICT,
             )
         return Response(_serialize_plan(plan))

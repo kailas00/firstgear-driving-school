@@ -124,7 +124,8 @@ function TrackingContent() {
     };
   }, [sharingId]);
 
-  const lessons = lessonsQuery.data ?? [];
+  // Finished and cancelled lessons have no pickup left to follow.
+  const lessons = (lessonsQuery.data ?? []).filter((l) => ["SCHEDULED", "ATTENDED"].includes(l.status));
   const mapData = instructorMapQuery.data;
 
   return (
@@ -145,9 +146,9 @@ function TrackingContent() {
             stops={mapData.map_stops}
             sourceLabel={
               mapData.map_source === "today"
-                ? `${mapData.map_stops.length} assigned pickup stop(s) today`
+                ? `Pickups today: ${mapData.map_stops.length}`
                 : mapData.map_source === "upcoming"
-                ? `Showing ${mapData.map_stops.length} upcoming pickup stop(s)`
+                ? `Showing ${mapData.map_stops.length} upcoming pickups`
                 : "No pickup coordinates assigned yet"
             }
           />
@@ -170,7 +171,7 @@ function TrackingContent() {
         isInstructor ? (
           <Card className="rounded-3xl">
             <CardContent className="py-10 text-center text-sm text-muted-foreground">
-              No lessons scheduled today.
+              No pickups left today.
             </CardContent>
           </Card>
         ) : null
@@ -238,7 +239,7 @@ function TrackingContent() {
 
       {selectedId && !isInstructor && (
         <Card className="rounded-3xl">
-          <CardContent className="space-y-2 pt-6 text-sm">
+          <CardContent className="space-y-2 text-sm">
             {latestQuery.isLoading ? (
               <p className="text-muted-foreground">Fetching latest location...</p>
             ) : latestQuery.isError || !latestQuery.data ? (

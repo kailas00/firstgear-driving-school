@@ -206,7 +206,7 @@ function PracticeContent() {
 
       {isLearner && readinessQuery.data && (
         <Card className="rounded-3xl bg-accent/50">
-          <CardContent className="flex items-center justify-between pt-6">
+          <CardContent className="flex items-center justify-between">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-brand-olive">
                 Test readiness score

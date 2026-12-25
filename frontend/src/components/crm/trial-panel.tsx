@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { codeLabel } from "@/lib/labels";
 import { ApiError, apiFetch } from "@/lib/api";
 import {
   useBookTrial,
@@ -62,7 +63,7 @@ export function TrialPanel({ enquiry }: { enquiry: EnquiryDetail }) {
   function windowLabel(w: (typeof activeWindows)[number]) {
     const dayNames = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     const when = w.date ?? (w.weekday !== null ? dayNames[w.weekday] : "");
-    return `${w.vehicle_type} · ${when} ${w.start_time.slice(0, 5)}`;
+    return `${codeLabel(w.vehicle_type)} · ${when} ${w.start_time.slice(0, 5)}`;
   }
 
   const windowLabels = Object.fromEntries(
@@ -72,7 +73,7 @@ export function TrialPanel({ enquiry }: { enquiry: EnquiryDetail }) {
     instructors.map((i) => [i.user_id, i.full_name])
   );
   const vehicleLabels = Object.fromEntries(
-    vehicles.map((v) => [v.id, `${v.name} (${v.vehicle_type})`])
+    vehicles.map((v) => [v.id, `${v.name} (${codeLabel(v.vehicle_type)})`])
   );
 
   function handleConfirm(req: TrialRequest) {
@@ -104,7 +105,7 @@ export function TrialPanel({ enquiry }: { enquiry: EnquiryDetail }) {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="font-medium">
-                    {req.date} at {req.start_time} · {req.vehicle_type}
+                    {req.date} at {req.start_time} · {codeLabel(req.vehicle_type)}
                   </p>
                   {req.decline_reason && (
                     <p className="text-xs text-muted-foreground">
@@ -160,7 +161,7 @@ export function TrialPanel({ enquiry }: { enquiry: EnquiryDetail }) {
                             .filter((v) => v.vehicle_type === req.vehicle_type)
                             .map((v) => (
                               <SelectItem key={v.id} value={v.id}>
-                                {v.name} ({v.vehicle_type})
+                                {v.name} ({codeLabel(v.vehicle_type)})
                               </SelectItem>
                             ))}
                         </SelectContent>

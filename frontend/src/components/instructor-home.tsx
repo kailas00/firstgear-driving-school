@@ -1,7 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Car,
@@ -15,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, apiFetch } from "@/lib/api";
+import { codeLabel, lessonKind } from "@/lib/labels";
 import { StatusBadge } from "@/components/status-badge";
 import {
   InstructorRouteMap,
@@ -125,7 +125,22 @@ function formatDay(iso: string) {
   });
 }
 
-export function InstructorHome({ mode = "dashboard" }: { mode?: "dashboard" | "today" }) {
+type Step = "way" | "start" | "report" | null;
+
+/** The one thing to do next for a lesson. */
+function nextStep(l: LessonItem, now: number): Step {
+  if (l.has_report || !["SCHEDULED", "ATTENDED"].includes(l.status)) return null;
+  if (l.started_at || new Date(l.end).getTime() < now) return "report";
+  const soon = new Date(l.start).getTime() - now < 30 * 60_000;
+  return l.pickup_lat !== null && soon && !l.pickup_started_at ? "way" : "start";
+}
+
+export function InstructorHome() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
   const qc = useQueryClient();
   const [selectedStopId, setSelectedStopId] = useState<string | null>(null);
   const [activeLesson, setActiveLesson] = useState<LessonItem | null>(null);
@@ -162,7 +177,7 @@ export function InstructorHome({ mode = "dashboard" }: { mode?: "dashboard" | "t
       qc.invalidateQueries({ queryKey: ["instructor-overview"] });
       setPinTarget(null);
       setPinCode("");
-      toast.success("Attendance PIN verified. Lesson started.");
+      toast.success("Lesson started.");
     },
     onError: (err: ApiError) => toast.error(err.message),
   });
@@ -171,7 +186,7 @@ export function InstructorHome({ mode = "dashboard" }: { mode?: "dashboard" | "t
     mutationFn: (id: string) => apiFetch(`/api/lessons/${id}/no-show`, { method: "POST" }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["instructor-overview"] });
-      toast.success("Marked as no-show.");
+      toast.success("Marked as missed.");
     },
     onError: (err: ApiError) => toast.error(err.message),
   });
@@ -233,121 +248,47 @@ export function InstructorHome({ mode = "dashboard" }: { mode?: "dashboard" | "t
   const showsToday = data.today_lessons.length > 0;
   const mapSourceLabel =
     data.map_source === "today"
-      ? `${data.map_stops.length} pickup stop(s) for today`
+      ? `Pickups today: ${data.map_stops.length}`
       : data.map_source === "upcoming"
-      ? `No pickups left today — showing ${data.map_stops.length} upcoming stop(s)`
-      : "No pickup coordinates assigned yet (showing school depot)";
+      ? `No pickups left today. Showing the next ${data.map_stops.length}`
+      : "No pickups yet. The map shows the school.";
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-3xl font-semibold tracking-tight">
-            {mode === "today" ? "Today's schedule" : `Welcome, ${data.instructor.name}`}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {data.instructor.shift.charAt(0) + data.instructor.shift.slice(1).toLowerCase()} shift (
-            {data.instructor.shift_hours}) ·{" "}
-            {[
-              data.instructor.teaches_car ? "Car" : null,
-              data.instructor.teaches_scooter ? "Scooter" : null,
-            ]
-              .filter(Boolean)
-              .join(" & ")}
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border bg-card p-5">
+        <div className="text-sm">
+          <p className="flex items-center gap-2 font-semibold">
+            <Car className="size-4 text-brand-olive" />
+            {primaryVehicle
+              ? `${primaryVehicle.name}, ${primaryVehicle.make_model}, ${primaryVehicle.registration_number}`
+              : "No usual car. Each lesson shows which one to take."}
           </p>
+          <p className="mt-0.5 text-muted-foreground">Your shift: {data.instructor.shift_hours}</p>
+          {primaryVehicle?.status === "BROKEN_DOWN" && (
+            <p className="mt-1 font-medium text-destructive">
+              Off the road. Lessons are being moved to another car.
+            </p>
+          )}
         </div>
-        <Link
-          href="/tracking"
-          className="inline-flex h-10 items-center gap-2 rounded-full border border-input bg-card px-4 text-sm font-medium hover:bg-muted"
-        >
-          <Navigation className="size-4 text-brand-olive" />
-          Share live GPS
-        </Link>
-      </div>
-
-      {/* Top job strip: Assigned car FIRST, then today's job counts */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <Card className="rounded-3xl bg-accent/45 sm:col-span-2">
-          <CardContent className="pt-6">
-            <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-brand-olive">
-              <Car className="size-3.5" />
-              Your assigned car
-            </p>
-            {primaryVehicle ? (
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="text-xl font-semibold">{primaryVehicle.name}</p>
-                  <p className="text-xs text-foreground/80">
-                    {primaryVehicle.registration_number} · {primaryVehicle.make_model}
-                  </p>
-                  <p className="mt-1 text-xs text-foreground/70">
-                    {primaryVehicle.is_dual_control ? "Dual control" : primaryVehicle.vehicle_type} ·{" "}
-                    {primaryVehicle.odometer_km.toLocaleString("en-IN")} km
-                  </p>
-                </div>
-                {primaryVehicle.status === "BROKEN_DOWN" ? (
-                  <p className="text-xs font-medium text-red-700">
-                    Off the road. Lessons are being moved to another car.
-                  </p>
-                ) : (
-                  <ReportBreakdownButton
-                    vehicleId={primaryVehicle.id}
-                    vehicleName={primaryVehicle.name}
-                  />
-                )}
-              </div>
-            ) : (
-              <p className="mt-2 text-sm text-foreground/80">No vehicle assigned yet</p>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="rounded-3xl">
-          <CardContent className="pt-6">
-            <p className="text-xs text-muted-foreground">Today&apos;s jobs</p>
-            <p className="mt-1 text-3xl font-semibold tabular-nums">
-              {data.summary.today_completed}/{data.summary.today_total}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {data.summary.today_pending} left to finish
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="rounded-3xl">
-          <CardContent className="pt-6">
-            <p className="text-xs text-muted-foreground">Pickups assigned</p>
-            <p className="mt-1 text-3xl font-semibold tabular-nums">
-              {data.summary.today_pickups}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {data.summary.upcoming_total} jobs next 7 days
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="rounded-3xl">
-          <CardContent className="pt-6">
-            <p className="text-xs text-muted-foreground">Assigned trials</p>
-            <p className="mt-1 text-3xl font-semibold tabular-nums">
-              {data.summary.trials_total}
-            </p>
-            <Link href="/crm/my-trials" className="text-xs text-brand-olive hover:underline">
-              Open trial list
-            </Link>
-          </CardContent>
-        </Card>
+        {primaryVehicle && primaryVehicle.status !== "BROKEN_DOWN" && (
+          <ReportBreakdownButton vehicleId={primaryVehicle.id} vehicleName={primaryVehicle.name} />
+        )}
       </div>
 
       {/* Today's assigned work */}
       <section className="space-y-3">
         <h2 className="text-xl font-semibold tracking-tight">
-          {showsToday ? "Assigned work today" : "Assigned work today (none scheduled)"}
+          Lessons today
+          {showsToday && (
+            <span className="ml-2 text-sm font-normal text-muted-foreground">
+              {data.summary.today_completed} of {data.summary.today_total} done
+            </span>
+          )}
         </h2>
         {!showsToday ? (
           <Card className="rounded-3xl">
             <CardContent className="py-8 text-sm text-muted-foreground">
-              No lessons are booked for today. Check your upcoming assigned lessons below.
+              No lessons today.
             </CardContent>
           </Card>
         ) : (
@@ -355,6 +296,7 @@ export function InstructorHome({ mode = "dashboard" }: { mode?: "dashboard" | "t
             {data.today_lessons.map((lesson, idx) => {
               const hasCoords = lesson.pickup_lat !== null && lesson.pickup_lng !== null;
               const isSelected = selectedStopId === lesson.id;
+              const step = nextStep(lesson, now);
               return (
                 <Card
                   key={lesson.id}
@@ -363,7 +305,7 @@ export function InstructorHome({ mode = "dashboard" }: { mode?: "dashboard" | "t
                     isSelected ? "border-foreground" : ""
                   }`}
                 >
-                  <CardContent className="flex flex-col gap-4 pt-6 lg:flex-row lg:items-center lg:justify-between">
+                  <CardContent className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="inline-flex size-6 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
@@ -371,7 +313,7 @@ export function InstructorHome({ mode = "dashboard" }: { mode?: "dashboard" | "t
                         </span>
                         <span className="text-lg font-semibold">{lesson.learner_name}</span>
                         <Badge variant="outline" className="rounded-full">
-                          {lesson.kind}
+                          {lessonKind(lesson.kind)}
                         </Badge>
                         <StatusBadge status={lesson.status} />
                       </div>
@@ -395,73 +337,64 @@ export function InstructorHome({ mode = "dashboard" }: { mode?: "dashboard" | "t
                         <MapPin className="size-3.5 shrink-0 text-brand-olive" />
                         <span>
                           {lesson.pickup_stop_name
-                            ? `Stop: ${lesson.pickup_stop_name}`
-                            : lesson.pickup_address || "At school depot"}
+                            ? lesson.pickup_stop_name
+                            : lesson.pickup_address || "Meets at the school"}
                         </span>
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap gap-2">
-                      {hasCoords && (
+                    <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+                      {(step === "start" || step === "way") && new Date(lesson.start).getTime() <= now && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="rounded-full text-muted-foreground"
+                          disabled={noShowMutation.isPending}
+                          onClick={() => {
+                            if (window.confirm(`${lesson.learner_name} didn't come? The lesson hour will be used up.`)) {
+                              noShowMutation.mutate(lesson.id);
+                            }
+                          }}
+                        >
+                          Didn&apos;t come
+                        </Button>
+                      )}
+                      {hasCoords && step !== null && step !== "report" && (
                         <a
                           href={`https://www.google.com/maps/dir/?api=1&destination=${lesson.pickup_lat},${lesson.pickup_lng}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-input px-3.5 text-xs font-medium hover:bg-muted"
+                          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-input px-3.5 text-sm font-medium hover:bg-muted"
                         >
                           <ExternalLink className="size-3.5" />
-                          Navigate
+                          Directions
                         </a>
                       )}
-                      {lesson.status === "SCHEDULED" && !lesson.pickup_started_at && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="rounded-full"
-                          disabled={onMyWayMutation.isPending}
-                          onClick={() => onMyWayMutation.mutate(lesson.id)}
-                        >
-                          <Navigation className="size-3.5" />
-                          On my way
-                        </Button>
-                      )}
-                      {lesson.status === "SCHEDULED" && !lesson.started_at && (
+                      {step === "way" && (
                         <>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="rounded-full"
-                            onClick={() => {
-                              setPinTarget(lesson);
-                              setPinCode("");
-                            }}
-                          >
-                            <Play className="size-3.5" />
-                            Start
+                          <Button size="sm" variant="outline" className="h-9 rounded-full" onClick={() => setPinTarget(lesson)}>
+                            Start lesson
                           </Button>
                           <Button
-                            size="sm"
-                            variant="ghost"
-                            className="rounded-full text-destructive"
-                            disabled={noShowMutation.isPending}
-                            onClick={() => {
-                              if (window.confirm(`Mark ${lesson.learner_name} as no-show?`)) {
-                                noShowMutation.mutate(lesson.id);
-                              }
-                            }}
+                            className="h-9 rounded-full"
+                            disabled={onMyWayMutation.isPending}
+                            onClick={() => onMyWayMutation.mutate(lesson.id)}
                           >
-                            No-show
+                            <Navigation className="size-3.5" />
+                            I&apos;m on my way
                           </Button>
                         </>
                       )}
-                      {!lesson.has_report && lesson.status !== "CANCELLED" && (
-                        <Button
-                          size="sm"
-                          className="rounded-full"
-                          onClick={() => setActiveLesson(lesson)}
-                        >
+                      {step === "start" && (
+                        <Button className="h-9 rounded-full" onClick={() => setPinTarget(lesson)}>
+                          <Play className="size-3.5" />
+                          Start lesson
+                        </Button>
+                      )}
+                      {step === "report" && (
+                        <Button className="h-9 rounded-full" onClick={() => setActiveLesson(lesson)}>
                           <ClipboardCheck className="size-3.5" />
-                          Save report
+                          Finish and save report
                         </Button>
                       )}
                     </div>
@@ -486,7 +419,7 @@ export function InstructorHome({ mode = "dashboard" }: { mode?: "dashboard" | "t
       {data.upcoming_lessons.length > 0 && (
         <Card className="rounded-3xl">
           <CardHeader>
-            <CardTitle className="text-base">Upcoming work (next 7 days)</CardTitle>
+            <CardTitle className="text-base">Next 7 days</CardTitle>
           </CardHeader>
           <CardContent className="divide-y p-0">
             {data.upcoming_lessons.slice(0, 8).map((lesson) => (
@@ -501,12 +434,12 @@ export function InstructorHome({ mode = "dashboard" }: { mode?: "dashboard" | "t
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {lesson.vehicle_name} ({lesson.vehicle_registration}) ·{" "}
-                    {lesson.pickup_stop_name || lesson.pickup_address || "School depot"}
+                    {lesson.pickup_stop_name || lesson.pickup_address || "Meets at the school"}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <Badge variant="outline" className="rounded-full">
-                    {lesson.kind}
+                    {lessonKind(lesson.kind)}
                   </Badge>
                   {lesson.pickup_lat !== null && lesson.pickup_lng !== null && (
                     <a
@@ -537,11 +470,11 @@ export function InstructorHome({ mode = "dashboard" }: { mode?: "dashboard" | "t
       >
         <DialogContent className="rounded-3xl sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>Start lesson — {pinTarget?.learner_name}</DialogTitle>
+            <DialogTitle>Start lesson with {pinTarget?.learner_name}</DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
             <p className="text-xs text-muted-foreground">
-              Ask the learner for their 4-digit attendance PIN, or start directly if offline.
+              Ask the learner for the 4-digit PIN on their home screen.
             </p>
             <div className="space-y-1.5">
               <Label htmlFor="att-pin">4-digit PIN</Label>
@@ -572,7 +505,7 @@ export function InstructorHome({ mode = "dashboard" }: { mode?: "dashboard" | "t
                 pinTarget && startPinMutation.mutate({ id: pinTarget.id, pin: pinCode })
               }
             >
-              Verify &amp; start
+              Start lesson
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -587,12 +520,13 @@ export function InstructorHome({ mode = "dashboard" }: { mode?: "dashboard" | "t
       >
         <DialogContent className="max-h-[90vh] overflow-y-auto rounded-3xl sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Skill report — {activeLesson?.learner_name}</DialogTitle>
+            <DialogTitle>How did {activeLesson?.learner_name} do?</DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
+            <p className="text-xs text-muted-foreground">1 means needs a lot of help, 5 means does it alone.</p>
             {SKILLS.map((skill) => (
               <div key={skill} className="flex items-center justify-between gap-2 text-sm">
-                <Label>{skill.replace(/_/g, " ")}</Label>
+                <Label>{codeLabel(skill)}</Label>
                 <div className="flex gap-1">
                   {[1, 2, 3, 4, 5].map((n) => (
                     <button

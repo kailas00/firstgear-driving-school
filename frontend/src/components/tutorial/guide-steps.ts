@@ -23,37 +23,32 @@ export const PUBLIC_STEPS: GuideStep[] = [
 
 export const ROLE_STEPS: Record<Role, GuideStep[]> = {
   OWNER: [
-    { target: nav("/dashboard"), title: "Your home", text: "Money in, new enquiries and pass rate, at a glance." },
-    { target: nav("/crm"), title: "Enquiries", text: "People who asked about lessons. Call them back from here." },
-    { target: nav("/schedule"), title: "Lessons", text: "Every booked lesson. Book a new one on the right." },
-    { target: nav("/billing"), title: "Fees", text: "Who has paid and who still owes money." },
+    { target: nav("/dashboard"), title: "Start here", text: "What needs doing today, today's lessons, and how the school is doing." },
+    { target: nav("/schedule"), title: "Schedule", text: "Every lesson. Book, move or cancel one here." },
+    { target: nav("/instructors"), title: "Team", text: "Instructors, their time off, and who can log in." },
+    { target: nav("/reports"), title: "Reports", text: "Money in, money out, pay, and who did what." },
   ],
   STAFF: [
+    { target: nav("/dashboard"), title: "Start here", text: "What needs doing today. Work down the list." },
     { target: nav("/crm"), title: "Enquiries", text: "New people who asked about lessons. Reply to the oldest first." },
-    { target: nav("/schedule"), title: "Lessons", text: "Book, move or cancel lessons for any learner." },
-    { target: nav("/learners"), title: "Learners", text: "Find a learner by name or phone number." },
-    { target: nav("/billing"), title: "Fees", text: "Send a payment link or record a payment." },
+    { target: nav("/schedule"), title: "Schedule", text: "Book, move or cancel a lesson for any learner." },
+    { target: nav("/billing"), title: "Fees", text: "See who owes money and record a payment." },
   ],
   INSTRUCTOR: [
-    { target: nav("/today"), title: "Today", text: "Your lessons for today. Start the pickup and mark skills here." },
+    { target: nav("/dashboard"), title: "Your day", text: "Today's lessons in order. Press the black button for the next step." },
     { target: nav("/crm/my-trials"), title: "Free trials", text: "Trial lessons you are teaching. Say how each one went." },
-    { target: nav("/vehicles"), title: "Cars", text: "Report a breakdown or problem with your car." },
+    { target: nav("/time-off"), title: "Time off", text: "Ask for leave or say you are sick. Your lessons are moved for you." },
   ],
-  MECHANIC: [
-    { target: nav("/maintenance"), title: "Service due", text: "Cars that need a service soon, most urgent first." },
-    { target: nav("/vehicles"), title: "Cars", text: "Every car and scooter, and whether it can be used." },
-    { target: nav("/recovery"), title: "Breakdowns", text: "Lessons moved because a car broke down." },
-  ],
+  MECHANIC: [],
   LEARNER: [
-    { target: nav("/schedule"), title: "Your lessons", text: "Book a lesson or cancel one you cannot make." },
+    { target: nav("/schedule"), title: "Lessons", text: "Book a lesson, or cancel one you can't make." },
     { target: nav("/billing"), title: "Fees", text: "See what you owe and pay online." },
-    { target: nav("/practice"), title: "Test practice", text: "Practice questions for the licence test." },
+    { target: nav("/licences"), title: "Licence", text: "Your next licence step, and where to upload your ID." },
     { target: nav("/tracking"), title: "Where is my car?", text: "See the pickup car on a map before your lesson." },
-    { target: nav("/documents"), title: "Your papers", text: "Upload your ID and photos safely. Only the school can see them." },
   ],
   PARENT: [
-    { target: nav("/schedule"), title: "Lessons", text: "Your child's lessons, past and coming up." },
+    { target: nav("/schedule"), title: "Lessons", text: "Lessons coming up and lessons done." },
     { target: nav("/billing"), title: "Fees", text: "See what is owed and pay online." },
-    { target: nav("/tracking"), title: "Where is the car?", text: "See the car on a map during a lesson." },
+    { target: nav("/tracking"), title: "Where is the car?", text: "See the car on a map around pickup time." },
   ],
 };

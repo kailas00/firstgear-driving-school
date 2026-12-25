@@ -56,6 +56,7 @@ export interface Vehicle {
   vehicle_type: "CAR" | "SCOOTER" | string;
   make_model: string;
   fuel_type?: "PETROL" | "DIESEL" | "CNG" | string;
+  papers?: Record<string, string>;
   mileage_kmpl?: string | null;
   estimated_mileage_kmpl?: number;
   fuel_cost_per_hour_paise?: number;

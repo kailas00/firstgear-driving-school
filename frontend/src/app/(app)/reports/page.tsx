@@ -1,5 +1,6 @@
 "use client";
 
+import { codeLabel, statusLabel } from "@/lib/labels";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download } from "lucide-react";
@@ -147,7 +148,7 @@ function ExpensesTab({
         added to that car&apos;s total on the Vehicles tab. Costs with no car are kept for your records only.
       </p>
       <Card className="rounded-3xl">
-        <CardContent className="pt-6">
+        <CardContent>
           <form
             className="flex flex-wrap items-end gap-3"
             onSubmit={(e) => {
@@ -333,12 +334,12 @@ export default function ReportsPage() {
       </div>
 
       <Tabs defaultValue="revenue">
-        <TabsList>
-          <TabsTrigger value="revenue">Revenue</TabsTrigger>
-          <TabsTrigger value="vehicles">Vehicles</TabsTrigger>
+        <TabsList className="max-w-full justify-start overflow-x-auto">
+          <TabsTrigger value="revenue">Income</TabsTrigger>
+          <TabsTrigger value="vehicles">Cars</TabsTrigger>
           <TabsTrigger value="fuel">Fuel</TabsTrigger>
           <TabsTrigger value="expenses">Expenses</TabsTrigger>
-          <TabsTrigger value="payroll">Payroll</TabsTrigger>
+          <TabsTrigger value="payroll">Pay</TabsTrigger>
         </TabsList>
 
         <TabsContent value="revenue" className="pt-4">
@@ -398,7 +399,7 @@ export default function ReportsPage() {
                           {f.make_model}
                         </span>
                       </td>
-                      <td className="px-4 py-3">{f.fuel_type}</td>
+                      <td className="px-4 py-3">{codeLabel(f.fuel_type)}</td>
                       <td className="px-4 py-3 tabular-nums">{f.hours}</td>
                       <td className="px-4 py-3 tabular-nums">{f.est_km}</td>
                       <td className="px-4 py-3 tabular-nums">{f.mileage_kmpl_used}</td>
@@ -473,17 +474,17 @@ export default function ReportsPage() {
             disabled={genPayroll.isPending}
             onClick={() => genPayroll.mutate()}
           >
-            Generate draft payroll ({from} → {to})
+            Work out pay for these dates
           </Button>
           {runs.map((r) => (
             <Card key={r.id} className="rounded-3xl">
               <CardHeader className="flex flex-row items-center justify-between">
                 <CardTitle className="text-base">
-                  {r.period_start} → {r.period_end}
+                  {r.period_start} to {r.period_end}
                 </CardTitle>
                 <div className="flex items-center gap-2">
                   <Badge variant={r.status === "DRAFT" ? "secondary" : "default"}>
-                    {r.status}
+                    {statusLabel(r.status)}
                   </Badge>
                   {r.status === "DRAFT" && (
                     <Button

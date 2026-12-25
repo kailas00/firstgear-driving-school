@@ -20,11 +20,16 @@ FOOTER_USER = (
 FOOTER_CONTACT = "\n\n--\nYou get this because you gave this address to FirstGear driving school."
 
 
+def _plain(body: str) -> str:
+    """The message without its prefix, under the school's own name."""
+    return body.removeprefix("FirstGear: ").replace("FirstGear", settings.SCHOOL_NAME)
+
+
 def _subject(body: str, subject: str | None) -> str:
     if subject:
         return subject
-    first = body.removeprefix("FirstGear: ").strip().splitlines()[0] if body.strip() else "Update"
-    return "FirstGear: " + (first[:70] + "…" if len(first) > 70 else first)
+    first = _plain(body).strip().splitlines()[0] if body.strip() else "Update"
+    return f"{settings.SCHOOL_NAME}: " + (first[:70] + "…" if len(first) > 70 else first)
 
 
 def send_email(email: str, body: str, *, subject: str | None = None, footer: str = FOOTER_CONTACT) -> bool:
@@ -32,12 +37,12 @@ def send_email(email: str, body: str, *, subject: str | None = None, footer: str
     email = (email or "").strip()
     if not email:
         return False
-    text = body.removeprefix("FirstGear: ")
+    text = _plain(body)
     log = NotificationLog(to=email, body=body, channel=NotificationLog.Channel.EMAIL)
     try:
         send_mail(
             _subject(body, subject),
-            text + footer,
+            text + footer.replace("FirstGear", settings.SCHOOL_NAME),
             settings.DEFAULT_FROM_EMAIL,
             [email],
             fail_silently=False,
@@ -72,7 +77,7 @@ def notify_user(user, body: str, *, subject: str | None = None) -> bool:
     if user is None:
         return False
     try:
-        Notice.objects.create(user=user, body=body.removeprefix("FirstGear: "))
+        Notice.objects.create(user=user, body=_plain(body))
     except Exception:
         logger.exception("Could not save in-app notice")
     if not can_email(user):

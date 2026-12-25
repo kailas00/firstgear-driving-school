@@ -104,7 +104,7 @@ function MyTrialsContent() {
         <div className="space-y-3">
           {trials.map((trial) => (
             <Card key={trial.lesson_id} className="rounded-3xl">
-              <CardContent className="flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between">
+              <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-lg font-semibold">

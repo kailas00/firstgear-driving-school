@@ -298,14 +298,14 @@ function BillingContent() {
                 <>
                   <p className="font-medium text-foreground">No bills visible yet.</p>
                   <p>
-                    The learner can share payment access with you from their Guardians page, or bills will appear once enrolled.
+                    Bills show here once the learner lets you see fees, from their Parents page.
                   </p>
                 </>
               ) : me?.role === "LEARNER" ? (
                 <>
                   <p className="font-medium text-foreground">No bills yet.</p>
                   <p>
-                    Bills appear here once FirstGear staff enrolls you in a course. Your free trial has nothing to pay.
+                    Your bill shows here as soon as you choose a course. Your free trial costs nothing.
                   </p>
                 </>
               ) : (
@@ -499,7 +499,7 @@ function BillingContent() {
 
               {upiUri && (
                 <div className="space-y-1.5 rounded-2xl bg-accent/35 p-3 text-xs">
-                  <p className="font-semibold">UPI Counter URI</p>
+                  <p className="font-semibold">Pay with a UPI app</p>
                   <p className="break-all font-mono">{upiUri}</p>
                   <div className="flex gap-2 pt-1">
                     <a
@@ -513,7 +513,7 @@ function BillingContent() {
                       className="rounded-full border px-3 py-1"
                       onClick={() => {
                         navigator.clipboard?.writeText(upiUri);
-                        toast.success("UPI URI copied");
+                        toast.success("UPI link copied");
                       }}
                     >
                       Copy

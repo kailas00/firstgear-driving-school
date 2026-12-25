@@ -18,6 +18,20 @@ from .models import RecoveryOption, RecoveryPlan, Unavailability
 FAR_FUTURE_DAYS = 365
 
 
+def _moved_by(minutes: int) -> str:
+    """How far a lesson moved, the way a person would say it."""
+    days, hours = divmod(minutes, 24 * 60)
+    if days and not hours:
+        return f"Same hour, {days} day{'s' if days > 1 else ''} away"
+    if days:
+        return f"{days} day{'s' if days > 1 else ''} away"
+    hours, left = divmod(minutes, 60)
+    parts = [f"{hours} hour{'s' if hours > 1 else ''}"] if hours else []
+    if left:
+        parts.append(f"{left} minutes")
+    return " ".join(parts) + " away"
+
+
 def _haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     r = 6371.0
     p1, p2 = math.radians(lat1), math.radians(lat2)
@@ -52,7 +66,7 @@ def _score_option(
         steps = shift_minutes // 15
         penalty = max(steps * w.get("shift_penalty_per_15m", -1), w.get("shift_penalty_cap", -20))
         score += penalty
-        reasons.append(f"Shifted by {shift_minutes} min")
+        reasons.append(_moved_by(shift_minutes))
     if extra_km > 0:
         penalty = max(
             int(extra_km) * w.get("distance_penalty_per_km", -1),

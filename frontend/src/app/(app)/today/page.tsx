@@ -1,12 +1,6 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { RequireRole } from "@/lib/auth";
-import { InstructorHome } from "@/components/instructor-home";
-
+/** Old address. The instructor's day is the home page now. */
 export default function TodayPage() {
-  return (
-    <RequireRole roles={["INSTRUCTOR"]}>
-      <InstructorHome mode="today" />
-    </RequireRole>
-  );
+  redirect("/dashboard");
 }

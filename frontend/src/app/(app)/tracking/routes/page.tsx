@@ -1,5 +1,6 @@
 "use client";
 
+import { codeLabel } from "@/lib/labels";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, Trash2 } from "lucide-react";
@@ -133,7 +134,7 @@ export default function TrackingRoutesPage() {
             <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle className="text-base">{r.name}</CardTitle>
               <div className="flex items-center gap-2">
-                <Badge variant="secondary">{r.shift}</Badge>
+                <Badge variant="secondary">{codeLabel(r.shift)}</Badge>
                 {canEdit && (
                   <Button
                     size="icon-sm"

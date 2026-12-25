@@ -32,6 +32,9 @@ class RecoveryRuleTests(SimpleTestCase):
         overdue = compute_countdown(date(2026, 12, 14), today=today)
         self.assertEqual(overdue["label"], "Overdue by 5 days")
         self.assertEqual(overdue["state"], "overdue")
+        near = compute_countdown(date(2026, 12, 26), next_due_km=5000, current_km=5200, today=today)
+        self.assertEqual(near["state"], "overdue")
+        self.assertEqual(compute_countdown(None, next_due_km=5900, current_km=5000, today=today)["label"], "Due in 900 km")
         km_due = compute_countdown(date(2027, 3, 1), next_due_km=5000, current_km=5200, today=today)
         self.assertEqual(km_due["state"], "overdue")
 

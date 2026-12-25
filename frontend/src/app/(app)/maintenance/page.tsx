@@ -9,6 +9,7 @@ import { useMe } from "@/lib/auth";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { AddServiceReminder } from "@/components/fleet/add-service-reminder";
 import { MechanicContactsCard } from "@/components/fleet/mechanic-contacts";
 
 interface MaintenanceRow {
@@ -43,7 +44,7 @@ export default function MaintenancePage() {
         }),
       }),
     onSuccess: () => {
-      toast.success("Maintenance marked done.");
+      toast.success("Marked as done.");
       setOpenId(null);
       setCost("");
       setNote("");
@@ -60,19 +61,22 @@ export default function MaintenancePage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-semibold tracking-tight">Maintenance timers</h1>
-        <p className="text-sm text-muted-foreground">
-          Countdowns calculate dynamically by date and odometer reading.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight">Service</h1>
+          <p className="text-sm text-muted-foreground">
+            What each car needs next. Mark it done and the next reminder is set for you.
+          </p>
+        </div>
+        <AddServiceReminder />
       </div>
 
-      {isLoading && <p className="text-sm text-muted-foreground">Loading maintenance...</p>}
+      {isLoading && <p className="text-sm text-muted-foreground">Loading...</p>}
       {!isLoading && tasks.length === 0 && (
         <Card className="rounded-3xl">
           <CardContent className="flex items-center gap-3 py-8 text-sm text-muted-foreground">
             <Wrench className="size-5" />
-            No maintenance tasks configured yet.
+            No reminders yet. Add one, for example an oil change every 90 days.
           </CardContent>
         </Card>
       )}
@@ -85,8 +89,8 @@ export default function MaintenancePage() {
                   {t.vehicle_name} · {t.name}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {t.next_due_date ? `Due date: ${t.next_due_date}` : "Mileage-based"}
-                  {t.next_due_km ? ` · ${t.next_due_km.toLocaleString("en-IN")} km` : ""}
+                  {t.next_due_date ? `Due ${new Date(t.next_due_date).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}` : "By distance"}
+                  {t.next_due_km ? ` · at ${t.next_due_km.toLocaleString("en-IN")} km` : ""}
                 </p>
               </div>
               <div className="flex items-center gap-3">
@@ -131,7 +135,7 @@ export default function MaintenancePage() {
         ))}
       </div>
 
-      <MechanicContactsCard title="Mechanic contacts (for annual & scheduled service)" />
+      <MechanicContactsCard title="Mechanics to call" />
     </div>
   );
 }

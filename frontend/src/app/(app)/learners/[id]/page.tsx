@@ -8,7 +8,7 @@ import { ApiError, apiFetch } from "@/lib/api";
 import { RequireRole, useMe } from "@/lib/auth";
 import { formatPaise } from "@/lib/money";
 import { StatusBadge } from "@/components/status-badge";
-import { statusLabel } from "@/lib/labels";
+import { statusLabel, lessonKind, codeLabel } from "@/lib/labels";
 import { EnrollPanel } from "@/components/learner/enroll-panel";
 import { PickupPicker } from "@/components/learner/pickup-picker";
 import { Badge } from "@/components/ui/badge";
@@ -185,7 +185,7 @@ function Learner360Content() {
 
         <TabsContent value="overview" className="space-y-4">
           <Card className="rounded-3xl">
-            <CardContent className="grid gap-3 pt-6 text-sm sm:grid-cols-2">
+            <CardContent className="grid gap-3 text-sm sm:grid-cols-2">
               <div>
                 <p className="text-xs text-muted-foreground">Date of birth</p>
                 <p className="font-medium">{d.profile.date_of_birth || "—"}</p>
@@ -255,7 +255,7 @@ function Learner360Content() {
                       {new Date(l.start).toLocaleString("en-IN")}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {l.instructor_name} · {l.vehicle_name} · {l.kind}
+                      {l.instructor_name} · {l.vehicle_name} · {lessonKind(l.kind)}
                     </p>
                   </div>
                   <StatusBadge status={l.status} />
@@ -267,7 +267,7 @@ function Learner360Content() {
 
         <TabsContent value="licence">
           <Card className="rounded-3xl">
-            <CardContent className="space-y-1.5 pt-6 text-sm">
+            <CardContent className="space-y-1.5 text-sm">
               {d.licence ? (
                 <>
                   <p className="font-semibold">{d.licence.stage.replace(/_/g, " ")}</p>
@@ -337,7 +337,7 @@ function Learner360Content() {
                   <ul className="space-y-1 text-xs text-muted-foreground">
                     {h.activities.map((a, i) => (
                       <li key={i}>
-                        {a.kind}: {a.summary}
+                        {codeLabel(a.kind)}: {a.summary}
                       </li>
                     ))}
                   </ul>

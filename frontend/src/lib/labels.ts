@@ -26,6 +26,10 @@ const STATUS: Record<string, string> = {
   // cars
   OUT_OF_SERVICE: "Not in use",
   BREAKDOWN: "Broken down",
+  BROKEN_DOWN: "Broken down",
+  BREAKDOWN_AFFECTED: "Stopped, car broke down",
+  SCHOOL_CANCELLED: "Cancelled by the school",
+  APPROVED: "Approved",
   AVAILABLE: "Ready",
 };
 
@@ -48,6 +52,16 @@ const LOST_REASON: Record<string, string> = {
   NO_RESPONSE: "Stopped replying",
   OTHER: "Other",
 };
+
+const LESSON_KIND: Record<string, string> = {
+  REGULAR: "Course lesson",
+  EXTRA: "Extra hours",
+  TRIAL: "Free trial",
+};
+
+export function lessonKind(code: string): string {
+  return LESSON_KIND[code] ?? codeLabel(code);
+}
 
 /** "MISSED_CALL" -> "Missed call" for anything without a hand-written label. */
 export function codeLabel(code: string): string {

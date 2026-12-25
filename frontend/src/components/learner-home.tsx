@@ -37,7 +37,7 @@ const TASKS: { href: string; text: string; roles: ("LEARNER" | "PARENT")[] }[] =
   { href: "/practice", text: "Practise for the licence test", roles: ["LEARNER"] },
   { href: "/tracking", text: "See where the pickup car is", roles: ["LEARNER", "PARENT"] },
   { href: "/licences", text: "Your licence steps and test dates", roles: ["LEARNER", "PARENT"] },
-  { href: "/documents", text: "Upload your ID and photos", roles: ["LEARNER", "PARENT"] },
+  { href: "/documents", text: "Upload your ID and photos", roles: ["LEARNER"] },
   { href: "/guardians", text: "Choose what a parent can see", roles: ["LEARNER"] },
 ];
 
