@@ -252,3 +252,7 @@ python manage.py test
 - Pickup arrival times are estimated from distance and an average speed, not live traffic.
 - The key for encrypted documents is read from the settings file. A large school should keep it in a key service.
 - Office screens are in English only.
+
+## Licence
+
+[MIT](LICENSE). You can use, change and share this for free, including in your own business. Keep the copyright notice.
