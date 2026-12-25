@@ -1,7 +1,7 @@
 """Instructor time off.
 
-* Sick today or tomorrow, for a few days: takes effect at once, lessons move by themselves.
-* Sick for later or longer: waits for the office, like leave.
+* Sick from today or tomorrow, up to 3 days in two weeks: takes effect at once, lessons move by themselves.
+* Any other sick report waits for the office, like leave.
 * Leave: the instructor asks, the office says yes or no. Lessons move only on yes.
 * The office can also enter either one for an instructor who phoned in.
 """
@@ -29,18 +29,36 @@ INSTRUCTOR = Unavailability.ResourceType.INSTRUCTOR
 
 
 SICK_NOTICE_DAYS = 1  # from today or tomorrow
-SICK_LAST_DAY = 3  # and over within three days from now
+SICK_DAYS = 3  # this many self-reported days...
+SICK_WINDOW = timedelta(days=14)  # ...in any two weeks
 
 
-def _is_sudden(data) -> bool:
+def _days(start, end) -> int:
+    return (timezone.localtime(end).date() - timezone.localtime(start).date()).days + 1
+
+
+def _needs_no_approval(instructor, data) -> bool:
     """Short sickness that starts now. Anything else could be a way around asking for leave."""
-    today = timezone.localdate()
-    first, last = timezone.localtime(data["start"]).date(), timezone.localtime(data["end"]).date()
-    return (
-        data["reason"] == Unavailability.Reason.SICK
-        and today <= first <= today + timedelta(days=SICK_NOTICE_DAYS)
-        and last <= today + timedelta(days=SICK_LAST_DAY)
+    start, end = data["start"], data["end"]
+    today, first = timezone.localdate(), timezone.localtime(start).date()
+    if data["reason"] != Unavailability.Reason.SICK:
+        return False
+    if not today <= first <= today + timedelta(days=SICK_NOTICE_DAYS):
+        return False
+    mine = Unavailability.objects.filter(resource_type=INSTRUCTOR, instructor=instructor)
+    # The office already said no to these days, or ended time off on them.
+    if (
+        mine.filter(active=False, decided_at__isnull=False, start__lt=end, end__gt=start)
+        .exclude(decided_by=instructor)
+        .exists()
+    ):
+        return False
+    # Several short reports in a row count together.
+    recent = mine.filter(
+        active=True, reason=Unavailability.Reason.SICK, created_by=instructor, decided_by=instructor,
+        end__gt=start - SICK_WINDOW,
     )
+    return _days(start, end) + sum(_days(u.start, u.end) for u in recent) <= SICK_DAYS
 
 
 def _state(u: Unavailability) -> str:
@@ -123,7 +141,7 @@ class TimeOffView(APIView):
             reason=data["reason"], active=False, created_by=request.user,
         )
         outcome = {}
-        if by_office or _is_sudden(data):
+        if by_office or _needs_no_approval(instructor, data):
             outcome = _take_effect(u, request.user)
         return Response({**_row(u), **outcome}, status=status.HTTP_201_CREATED)
 

@@ -66,6 +66,35 @@ class TimeOffTests(TestCase):
         self.lesson.refresh_from_db()
         self.assertEqual(self.lesson.instructor_id, self.inst.id)
 
+    def _sick(self, first, last):
+        day = timezone.localdate()
+        return self._as(self.inst).post(
+            URL,
+            {
+                "start": self.s.at(0, day + timedelta(days=first)).isoformat(),
+                "end": self.s.at(23, day + timedelta(days=last)).isoformat(),
+                "reason": "SICK",
+            },
+            format="json",
+        ).json()["state"]
+
+    def test_short_sick_reports_in_a_row_count_together(self):
+        self.assertEqual(self._sick(0, 0), "APPROVED")
+        self.assertEqual(self._sick(1, 3), "WAITING")  # four days in all
+
+    def test_three_sick_days_are_fine_without_asking(self):
+        self.assertEqual(self._sick(0, 0), "APPROVED")
+        self.assertEqual(self._sick(1, 2), "APPROVED")
+
+    def test_sick_on_days_the_office_refused_waits(self):
+        pk = self._ask().json()["id"]
+        self._as(self.staff).post(f"{URL}/{pk}/decide", {"approve": False}, format="json")
+        self.assertEqual(self._sick(1, 1), "WAITING")
+
+    def test_sick_after_taking_back_my_own_request_is_fine(self):
+        self._as(self.inst).delete(f"{URL}/{self._ask().json()['id']}")
+        self.assertEqual(self._sick(1, 1), "APPROVED")
+
     def test_decline_changes_nothing(self):
         pk = self._ask().json()["id"]
         res = self._as(self.staff).post(f"{URL}/{pk}/decide", {"approve": False}, format="json")

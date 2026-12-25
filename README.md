@@ -243,7 +243,7 @@ cd backend
 python manage.py test
 ```
 
-397 backend tests. For the frontend, run `npm run lint` and `npm run build`. I also clicked through every role's main jobs in a real browser, from signing up and paying to moving lessons after a sick day.
+401 backend tests. For the frontend, run `npm run lint` and `npm run build`. I also clicked through every role's main jobs in a real browser, from signing up and paying to moving lessons after a sick day.
 
 ## What it does not do yet
 
