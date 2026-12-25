@@ -3,8 +3,8 @@ import hmac
 import json
 import uuid
 
-import razorpay
 from django.conf import settings
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import HttpResponse
 from django.test import RequestFactory
 from django.shortcuts import get_object_or_404
@@ -13,6 +13,7 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework import status
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -24,7 +25,8 @@ from apps.core.permissions import HasRole, IsOwner, IsStaffOrOwner
 from apps.learners.access import parent_can
 from apps.learners.models import Enrollment, ParentLink
 
-from .models import Invoice, Payment
+from . import gateway
+from .models import GatewayOrder, Invoice, Payment
 from .serializers import (
     CreateInvoiceSerializer,
     InvoiceDetailSerializer,
@@ -33,7 +35,9 @@ from .serializers import (
     RecordPaymentSerializer,
 )
 from .services import (
+    balance_paise,
     create_enrollment_invoice,
+    due_now_paise,
     generate_invoice_pdf,
     generate_upi_uri,
     instructor_payroll,
@@ -120,6 +124,12 @@ class InvoiceViewSet(GenericViewSet):
         serializer = RecordPaymentSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         gw_id = serializer.validated_data.get("gateway_payment_id") or None
+        owed = balance_paise(invoice)
+        if invoice.status == Invoice.Status.VOID or serializer.validated_data["amount_paise"] > owed:
+            return Response(
+                {"detail": f"This bill only needs {owed / 100:.2f} rupees. Check the amount."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         payment = record_payment(
             invoice,
             serializer.validated_data["amount_paise"],
@@ -131,44 +141,70 @@ class InvoiceViewSet(GenericViewSet):
         )
         return Response(PaymentSerializer(payment).data, status=status.HTTP_201_CREATED)
 
-    @action(detail=True, methods=["post"], url_path="pay-link")
-    def pay_link(self, request, pk=None):
-        invoice = get_object_or_404(Invoice.objects.select_related("learner__user"), pk=pk)
+    def _payable(self, request, pk):
+        """The bill, or the reason this person can't pay it."""
+        invoice = get_object_or_404(Invoice.objects.select_related("learner__user", "enrollment__course"), pk=pk)
         if not _can_view_invoice(request.user, invoice):
+            raise PermissionDenied("You do not have permission to access this invoice.")
+        return invoice
+
+    def _amount(self, request, invoice) -> int:
+        """Pay the next part unless the payer chose another amount, never more than is owed."""
+        balance = balance_paise(invoice)
+        if invoice.status == Invoice.Status.VOID or balance <= 0:
+            raise ValidationError({"detail": "Invoice is already paid."})
+        try:
+            amount = int(request.data.get("amount_paise") or due_now_paise(invoice))
+        except (TypeError, ValueError) as exc:
+            raise ValidationError({"detail": "Enter a valid amount."}) from exc
+        return max(100, min(amount, balance)) if balance >= 100 else balance
+
+    @action(detail=True, methods=["get", "post"], url_path="checkout")
+    def checkout(self, request, pk=None):
+        """GET: what the payment page shows. POST: open a Razorpay order for it."""
+        invoice = self._payable(request, pk)
+        if request.method == "GET":
             return Response(
-                {"detail": "You do not have permission to access this invoice."},
-                status=status.HTTP_403_FORBIDDEN,
+                {
+                    "provider": gateway.provider(),
+                    "test_mode": gateway.is_test_mode(),
+                    "invoice": InvoiceDetailSerializer(invoice).data,
+                    "due_now_paise": due_now_paise(invoice),
+                    "balance_paise": balance_paise(invoice),
+                }
             )
-        if not settings.RAZORPAY_KEY_ID or not settings.RAZORPAY_KEY_SECRET:
+        if gateway.provider() != gateway.RAZORPAY:
             return Response(
-                {"detail": "Online payment not configured"},
-                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                {"detail": "Online payment not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE
             )
-        _, balance = generate_upi_uri(invoice)
-        if balance <= 0:
-            return Response(
-                {"detail": "Invoice is already paid."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        client = razorpay.Client(auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET))
-        link = client.payment_link.create(
-            {
-                "amount": balance,
-                "currency": "INR",
-                "description": f"FirstGear Invoice {invoice.number}",
-                "reference_id": str(invoice.id),
-                "notes": {"invoice_id": str(invoice.id)},
-            }
-        )
-        invoice.razorpay_link_id = str(link.get("id", ""))
-        invoice.razorpay_link_url = str(link.get("short_url", ""))
-        invoice.save(update_fields=["razorpay_link_id", "razorpay_link_url", "updated_at"])
+        try:
+            order = gateway.create_order(invoice, self._amount(request, invoice))
+        except gateway.GatewayError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+        user = invoice.learner.user
         return Response(
             {
-                "razorpay_link_id": invoice.razorpay_link_id,
-                "razorpay_link_url": invoice.razorpay_link_url,
-            }
+                "key_id": settings.RAZORPAY_KEY_ID,
+                "order_id": order.order_id,
+                "amount_paise": order.amount_paise,
+                "prefill": {"name": user.get_full_name(), "email": user.email, "contact": user.phone or ""},
+            },
+            status=status.HTTP_201_CREATED,
         )
+
+    @action(detail=True, methods=["post"], url_path="checkout/verify")
+    def checkout_verify(self, request, pk=None):
+        invoice = self._payable(request, pk)
+        try:
+            recorded = gateway.verify_checkout(
+                invoice,
+                str(request.data.get("razorpay_order_id") or ""),
+                str(request.data.get("razorpay_payment_id") or ""),
+                str(request.data.get("razorpay_signature") or ""),
+            )
+        except gateway.GatewayError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"recorded": recorded})
 
     @action(detail=True, methods=["post"], url_path="demo-pay")
     def demo_pay(self, request, pk=None):
@@ -177,28 +213,16 @@ class InvoiceViewSet(GenericViewSet):
         This lets an evaluator watch the real verification path (signature check,
         duplicate protection, invoice update) without Razorpay keys or internet.
         """
-        if not settings.DEMO_MODE:
+        if gateway.provider() != gateway.DEMO:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        invoice = get_object_or_404(Invoice.objects.select_related("learner__user"), pk=pk)
-        if not _can_view_invoice(request.user, invoice):
-            return Response(
-                {"detail": "You do not have permission to access this invoice."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
+        invoice = self._payable(request, pk)
+        amount = self._amount(request, invoice)
         secret = settings.RAZORPAY_WEBHOOK_SECRET
         if not secret:
             return Response(
                 {"detail": "Set RAZORPAY_WEBHOOK_SECRET to use the demo checkout."},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
-        _, balance = generate_upi_uri(invoice)
-        if balance <= 0:
-            return Response({"detail": "Invoice is already paid."}, status=status.HTTP_400_BAD_REQUEST)
-        try:
-            amount = int(request.data.get("amount_paise") or balance)
-        except (TypeError, ValueError):
-            amount = balance
-        amount = max(1, min(amount, balance))
         gateway_id = f"pay_demo_{uuid.uuid4().hex[:14]}"
         body = json.dumps(
             {
@@ -304,7 +328,7 @@ class RazorpayWebhookView(APIView):
             return Response({"detail": "Invalid JSON."}, status=status.HTTP_400_BAD_REQUEST)
 
         event = payload.get("event")
-        if event not in ("payment_link.paid", "payment.captured"):
+        if event != "payment.captured":
             return Response({"detail": "Ignored."}, status=status.HTTP_200_OK)
 
         payment_entity = (
@@ -313,37 +337,24 @@ class RazorpayWebhookView(APIView):
         gw_payment_id = str(payment_entity.get("id") or "").strip()
         if not gw_payment_id:
             return Response({"detail": "Missing payment id."}, status=status.HTTP_400_BAD_REQUEST)
-        if Payment.objects.filter(gateway_payment_id=gw_payment_id).exists():
-            return Response({"detail": "Duplicate ignored."}, status=status.HTTP_200_OK)
-
-        notes = payment_entity.get("notes") or {}
-        invoice_id = notes.get("invoice_id")
-        if not invoice_id:
-            link_entity = payload.get("payload", {}).get("payment_link", {}).get("entity", {})
-            invoice_id = (link_entity.get("notes") or {}).get("invoice_id") or link_entity.get("reference_id")
-        if not invoice_id:
-            return Response({"detail": "Missing invoice reference."}, status=status.HTTP_400_BAD_REQUEST)
-
-        invoice = get_object_or_404(Invoice, pk=invoice_id)
-        if invoice.status in (Invoice.Status.VOID, Invoice.Status.PAID):
-            return Response({"detail": "Invoice cannot accept payment."}, status=status.HTTP_200_OK)
-        currency = str(payment_entity.get("currency") or "INR").upper()
-        if currency != "INR":
+        order = GatewayOrder.objects.filter(order_id=payment_entity.get("order_id") or "").first()
+        notes = payment_entity.get("notes") or {}  # Razorpay sends [] when there are none
+        invoice_id = order.invoice_id if order else (notes.get("invoice_id") if isinstance(notes, dict) else None)
+        try:
+            invoice = Invoice.objects.filter(pk=invoice_id).first() if invoice_id else None
+        except (ValueError, DjangoValidationError):
+            invoice = None
+        if invoice is None:
+            # Some other payment on the same Razorpay account. A 4xx would make Razorpay
+            # retry for a day and then switch the webhook off.
+            return Response({"detail": "Not one of our bills. Ignored."})
+        if str(payment_entity.get("currency") or "INR").upper() != "INR":
             return Response({"detail": "Unsupported currency."}, status=status.HTTP_400_BAD_REQUEST)
         amount = int(payment_entity.get("amount") or 0)
         if amount <= 0:
             return Response({"detail": "Invalid payment amount."}, status=status.HTTP_400_BAD_REQUEST)
-
-        record_payment(
-            invoice,
-            amount,
-            Payment.Method.RAZORPAY,
-            actor=None,
-            reference=f"Razorpay {gw_payment_id}",
-            gateway_payment_id=gw_payment_id,
-            ip_address=client_ip(request) or None,
-        )
-        return Response({"detail": "Recorded."}, status=status.HTTP_200_OK)
+        result = gateway.capture(invoice, gw_payment_id, amount, ip_address=client_ip(request) or None)
+        return Response({"detail": result})
 
 
 class PayrollReportView(APIView):

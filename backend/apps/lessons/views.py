@@ -133,6 +133,11 @@ class LessonViewSet(GenericViewSet):
         data = serializer.validated_data
 
         if request.user.role == User.Role.LEARNER:
+            if data["kind"] not in (Lesson.Kind.REGULAR, Lesson.Kind.EXTRA):
+                return Response(
+                    {"detail": "Only the school can book this kind of lesson."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
             learner = get_object_or_404(Learner, user=request.user)
         else:
             if not data["learner_id"]:

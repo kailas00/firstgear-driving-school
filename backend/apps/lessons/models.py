@@ -106,6 +106,17 @@ class Lesson(BaseModel):
                 condition=Q(status="SCHEDULED"),
             ),
             ExclusionConstraint(
+                name="exclude_overlapping_learner_lessons",
+                expressions=[
+                    ("learner", RangeOperators.EQUAL),
+                    (
+                        Func(F("start"), F("end"), Value("[)"), function="tstzrange"),
+                        RangeOperators.OVERLAPS,
+                    ),
+                ],
+                condition=Q(status="SCHEDULED"),
+            ),
+            ExclusionConstraint(
                 name="exclude_overlapping_vehicle_lessons",
                 expressions=[
                     ("vehicle", RangeOperators.EQUAL),

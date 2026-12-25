@@ -8,7 +8,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from apps.accounts.models import User
+from apps.accounts.models import InstructorProfile, User
 from apps.core.net import client_ip
 from apps.courses.models import Course
 from apps.crm.conversion import ConversionError, convert
@@ -173,6 +173,7 @@ class StaffTrialSetsFirstContactTests(TestCase):
         self.today = timezone.localdate()
         self.staff = make_user("staff_rf2", User.Role.STAFF, 2)
         self.inst = make_user("inst_rf2", User.Role.INSTRUCTOR, 3)
+        InstructorProfile.objects.create(user=self.inst, teaches_car=True)
         self.car = Vehicle.objects.create(
             name="Car RF", registration_number="MH12RF0001", vehicle_type="CAR",
             make_model="Swift", is_dual_control=True,
@@ -248,6 +249,7 @@ class ConcurrencyGuardTests(TestCase):
         self.today = timezone.localdate()
         self.staff = make_user("staff_rf3", User.Role.STAFF, 4)
         self.inst = make_user("inst_rf3", User.Role.INSTRUCTOR, 5)
+        InstructorProfile.objects.create(user=self.inst, teaches_car=True)
         self.car = Vehicle.objects.create(
             name="Car RF3", registration_number="MH12RF0003", vehicle_type="CAR",
             make_model="Swift", is_dual_control=True,
@@ -290,6 +292,7 @@ class SmallRulesTests(TestCase):
         self.client = APIClient()
         self.staff = make_user("staff_rf4", User.Role.STAFF, 6)
         self.inst = make_user("inst_rf4", User.Role.INSTRUCTOR, 7)
+        InstructorProfile.objects.create(user=self.inst, teaches_car=True)
         self.today = timezone.localdate()
         self.car = Vehicle.objects.create(
             name="Car RF4", registration_number="MH12RF0004", vehicle_type="CAR",
@@ -342,7 +345,7 @@ class SmallRulesTests(TestCase):
     # c. mark_done
     def _trial_lesson(self, phone, on_date=None):
         on_date = on_date or self.today
-        w = TrialWindow.objects.create(date=on_date, start_time=time(0, 5), vehicle_type="CAR", capacity=5)
+        w = TrialWindow.objects.create(date=on_date, start_time=time(10, 0), vehicle_type="CAR", capacity=5)
         e, _ = intake(phone=phone, name="MD", source=Enquiry.Source.CALL)
         req = request_trial(e, w, on_date, actor=self.staff, today=on_date)
         return confirm(req, instructor=self.inst, vehicle=self.car, actor=self.staff)

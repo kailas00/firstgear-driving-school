@@ -34,6 +34,14 @@ class Invoice(BaseModel):
         blank=True,
         related_name="invoices",
     )
+    lesson = models.ForeignKey(
+        "lessons.Lesson",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="extra_bills",
+        help_text="Set when this bill is for extra hours outside a course.",
+    )
     status = models.CharField(
         max_length=20,
         choices=Status.choices,
@@ -44,8 +52,6 @@ class Invoice(BaseModel):
     gst_paise = models.PositiveIntegerField(default=0)
     govt_fee_paise = models.PositiveIntegerField(default=0)
     total_paise = models.PositiveIntegerField(default=0)
-    razorpay_link_id = models.CharField(max_length=100, blank=True)
-    razorpay_link_url = models.URLField(blank=True)
 
     class Meta:
         ordering = ["-created_at"]
@@ -140,8 +146,23 @@ class InstalmentDue(BaseModel):
     is_paid = models.BooleanField(default=False)
 
     class Meta:
-        ordering = ["due_stage", "created_at"]
+        # Not by due_stage: alphabetically "BEFORE_TEST" sorts ahead of "ON_JOINING".
+        ordering = ["created_at"]
 
     def __str__(self):
         state = "Paid" if self.is_paid else "Due"
         return f"{self.label} ({state})"
+
+
+class GatewayOrder(BaseModel):
+    """An order made at Razorpay, tied to the bill it pays for."""
+
+    invoice = models.ForeignKey(Invoice, on_delete=models.CASCADE, related_name="gateway_orders")
+    order_id = models.CharField(max_length=64, unique=True)
+    amount_paise = models.PositiveIntegerField()
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.order_id} for {self.invoice}"

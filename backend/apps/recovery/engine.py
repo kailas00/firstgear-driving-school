@@ -2,14 +2,15 @@ import math
 from datetime import timedelta
 
 from django.conf import settings
-from django.db import transaction
-from django.db.models import Q
+from django.db import IntegrityError, transaction
+from django.db.models import Count
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.billing.services import void_extra_hours_bill
 from apps.learners.access import notifiable_parents
 from apps.lessons.models import Lesson
-from apps.lessons.slots import available_vehicles, eligible_instructors
+from apps.lessons.timetable import Timetable, lock_timetable, within_opening_hours
 from apps.notifications.senders import notify_users
 
 from .models import RecoveryOption, RecoveryPlan, Unavailability
@@ -81,151 +82,129 @@ def affected_lessons(unavailability: Unavailability) -> list[Lesson]:
     return list(qs.order_by("start"))
 
 
-def _has_conflict(
-    start, end, vehicle_id, instructor_id, learner_id, tentative: list[tuple], exclude_lesson_id=None
-) -> bool:
-    for t_start, t_end, t_veh, t_inst, t_lrn in tentative:
-        if start < t_end and end > t_start:
-            if t_veh == vehicle_id or t_inst == instructor_id or (learner_id and t_lrn == learner_id):
-                return True
-    overlap = Lesson.objects.filter(
-        status=Lesson.Status.SCHEDULED,
-        start__lt=end,
-        end__gt=start,
-    ).filter(
-        Q(vehicle_id=vehicle_id)
-        | Q(instructor_id=instructor_id)
-        | (Q(learner_id=learner_id) if learner_id else Q(pk__isnull=True))
+# Where to look for a new time: the same hour, up to 3 hours either side, then the next 3 days.
+SHIFTS_MINUTES = (0, 60, -60, 120, -120, 180, -180, 1440, 2880, 4320)
+OPTIONS_PER_LESSON = 3
+TEST_SOON_DAYS = 14
+
+
+def _learners_with_test_soon(lessons) -> set:
+    from apps.licensing.models import LicenceRecord
+
+    today = timezone.localdate()
+    return set(
+        LicenceRecord.objects.filter(
+            learner_id__in=[x.learner_id for x in lessons if x.learner_id],
+            dl_test_date__range=(today, today + timedelta(days=TEST_SOON_DAYS)),
+        ).values_list("learner_id", flat=True)
     )
-    if exclude_lesson_id is not None:
-        # The lesson being moved doesn't clash with itself.
-        overlap = overlap.exclude(pk=exclude_lesson_id)
-    if overlap.exists():
-        return True
-    unavail = Unavailability.objects.filter(
-        active=True,
-        start__lt=end,
-        end__gt=start,
-    ).filter(Q(vehicle_id=vehicle_id) | Q(instructor_id=instructor_id))
-    return unavail.exists()
 
 
-def _priority_key(lesson: Lesson, today) -> tuple:
-    urgent_test = 1
-    if lesson.learner is not None:
-        try:
-            from apps.licensing.models import LicenceRecord
+def _known_vehicles(lessons) -> set:
+    """(learner, vehicle) pairs with at least two finished lessons together."""
+    return set(
+        Lesson.objects.filter(
+            learner_id__in=[x.learner_id for x in lessons if x.learner_id], status=Lesson.Status.COMPLETED
+        )
+        .values("learner_id", "vehicle_id")
+        .annotate(n=Count("id"))
+        .filter(n__gte=2)
+        .values_list("learner_id", "vehicle_id")
+    )
 
-            rec = LicenceRecord.objects.filter(learner=lesson.learner).first()
-            if rec and rec.test_date and 0 <= (rec.test_date - today).days <= 14:
-                urgent_test = 0
-        except Exception:
-            pass
-    return (urgent_test, lesson.start)
+
+def _best_options(table: Timetable, lesson: Lesson, known: set) -> list[dict]:
+    """The best instructor and car for each possible time, then the best few times."""
+    vtype = lesson.vehicle.vehicle_type
+    now = timezone.now()
+    found = []
+    for shift in SHIFTS_MINUTES:
+        start = lesson.start + timedelta(minutes=shift)
+        end = lesson.end + timedelta(minutes=shift)
+        if start <= now or not within_opening_hours(start, end):
+            continue
+        if not table.learner_free(lesson.learner, start, end):
+            continue
+        candidates = []
+        for prof in table.rank_instructors(table.free_instructors(vtype, start, end, lesson.learner), start):
+            for veh in table.free_vehicles(vtype, start, end):
+                score, reasons = _score_option(
+                    same_time=shift == 0,
+                    same_instructor=prof.user_id == lesson.instructor_id,
+                    familiar_vehicle=(lesson.learner_id, veh.id) in known,
+                    shift_minutes=abs(shift),
+                )
+                candidates.append(
+                    {
+                        "new_start": start,
+                        "new_end": end,
+                        "new_vehicle": veh,
+                        "new_instructor": prof.user,
+                        "score": score,
+                        "reasons": reasons,
+                    }
+                )
+        if candidates:
+            found.append(max(candidates, key=lambda c: c["score"]))
+    found.sort(key=lambda c: c["score"], reverse=True)
+    return found[:OPTIONS_PER_LESSON]
 
 
 def generate_recovery_plan(unavailability: Unavailability) -> RecoveryPlan | None:
+    """Suggest up to three new times for every lesson hit by this problem.
+
+    Order matters, because an early lesson can take the last free car. Learners with a
+    test in the next two weeks go first, then whoever has the fewest suitable
+    instructors, then the earliest lesson.
+    """
     lessons = affected_lessons(unavailability)
     if not lessons:
         return None
-    today = timezone.localdate()
-    ordered = sorted(lessons, key=lambda l: _priority_key(l, today))
+    margin = timedelta(minutes=max(SHIFTS_MINUTES))
+    table = Timetable(min(x.start for x in lessons), max(x.end for x in lessons) + margin)
+    urgent, known = _learners_with_test_soon(lessons), _known_vehicles(lessons)
+    lessons.sort(
+        key=lambda x: (
+            x.learner_id not in urgent,
+            len(table.suitable_instructors(x.vehicle.vehicle_type, x.learner)),
+            x.start,
+        )
+    )
+    # These lessons are all moving, so none of them blocks another's new time.
+    for lesson in lessons:
+        table.release(lesson)
 
     with transaction.atomic():
-        plan = RecoveryPlan.objects.create(
-            trigger=unavailability,
-            status=RecoveryPlan.Status.DRAFT,
-        )
-        tentative: list[tuple] = []
-        for lesson in ordered:
-            duration = lesson.end - lesson.start
-            vtype = lesson.vehicle.vehicle_type
-            insts = eligible_instructors(vtype, learner=lesson.learner)
-            vehs = available_vehicles(vtype)
-
-            # Candidate shifts on whole hours: 0, ±1h..±3h, then next 3 days at original time
-            shifts: list[int] = [0]
-            for m in (60, 120, 180):
-                shifts.append(m)
-                shifts.append(-m)
-            for d in range(1, 4):
-                shifts.append(d * 1440)
-
-            found: list[dict] = []
-            for shift_m in shifts:
-                if len(found) >= 3:
-                    break
-                n_start = lesson.start + timedelta(minutes=shift_m)
-                n_end = n_start + duration
-                local = timezone.localtime(n_start)
-                if n_start <= timezone.now() or local.hour < 6 or timezone.localtime(n_end).hour > 20:
-                    continue
-                for prof in insts:
-                    for veh in vehs:
-                        if _has_conflict(
-                            n_start,
-                            n_end,
-                            veh.id,
-                            prof.user_id,
-                            lesson.learner_id,
-                            tentative,
-                            exclude_lesson_id=lesson.id,
-                        ):
-                            continue
-                        familiar = (
-                            lesson.learner is not None
-                            and Lesson.objects.filter(
-                                learner=lesson.learner, vehicle=veh, status=Lesson.Status.COMPLETED
-                            ).count()
-                            >= 2
-                        )
-                        score, reasons = _score_option(
-                            same_time=(shift_m == 0),
-                            same_instructor=(prof.user_id == lesson.instructor_id),
-                            familiar_vehicle=familiar,
-                            shift_minutes=abs(shift_m),
-                        )
-                        found.append(
-                            {
-                                "new_start": n_start,
-                                "new_end": n_end,
-                                "new_vehicle": veh,
-                                "new_instructor": prof.user,
-                                "score": score,
-                                "reasons": reasons,
-                            }
-                        )
-                        if len(found) >= 6:
-                            break
-                    if len(found) >= 6:
-                        break
-
-            found.sort(key=lambda item: item["score"], reverse=True)
-            top = found[:3]
-            for rank, item in enumerate(top, start=1):
-                RecoveryOption.objects.create(
-                    plan=plan,
-                    lesson=lesson,
-                    rank=rank,
-                    new_start=item["new_start"],
-                    new_end=item["new_end"],
-                    new_vehicle=item["new_vehicle"],
-                    new_instructor=item["new_instructor"],
-                    score=item["score"],
-                    reasons=item["reasons"],
-                )
+        plan = RecoveryPlan.objects.create(trigger=unavailability, status=RecoveryPlan.Status.DRAFT)
+        rows = []
+        for lesson in lessons:
+            top = _best_options(table, lesson, known)
+            rows += [
+                RecoveryOption(plan=plan, lesson=lesson, rank=rank, **option)
+                for rank, option in enumerate(top, start=1)
+            ]
             if top:
                 best = top[0]
-                tentative.append(
-                    (
-                        best["new_start"],
-                        best["new_end"],
-                        best["new_vehicle"].id,
-                        best["new_instructor"].id,
-                        lesson.learner_id,
-                    )
+                table.hold(
+                    lesson.id, best["new_start"], best["new_end"],
+                    best["new_instructor"].id, best["new_vehicle"].id, lesson.learner_id,
                 )
+        RecoveryOption.objects.bulk_create(rows)
         return plan
+
+
+def option_still_free(option: RecoveryOption, lesson: Lesson) -> bool:
+    """Has anything changed since the plan was made?"""
+    table = Timetable(option.new_start, option.new_end)
+    table.release(lesson)
+    vtype = lesson.vehicle.vehicle_type
+    start, end = option.new_start, option.new_end
+    return (
+        start > timezone.now()
+        and table.learner_free(lesson.learner, start, end)
+        and any(p.user_id == option.new_instructor_id for p in table.free_instructors(vtype, start, end, lesson.learner))
+        and any(v.id == option.new_vehicle_id for v in table.free_vehicles(vtype, start, end))
+    )
 
 
 def create_unavailability(
@@ -255,89 +234,87 @@ def create_unavailability(
     return unavail, plan
 
 
+class _Stale(Exception):
+    """Rolls back a half-applied plan."""
+
+
 def approve_plan(plan: RecoveryPlan, choices: dict[str, str], actor) -> tuple[bool, list[str]]:
-    """Atomically approve a RecoveryPlan. Returns (ok, stale_lesson_ids)."""
+    """Apply every choice, or none of them. Returns (ok, lessons whose option has gone)."""
+    from apps.lessons.credits import restore_for_school_cancel
+
     if plan.status != RecoveryPlan.Status.DRAFT:
         raise ValueError("Only DRAFT plans can be approved.")
+    allowed = {str(x) for x in plan.options.values_list("lesson_id", flat=True)}
+    allowed |= {str(x.id) for x in affected_lessons(plan.trigger)}
+    if set(map(str, choices)) - allowed:
+        raise ValueError("Some of these lessons are not part of this plan.")
 
-    stale_ids: list[str] = []
-    notifications: list[tuple[list, str]] = []
-
-    with transaction.atomic():
-        for lesson_id, choice in choices.items():
-            if choice == "cancel":
-                continue
-            opt = RecoveryOption.objects.select_for_update().filter(
-                pk=choice, plan=plan, lesson_id=lesson_id
-            ).first()
-            if opt is None:
-                stale_ids.append(str(lesson_id))
-                continue
-            if _has_conflict(
-                opt.new_start,
-                opt.new_end,
-                opt.new_vehicle_id,
-                opt.new_instructor_id,
-                opt.lesson.learner_id,
-                [],
-                exclude_lesson_id=opt.lesson_id,
-            ):
-                opt.stale = True
-                opt.save(update_fields=["stale", "updated_at"])
-                stale_ids.append(str(lesson_id))
-
-        if stale_ids:
-            return False, stale_ids
-
-        for lesson_id, choice in choices.items():
-            lesson = Lesson.objects.select_for_update().select_related(
-                "learner__user", "instructor"
-            ).get(pk=lesson_id)
-            if choice == "cancel":
-                lesson.status = (
-                    Lesson.Status.BREAKDOWN_AFFECTED
-                    if plan.trigger.reason == Unavailability.Reason.BREAKDOWN
-                    else Lesson.Status.SCHOOL_CANCELLED
+    stale: list[str] = []
+    notices: list[tuple[list, str]] = []
+    try:
+        with transaction.atomic():
+            lock_timetable()
+            for lesson_id, choice in choices.items():
+                lesson = (
+                    Lesson.objects.select_for_update(of=("self",))
+                    .select_related("learner__user", "instructor", "vehicle")
+                    .get(pk=lesson_id)
                 )
-                lesson.save(update_fields=["status", "updated_at"])
-                try:
-                    from apps.lessons.credits import restore_for_school_cancel
-
+                if lesson.status != Lesson.Status.SCHEDULED:
+                    stale.append(str(lesson_id))
+                    continue
+                if choice == "cancel":
+                    broke = plan.trigger.reason == Unavailability.Reason.BREAKDOWN
+                    lesson.status = (
+                        Lesson.Status.BREAKDOWN_AFFECTED if broke else Lesson.Status.SCHOOL_CANCELLED
+                    )
+                    lesson.save(update_fields=["status", "updated_at"])
                     restore_for_school_cancel(lesson, "Recovery plan cancellation", actor=actor)
-                except Exception:
-                    pass
-                msg = "FirstGear: Your upcoming lesson was cancelled due to a school schedule change. Your credit has been restored."
-            else:
-                opt = RecoveryOption.objects.select_related("new_vehicle", "new_instructor").get(
-                    pk=choice, plan=plan, lesson=lesson
-                )
-                opt.chosen = True
-                opt.save(update_fields=["chosen", "updated_at"])
-                lesson.start = opt.new_start
-                lesson.end = opt.new_end
-                lesson.vehicle = opt.new_vehicle
-                lesson.instructor = opt.new_instructor
-                lesson.status = Lesson.Status.SCHEDULED
-                lesson.save(
-                    update_fields=["start", "end", "vehicle", "instructor", "status", "updated_at"]
-                )
-                local_t = timezone.localtime(opt.new_start).strftime("%d %b, %I:%M %p")
-                msg = f"FirstGear: Your lesson has been rescheduled to {local_t}."
+                    void_extra_hours_bill(lesson, actor=actor)
+                    msg = (
+                        "FirstGear: Your upcoming lesson was cancelled due to a school schedule change. "
+                        "Your credit has been restored."
+                    )
+                else:
+                    opt = plan.options.select_related("new_vehicle", "new_instructor").filter(
+                        pk=choice, lesson_id=lesson_id
+                    ).first()
+                    if opt is None or not option_still_free(opt, lesson) or not _move_to(lesson, opt):
+                        stale.append(str(lesson_id))
+                        continue
+                    when = timezone.localtime(opt.new_start).strftime("%d %b, %I:%M %p")
+                    msg = f"FirstGear: Your lesson has been rescheduled to {when}."
+                people = []
+                if lesson.learner is not None:
+                    people = [lesson.learner.user, *notifiable_parents(lesson.learner)]
+                notices.append(([*people, lesson.instructor], msg))
+            if stale:
+                raise _Stale
 
-            people = []
-            if lesson.learner is not None:
-                people = [lesson.learner.user, *notifiable_parents(lesson.learner)]
-            if lesson.instructor:
-                people.append(lesson.instructor)
-            notifications.append((people, msg))
-
-        plan.status = RecoveryPlan.Status.APPROVED
-        plan.approved_by = actor
-        plan.approved_at = timezone.now()
-        plan.choices_json = choices
-        plan.save(update_fields=["status", "approved_by", "approved_at", "choices_json", "updated_at"])
-
-        transaction.on_commit(
-            lambda: [notify_users(ps, m, subject="Change to your lesson") for ps, m in notifications]
+            plan.status = RecoveryPlan.Status.APPROVED
+            plan.approved_by = actor
+            plan.approved_at = timezone.now()
+            plan.choices_json = choices
+            plan.save(update_fields=["status", "approved_by", "approved_at", "choices_json", "updated_at"])
+            transaction.on_commit(
+                lambda: [notify_users(ps, m, subject="Change to your lesson") for ps, m in notices]
+            )
+    except _Stale:
+        plan.options.filter(pk__in=[c for lid, c in choices.items() if str(lid) in stale and c != "cancel"]).update(
+            stale=True
         )
+        return False, stale
     return True, []
+
+
+def _move_to(lesson: Lesson, opt: RecoveryOption) -> bool:
+    lesson.start, lesson.end = opt.new_start, opt.new_end
+    lesson.vehicle, lesson.instructor = opt.new_vehicle, opt.new_instructor
+    try:
+        with transaction.atomic():
+            lesson.save(update_fields=["start", "end", "vehicle", "instructor", "updated_at"])
+            opt.chosen = True
+            opt.save(update_fields=["chosen", "updated_at"])
+    except IntegrityError:
+        return False
+    return True

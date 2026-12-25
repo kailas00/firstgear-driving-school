@@ -19,6 +19,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.core.permissions import HasRole, ReadRolesWriteRoles
 from apps.lessons.models import Lesson
+from apps.lessons.timetable import lock_timetable
 
 from apps.core.audit import log_audit
 
@@ -114,6 +115,7 @@ class BreakdownViewSet(viewsets.GenericViewSet):
 
         now = timezone.now()
         with transaction.atomic():
+            lock_timetable()
             breakdown = Breakdown.objects.create(
                 vehicle=vehicle,
                 reported_by=request.user,
@@ -124,23 +126,20 @@ class BreakdownViewSet(viewsets.GenericViewSet):
             )
             vehicle.status = Vehicle.Status.BROKEN_DOWN
             vehicle.save(update_fields=["status", "updated_at"])
-            try:
-                from datetime import timedelta
+            from datetime import timedelta
 
-                from apps.recovery.engine import FAR_FUTURE_DAYS, create_unavailability
-                from apps.recovery.models import Unavailability
+            from apps.recovery.engine import FAR_FUTURE_DAYS, create_unavailability
+            from apps.recovery.models import Unavailability
 
-                _, plan = create_unavailability(
-                    resource_type=Unavailability.ResourceType.VEHICLE,
-                    vehicle=vehicle,
-                    start=now,
-                    end=now + timedelta(days=FAR_FUTURE_DAYS),
-                    reason=Unavailability.Reason.BREAKDOWN,
-                    source_ref=f"breakdown:{breakdown.id}",
-                    created_by=request.user,
-                )
-            except Exception:
-                plan = None
+            _, plan = create_unavailability(
+                resource_type=Unavailability.ResourceType.VEHICLE,
+                vehicle=vehicle,
+                start=now,
+                end=now + timedelta(days=FAR_FUTURE_DAYS),
+                reason=Unavailability.Reason.BREAKDOWN,
+                source_ref=f"breakdown:{breakdown.id}",
+                created_by=request.user,
+            )
 
             # Smart rescheduling: stop the lesson running now, move the rest by itself.
             from apps.recovery.smart import auto_apply, stop_current_lesson
@@ -177,8 +176,10 @@ class BreakdownViewSet(viewsets.GenericViewSet):
             breakdown.status = Breakdown.Status.RESOLVED
             breakdown.resolved_at = timezone.now()
             breakdown.save(update_fields=["status", "resolved_at", "updated_at"])
-            breakdown.vehicle.status = Vehicle.Status.AVAILABLE
-            breakdown.vehicle.save(update_fields=["status", "updated_at"])
+            still_broken = breakdown.vehicle.breakdowns.exclude(status=Breakdown.Status.RESOLVED).exists()
+            if not still_broken:
+                breakdown.vehicle.status = Vehicle.Status.AVAILABLE
+                breakdown.vehicle.save(update_fields=["status", "updated_at"])
             # Put the car back in the booking pool: end its "off the road" block.
             from apps.recovery.models import Unavailability
 

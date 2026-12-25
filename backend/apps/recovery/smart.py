@@ -7,15 +7,18 @@
    time (or for staff); the learner is told the options are in the app.
 """
 
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.utils import timezone
 
 from apps.core.audit import log_audit
+from apps.billing.services import void_extra_hours_bill
 from apps.learners.access import notifiable_parents
+from apps.lessons.credits import restore_for_school_cancel
 from apps.lessons.models import Lesson
+from apps.lessons.timetable import lock_timetable
 from apps.notifications.senders import notify_users
 
-from .engine import _has_conflict
+from .engine import _move_to, affected_lessons, option_still_free
 from .models import RecoveryOption, RecoveryPlan
 
 
@@ -36,24 +39,20 @@ def stop_current_lesson(vehicle, actor, now=None) -> list[Lesson]:
     ):
         lesson.status = Lesson.Status.BREAKDOWN_AFFECTED
         lesson.save(update_fields=["status", "updated_at"])
-        try:
-            from apps.lessons.credits import restore_for_school_cancel
-
-            restore_for_school_cancel(lesson, "Car broke down during the lesson", actor=actor)
-        except Exception:
-            pass
+        restore_for_school_cancel(lesson, "Car broke down during the lesson", actor=actor)
+        void_extra_hours_bill(lesson, actor=actor)
         _tell(lesson, "FirstGear: Your lesson was stopped because the car broke down. Your hours are back; book a new time in the app.")
         stopped.append(lesson)
     return stopped
 
 
+@transaction.atomic
 def auto_apply(plan: RecoveryPlan | None, actor) -> dict:
     """Make every same-time swap the plan found; return what was moved and what still needs a new time."""
     moved, needs_time = [], []
     if plan is None:
         return {"moved": moved, "needs_new_time": needs_time}
-    from .engine import affected_lessons
-
+    lock_timetable()
     for lesson in affected_lessons(plan.trigger):
         options = [
             o
@@ -62,19 +61,7 @@ def auto_apply(plan: RecoveryPlan | None, actor) -> dict:
         ]
         done = False
         for opt in options:
-            if _has_conflict(
-                opt.new_start, opt.new_end, opt.new_vehicle_id, opt.new_instructor_id,
-                lesson.learner_id, [], exclude_lesson_id=lesson.id,
-            ):
-                continue
-            try:
-                with transaction.atomic():
-                    lesson.vehicle = opt.new_vehicle
-                    lesson.instructor = opt.new_instructor
-                    lesson.save(update_fields=["vehicle", "instructor", "updated_at"])
-                    opt.chosen = True
-                    opt.save(update_fields=["chosen", "updated_at"])
-            except IntegrityError:
+            if not option_still_free(opt, lesson) or not _move_to(lesson, opt):
                 continue
             when = timezone.localtime(lesson.start).strftime("%d %b, %I:%M %p")
             _tell(

@@ -5,13 +5,14 @@ from django.db.models import Avg
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.fleet.models import Breakdown, Vehicle
+from apps.fleet.models import Vehicle
 from apps.learners.access import notifiable_parents
 from apps.learners.models import Enrollment
 from apps.notifications.senders import notify_users
 
 from .models import Lesson, LessonReport, SkillRating
-from .slots import MAX_HOURS, MIN_HOURS, available_vehicles, eligible_instructors, lesson_hours
+from .slots import MAX_HOURS, MIN_HOURS, lesson_hours
+from .timetable import INSTRUCTOR, VEHICLE, Timetable, last_pairing, lock_timetable, shift_covers, within_opening_hours
 
 EXTRA_LESSON_FEE_PAISE = 45000  # Rs. 450 per extra hour
 LATE_CANCEL_WINDOW = timedelta(hours=3)
@@ -49,16 +50,18 @@ def sync_enrollment_used(enrollment: Enrollment) -> int:
 
 
 def _resolve_enrollment(
-    learner, kind: str, explicit_enrollment=None, hours: int = MIN_HOURS
+    learner, kind: str, vehicle_type: str, explicit_enrollment=None, hours: int = MIN_HOURS
 ) -> tuple[Enrollment | None, int]:
     enrollment = explicit_enrollment or (
-        Enrollment.objects.filter(learner=learner, status=Enrollment.Status.ACTIVE)
+        Enrollment.objects.filter(
+            learner=learner, status=Enrollment.Status.ACTIVE, course__vehicle_type=vehicle_type
+        )
         .order_by("-start_date")
         .first()
     )
     if kind == Lesson.Kind.REGULAR:
         if enrollment is None:
-            raise BookingError("No active enrollment found for this learner.")
+            raise BookingError(f"This learner has no active {vehicle_type.lower()} course.")
         sync_enrollment_used(enrollment)
         booked = hours_used(enrollment, statuses=COUNTED_STATUSES + (Lesson.Status.SCHEDULED,))
         left = enrollment.lessons_total - booked
@@ -95,57 +98,68 @@ def book_lesson(
         raise BookingError(f"A session can be {MIN_HOURS} to {MAX_HOURS} hours long.")
 
     end = start + timedelta(hours=hours)
-    resolved_enrollment, extra_fee = _resolve_enrollment(learner, kind, enrollment, hours)
+    if not within_opening_hours(start, end):
+        raise BookingError("Lessons run between 6 am and 8 pm. Pick a time inside those hours.")
 
-    if instructor is None:
-        from .balance import least_busy
+    with transaction.atomic():
+        # Everything below is checked under this lock, so a double click or two open
+        # tabs can't spend the same course hour twice.
+        lock_timetable()
+        resolved_enrollment, extra_fee = _resolve_enrollment(learner, kind, vehicle_type, enrollment, hours)
+        table = Timetable(start, end)
+        if not table.learner_free(learner, start, end):
+            raise SlotTaken("This learner already has a lesson at that time.")
+        last_instructor, last_vehicle = last_pairing(learner)
+        profile = _pick_instructor(table, instructor, vehicle_type, learner, start, end, last_instructor)
+        vehicle = _pick_vehicle(table, vehicle, vehicle_type, profile, start, end, last_vehicle)
+        return _create_lesson(
+            learner, resolved_enrollment, profile.user, vehicle, start, end, kind, extra_fee,
+            pickup_required, pickup_address, actor,
+        )
 
-        free = []
-        for prof in eligible_instructors(vehicle_type, learner=learner):
-            busy = Lesson.objects.filter(
-                instructor=prof.user,
-                status=Lesson.Status.SCHEDULED,
-                start__lt=end,
-                end__gt=start,
-            ).exists()
-            if not busy and not _instructor_blocked(prof.user, start, end):
-                free.append(prof.user)
-        # Spread the work: the instructor with the fewest hours that day gets it.
-        instructor = least_busy(free, start)
-        if instructor is None:
+
+def _pick_instructor(table, wanted, vehicle_type, learner, start, end, last_instructor):
+    if wanted is None:
+        free = table.free_instructors(vehicle_type, start, end, learner)
+        if not free:
             raise SlotTaken("No free instructor available for that slot.")
-    elif learner.prefers_female_instructor and instructor.gender != User.Gender.FEMALE:
-        raise BookingError("This learner prefers a female instructor.")
+        return table.rank_instructors(free, start, last_instructor)[0]
+    profile = next((p for p in table.profiles if p.user_id == wanted.id), None)
+    if profile is None:
+        raise BookingError("This instructor isn't taking lessons.")
+    problem = table.instructor_mismatch(profile, vehicle_type, learner)
+    if problem:
+        raise BookingError(problem)
+    if not shift_covers(profile.shift, start, end):
+        raise BookingError("That time is outside this instructor's shift.")
+    if not table.is_free(INSTRUCTOR, profile.user_id, start, end):
+        raise SlotTaken("This instructor is busy or on leave at that time.")
+    return profile
 
-    if vehicle is None:
-        veh_candidates = list(available_vehicles(vehicle_type))
-        prof = getattr(instructor, "instructor_profile", None)
-        if prof is not None and prof.assigned_vehicle_id:
-            veh_candidates.sort(key=lambda v: 0 if v.id == prof.assigned_vehicle_id else 1)
-        for veh in veh_candidates:
-            busy = Lesson.objects.filter(
-                vehicle=veh,
-                status=Lesson.Status.SCHEDULED,
-                start__lt=end,
-                end__gt=start,
-            ).exists()
-            if not busy:
-                vehicle = veh
-                break
-        if vehicle is None:
+
+def _pick_vehicle(table, wanted, vehicle_type, profile, start, end, last_vehicle):
+    if wanted is None:
+        free = table.free_vehicles(vehicle_type, start, end)
+        if not free:
             raise SlotTaken("No available vehicle for that slot.")
-    else:
-        if vehicle.status != Vehicle.Status.AVAILABLE or Breakdown.objects.filter(
-            vehicle=vehicle,
-            status__in=[Breakdown.Status.OPEN, Breakdown.Status.IN_PROGRESS],
-        ).exists():
-            raise BookingError("Selected vehicle is not available.")
+        return table.rank_vehicles(free, profile, last_vehicle)[0]
+    if wanted.vehicle_type != vehicle_type:
+        raise BookingError(f"{wanted.name} is not a {vehicle_type.lower()}.")
+    if wanted.id not in {v.id for v in table.vehicles}:
+        raise BookingError("Selected vehicle is not available.")
+    if not table.is_free(VEHICLE, wanted.id, start, end):
+        raise SlotTaken("This vehicle is booked or in service at that time.")
+    return wanted
 
+
+def _create_lesson(
+    learner, enrollment, instructor, vehicle, start, end, kind, extra_fee, pickup_required, pickup_address, actor
+) -> Lesson:
     try:
         with transaction.atomic():
             lesson = Lesson.objects.create(
                 learner=learner,
-                enrollment=resolved_enrollment,
+                enrollment=enrollment,
                 instructor=instructor,
                 vehicle=vehicle,
                 start=start,
@@ -156,13 +170,17 @@ def book_lesson(
                 pickup_required=pickup_required,
                 pickup_address=pickup_address or learner.pickup_address,
             )
-            if lesson.kind == Lesson.Kind.REGULAR and resolved_enrollment is not None:
+            if lesson.kind == Lesson.Kind.REGULAR and enrollment is not None:
                 from .credits import CreditEntry, reserve
 
                 if CreditEntry.objects.filter(
-                    enrollment=resolved_enrollment, kind=CreditEntry.Kind.GRANT
+                    enrollment=enrollment, kind=CreditEntry.Kind.GRANT
                 ).exists():
                     reserve(lesson, actor=actor)
+            if lesson.kind == Lesson.Kind.EXTRA:
+                from apps.billing.services import bill_extra_hours
+
+                bill_extra_hours(lesson, actor=actor)
             if lesson.learner is not None:
                 local_s = timezone.localtime(lesson.start)
                 msg = (
@@ -178,39 +196,34 @@ def book_lesson(
         raise SlotTaken("That slot is already taken.") from exc
 
 
-def _instructor_blocked(user, start, end) -> bool:
-    from apps.recovery.models import Unavailability
-
-    return Unavailability.objects.filter(
-        active=True, instructor=user, start__lt=end, end__gt=start
-    ).exists()
-
-
 def cancel_lesson(lesson: Lesson, *, actor=None, now=None) -> Lesson:
-    if now is None:
-        now = timezone.now()
-    if lesson.status != Lesson.Status.SCHEDULED:
-        raise BookingError("Only scheduled lessons can be cancelled.")
-
-    is_late = (lesson.start - now) < LATE_CANCEL_WINDOW
-    lesson.status = Lesson.Status.LATE_CANCELLED if is_late else Lesson.Status.CANCELLED
-    lesson.save(update_fields=["status", "updated_at"])
-    if lesson.kind != Lesson.Kind.TRIAL and lesson.enrollment is not None:
-        from .credits import forfeit, release
-
-        if is_late:
-            forfeit(lesson, "Cancelled within cutoff window", actor=actor)
-        else:
-            release(lesson, "Cancelled before cutoff window", actor=actor)
-    if lesson.enrollment is not None:
-        sync_enrollment_used(lesson.enrollment)
-    # The freed time goes to the first learner waiting for that day.
-    from django.db import transaction
-
+    from .credits import forfeit, release
     from .waitlist import fill_from_waitlist
 
-    day = timezone.localtime(lesson.start).date()
-    transaction.on_commit(lambda: fill_from_waitlist(day), robust=True)
+    now = now or timezone.now()
+    with transaction.atomic():
+        # Lock the row so pressing cancel twice can't return the hours twice.
+        locked = Lesson.objects.select_for_update().get(pk=lesson.pk)
+        if locked.status != Lesson.Status.SCHEDULED:
+            raise BookingError("Only scheduled lessons can be cancelled.")
+        is_late = (locked.start - now) < LATE_CANCEL_WINDOW
+        locked.status = Lesson.Status.LATE_CANCELLED if is_late else Lesson.Status.CANCELLED
+        locked.save(update_fields=["status", "updated_at"])
+        if locked.kind != Lesson.Kind.TRIAL and locked.enrollment is not None:
+            if is_late:
+                forfeit(locked, "Cancelled within cutoff window", actor=actor)
+            else:
+                release(locked, "Cancelled before cutoff window", actor=actor)
+        if locked.kind == Lesson.Kind.EXTRA and not is_late:
+            from apps.billing.services import void_extra_hours_bill
+
+            void_extra_hours_bill(locked, actor=actor)
+        if locked.enrollment is not None:
+            sync_enrollment_used(locked.enrollment)
+        # The freed time goes to the first learner waiting for that day.
+        day = timezone.localtime(locked.start).date()
+        transaction.on_commit(lambda: fill_from_waitlist(day), robust=True)
+    lesson.refresh_from_db()
     return lesson
 
 
@@ -279,6 +292,8 @@ def submit_report(
         raise BookingError("Cannot submit a report for a future lesson.")
     if LessonReport.objects.filter(lesson=lesson).exists():
         raise BookingError("A report has already been submitted for this lesson.")
+    if lesson.status not in (Lesson.Status.SCHEDULED, Lesson.Status.ATTENDED):
+        raise BookingError("This lesson didn't take place, so it can't have a report.")
 
     with transaction.atomic():
         report = LessonReport.objects.create(

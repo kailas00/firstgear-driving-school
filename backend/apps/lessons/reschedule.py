@@ -6,7 +6,7 @@ the learner picks one of the suggested times, or staff pick one for them.
 
 from datetime import timedelta
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
 
@@ -16,6 +16,7 @@ from apps.notifications.senders import notify_users
 
 from .models import Lesson
 from .slots import find_slots, lesson_hours
+from .timetable import lock_timetable
 
 SEARCH_DAYS = 7
 SUGGESTIONS = 3
@@ -54,7 +55,7 @@ def suggest_times(lesson, *, now=None, limit=SUGGESTIONS) -> list[dict]:
     found = []
     for d in range(SEARCH_DAYS):
         day = first_day + timedelta(days=d)
-        for slot in find_slots(day, vtype, lesson.learner, hours=hours, now=now):
+        for slot in find_slots(day, vtype, lesson.learner, hours=hours, now=now, moving=lesson):
             found.append(slot)
     original = lesson.start.timestamp()
 
@@ -82,27 +83,34 @@ def move_lesson(lesson, new_start, *, now=None) -> Lesson:
         raise MoveError("Only upcoming lessons can be moved.")
     if new_start <= now:
         raise MoveError("Pick a time in the future.")
-    hours = lesson_hours(lesson.start, lesson.end)
-    day = timezone.localtime(new_start).date()
-    slot = next(
-        (
-            s
-            for s in find_slots(day, lesson.vehicle.vehicle_type, lesson.learner, hours=hours, now=now)
-            if s["start"] == new_start.isoformat() or _same_instant(s["start"], new_start)
-        ),
-        None,
-    )
-    if slot is None:
-        raise MoveError("That time isn't free any more. Pick another one.")
     with transaction.atomic():
+        lock_timetable()
         lesson = Lesson.objects.select_for_update().get(pk=lesson.pk)
         if lesson.status != Lesson.Status.SCHEDULED:
             raise MoveError("Only upcoming lessons can be moved.")
+        hours = lesson_hours(lesson.start, lesson.end)
+        day = timezone.localtime(new_start).date()
+        slot = next(
+            (
+                s
+                for s in find_slots(
+                    day, lesson.vehicle.vehicle_type, lesson.learner, hours=hours, now=now, moving=lesson
+                )
+                if _same_instant(s["start"], new_start)
+            ),
+            None,
+        )
+        if slot is None:
+            raise MoveError("That time isn't free any more. Pick another one.")
         lesson.start = new_start
         lesson.end = new_start + timedelta(hours=hours)
         lesson.instructor_id = slot["instructor_id"]
         lesson.vehicle_id = slot["vehicle_id"]
-        lesson.save(update_fields=["start", "end", "instructor", "vehicle", "updated_at"])
+        try:
+            with transaction.atomic():
+                lesson.save(update_fields=["start", "end", "instructor", "vehicle", "updated_at"])
+        except IntegrityError as exc:
+            raise MoveError("That time isn't free any more. Pick another one.") from exc
         when = timezone.localtime(new_start).strftime("%d %b, %I:%M %p")
         msg = f"FirstGear: Your lesson is now on {when}."
         if lesson.learner:

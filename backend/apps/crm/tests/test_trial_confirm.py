@@ -6,7 +6,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from apps.accounts.models import User
+from apps.accounts.models import InstructorProfile, User
 from apps.crm.intake import intake
 from apps.crm.models import Enquiry, TrialRequest, TrialWindow
 from apps.crm.trials import InvalidAssignment, SlotTaken, confirm, request_trial
@@ -32,6 +32,7 @@ class TrialConfirmTests(TestCase):
             phone="+919955000002",
             role=User.Role.INSTRUCTOR,
         )
+        InstructorProfile.objects.create(user=self.inst1, teaches_car=True)
         self.inst2 = User.objects.create_user(
             username="inst2_tc",
             password="TestPassword!123",
@@ -39,6 +40,7 @@ class TrialConfirmTests(TestCase):
             phone="+919955000003",
             role=User.Role.INSTRUCTOR,
         )
+        InstructorProfile.objects.create(user=self.inst2, teaches_car=True)
         self.car = Vehicle.objects.create(
             name="Car TC",
             registration_number="MH12TC0001",

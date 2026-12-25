@@ -64,8 +64,6 @@ class InvoiceSerializer(serializers.ModelSerializer):
             "total_paise",
             "paid_paise",
             "balance_paise",
-            "razorpay_link_id",
-            "razorpay_link_url",
             "created_at",
         ]
         read_only_fields = fields

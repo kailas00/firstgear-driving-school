@@ -176,6 +176,30 @@ def cancel(trial_request: TrialRequest, *, actor=None) -> None:
         )
 
 
+def _check_free(instructor, vehicle, start, end) -> None:
+    """Trials follow the same timetable rules as paid lessons."""
+    from apps.lessons.timetable import INSTRUCTOR, VEHICLE, Timetable, shift_covers
+
+    table = Timetable(start, end)
+    profile = next((p for p in table.profiles if p.user_id == instructor.id), None)
+    if profile is None:
+        raise InvalidAssignment("This instructor isn't taking lessons.")
+    problem = table.instructor_mismatch(profile, vehicle.vehicle_type)
+    if problem:
+        raise InvalidAssignment(problem)
+    if not shift_covers(profile.shift, start, end):
+        raise InvalidAssignment("That time is outside this instructor's shift.")
+    if vehicle.id not in {v.id for v in table.vehicles}:
+        raise InvalidAssignment("That vehicle is off the road.")
+    if not (
+        table.is_free(INSTRUCTOR, instructor.id, start, end) and table.is_free(VEHICLE, vehicle.id, start, end)
+    ):
+        raise SlotTaken(
+            "That vehicle or instructor already has a lesson at this time. "
+            "Pick another vehicle or instructor."
+        )
+
+
 def confirm(
     trial_request: TrialRequest,
     *,
@@ -189,7 +213,10 @@ def confirm(
         raise InvalidAssignment(
             f"Vehicle must be a {trial_request.window.vehicle_type.lower()}."
         )
+    from apps.lessons.timetable import lock_timetable
+
     with transaction.atomic():
+        lock_timetable()
         locked = TrialRequest.objects.select_for_update().get(pk=trial_request.pk)
         if locked.status != TrialRequest.Status.REQUESTED:
             raise InvalidAssignment("Only requested trials can be confirmed.")
@@ -206,6 +233,7 @@ def confirm(
             else 45
         )
         end = start + timedelta(minutes=minutes)
+        _check_free(instructor, vehicle, start, end)
 
         try:
             with transaction.atomic():
@@ -283,7 +311,10 @@ def book_by_staff(
     actor=None,
     today: date | None = None,
 ) -> Lesson:
+    from apps.lessons.timetable import lock_timetable
+
     with transaction.atomic():
+        lock_timetable()
         trial_req = request_trial(
             enquiry,
             window,

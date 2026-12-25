@@ -9,6 +9,7 @@ from django.utils import timezone
 from fpdf import FPDF
 
 from apps.accounts.models import InstructorProfile
+from apps.core.audit import log_audit
 from apps.core.models import AuditLog
 from apps.lessons.models import Lesson
 
@@ -45,6 +46,28 @@ def compute_gst_paise(amount_paise: int, gst_rate_bp: int) -> int:
 def invoice_paid_paise(invoice: Invoice) -> int:
     total = invoice.payments.aggregate(total=Sum("amount_paise"))["total"]
     return int(total or 0)
+
+
+def balance_paise(invoice: Invoice) -> int:
+    return max(0, invoice.total_paise - invoice_paid_paise(invoice))
+
+
+def due_now_paise(invoice: Invoice) -> int:
+    """What to pay next: the first open instalment, or the whole balance."""
+    balance = balance_paise(invoice)
+    if invoice.enrollment_id is None:
+        return balance
+    paid, needed = invoice_paid_paise(invoice), 0
+    for inst in ordered_instalments(invoice.enrollment):
+        needed += inst.amount_paise
+        if paid < needed:
+            return min(balance, needed - paid)
+    return balance
+
+
+def ordered_instalments(enrollment) -> list[InstalmentDue]:
+    first = InstalmentDue.DueStage.ON_JOINING
+    return sorted(enrollment.instalments.all(), key=lambda i: (i.due_stage != first, i.created_at))
 
 
 def recompute_invoice_totals(invoice: Invoice) -> Invoice:
@@ -145,6 +168,43 @@ def create_enrollment_invoice(
         return inv
 
 
+def bill_extra_hours(lesson, *, actor=None) -> Invoice:
+    """Extra hours are outside the course, so they get their own bill."""
+    from apps.lessons.slots import lesson_hours
+
+    hours = lesson_hours(lesson.start, lesson.end)
+    course = lesson.enrollment.course if lesson.enrollment_id else None
+    with transaction.atomic():
+        inv = Invoice.objects.create(
+            number=next_invoice_number(),
+            learner=lesson.learner,
+            lesson=lesson,
+            status=Invoice.Status.ISSUED,
+            issued_at=timezone.now(),
+        )
+        InvoiceLine.objects.create(
+            invoice=inv,
+            description=f"Extra driving hours on {timezone.localtime(lesson.start):%d %b %Y}",
+            kind=InvoiceLine.Kind.SCHOOL_FEE,
+            quantity=hours,
+            unit_price_paise=lesson.extra_fee_paise // hours,
+            gst_rate_bp=course.gst_rate_bp if course else 1800,
+        )
+        return recompute_invoice_totals(inv)
+
+
+def void_extra_hours_bill(lesson, *, actor=None) -> None:
+    """A lesson cancelled in good time costs nothing. Money already paid needs a person."""
+    for inv in Invoice.objects.filter(lesson=lesson).exclude(status=Invoice.Status.VOID):
+        if invoice_paid_paise(inv) > 0:
+            log_audit(
+                actor, "PAYMENT_NEEDS_REFUND", "Invoice", str(inv.id), metadata={"lesson_id": str(lesson.id)}
+            )
+            continue
+        inv.status = Invoice.Status.VOID
+        inv.save(update_fields=["status", "updated_at"])
+
+
 def fees_cleared(learner) -> bool:
     """Public billing hook checked by licensing before booking a driving test."""
     if InstalmentDue.objects.filter(enrollment__learner=learner, is_paid=False).exists():
@@ -161,7 +221,7 @@ def _sync_instalments(invoice: Invoice) -> None:
         return
     paid = invoice_paid_paise(invoice)
     cumulative = 0
-    for inst in invoice.enrollment.instalments.order_by("due_stage", "created_at"):
+    for inst in ordered_instalments(invoice.enrollment):
         cumulative += inst.amount_paise
         should_be_paid = paid >= cumulative
         if inst.is_paid != should_be_paid:
@@ -242,7 +302,7 @@ def reverse_payment(
 
 
 def generate_upi_uri(invoice: Invoice) -> tuple[str, int]:
-    balance = max(0, invoice.total_paise - invoice_paid_paise(invoice))
+    balance = balance_paise(invoice)
     rupees = f"{Decimal(balance) / Decimal(100):.2f}"
     query = urlencode(
         {

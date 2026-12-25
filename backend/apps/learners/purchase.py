@@ -8,6 +8,7 @@ from apps.billing.services import (
     compute_gst_paise,
     create_enrollment_invoice,
     invoice_paid_paise,
+    ordered_instalments,
 )
 from apps.core.audit import log_audit
 from apps.courses.models import Course
@@ -144,7 +145,7 @@ def pending_summary(learner):
     if invoice is None:
         return None
     paid = invoice_paid_paise(invoice)
-    instalments = list(enrollment.instalments.order_by("due_stage", "created_at"))
+    instalments = ordered_instalments(enrollment)
     required = _required_paise(invoice)
     return {
         "enrollment_id": str(enrollment.id),

@@ -3,7 +3,7 @@ from datetime import date, time
 from django.test import TestCase
 from django.utils import timezone
 
-from apps.accounts.models import User
+from apps.accounts.models import InstructorProfile, User
 from apps.crm.conversion import ConversionError, convert
 from apps.crm.intake import intake
 from apps.crm.models import Enquiry, TrialWindow
@@ -30,6 +30,7 @@ class ConversionTests(TestCase):
             phone="+919966000002",
             role=User.Role.INSTRUCTOR,
         )
+        InstructorProfile.objects.create(user=self.instructor, teaches_car=True)
         self.car = Vehicle.objects.create(
             name="Car CV",
             registration_number="MH12CV0001",
