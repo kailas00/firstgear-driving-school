@@ -99,9 +99,9 @@ function TeamContent() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-semibold tracking-tight">Team & staff IDs</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">Logins</h1>
         <p className="text-sm text-muted-foreground">
-          Only the Owner/Admin can create staff or instructor logins, reset passwords, or disable access.
+          Give staff and instructors a login, reset a password or switch someone off.
         </p>
       </div>
 

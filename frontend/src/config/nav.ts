@@ -1,212 +1,155 @@
 import type { Role } from "@/lib/types";
 
 export type NavIconKey =
-  | "dashboard"
-  | "inbox"
-  | "report"
-  | "trialWindows"
-  | "myTrials"
-  | "today"
+  | "home"
+  | "enquiries"
+  | "trials"
   | "schedule"
-  | "billing"
-  | "licences"
-  | "practice"
-  | "documents"
-  | "tracking"
-  | "audit"
   | "learners"
-  | "courses"
-  | "vehicles"
-  | "instructors"
-  | "maintenance"
-  | "recovery"
+  | "fees"
+  | "cars"
+  | "map"
+  | "people"
   | "reports"
-  | "guardians"
-  | "team";
+  | "courses"
+  | "practice"
+  | "licence"
+  | "parents"
+  | "timeOff"
+  | "pay";
+
+export interface NavTab {
+  label: string;
+  href: string;
+  /** Leave out to show it to everyone who has the section. */
+  roles?: readonly Role[];
+}
 
 export interface NavItem {
   label: string;
-  href: string;
-  description: string;
   icon: NavIconKey;
+  href: string;
+  /** Pages that belong together share one menu entry and show as tabs on the page. */
+  tabs?: readonly NavTab[];
 }
 
-const DASHBOARD: NavItem = {
-  label: "Dashboard",
-  href: "/dashboard",
-  description: "Your main screen.",
-  icon: "dashboard",
-};
-
-const INBOX: NavItem = {
-  label: "Inbox",
-  href: "/crm",
-  description: "People who asked about lessons. Reply to them here.",
-  icon: "inbox",
-};
-
-const TRIAL_WINDOWS: NavItem = {
-  label: "Trial times",
-  href: "/crm/trial-windows",
-  description: "Set the times when free trial lessons can be booked.",
-  icon: "trialWindows",
-};
-
-const MY_TRIALS: NavItem = {
-  label: "My trials",
-  href: "/crm/my-trials",
-  description: "Free trial lessons you are teaching. Say how each went.",
-  icon: "myTrials",
-};
-
-const TODAY: NavItem = {
-  label: "Today",
-  href: "/today",
-  description: "Your lessons today. Start pickup and mark skills.",
-  icon: "today",
-};
-
-const SCHEDULE: NavItem = {
-  label: "Schedule",
-  href: "/schedule",
-  description: "Book, move or cancel driving lessons.",
-  icon: "schedule",
-};
-
-const BILLING: NavItem = {
-  label: "Fees",
-  href: "/billing",
-  description: "Fees: who has paid and who still owes.",
-  icon: "billing",
-};
-
-const LICENCES: NavItem = {
-  label: "Licences",
+const HOME: NavItem = { label: "Home", href: "/dashboard", icon: "home" };
+const FEES: NavItem = { label: "Fees", href: "/billing", icon: "fees" };
+const LESSONS: NavItem = { label: "Lessons", href: "/schedule", icon: "schedule" };
+const MAP: NavItem = { label: "Live map", href: "/tracking", icon: "map" };
+const LICENCE: NavItem = {
+  label: "Licence",
   href: "/licences",
-  description: "Licence steps, test dates and deadlines.",
-  icon: "licences",
-};
-
-const PRACTICE: NavItem = {
-  label: "Practice",
-  href: "/practice",
-  description: "Practice questions for the licence test.",
-  icon: "practice",
-};
-
-const DOCUMENTS: NavItem = {
-  label: "Documents",
-  href: "/documents",
-  description: "ID and photos, stored safely.",
-  icon: "documents",
-};
-
-const TRACKING: NavItem = {
-  label: "Live map",
-  href: "/tracking",
-  description: "See the pickup car on a map.",
-  icon: "tracking",
-};
-
-const AUDIT: NavItem = {
-  label: "Activity log",
-  href: "/audit",
-  description: "Owner-only security audit trail.",
-  icon: "audit",
-};
-
-const LEARNERS: NavItem = {
-  label: "Learners",
-  href: "/learners",
-  description: "View enrolled learners and preferences.",
-  icon: "learners",
-};
-
-const COURSES: NavItem = {
-  label: "Courses",
-  href: "/courses",
-  description: "Browse driving packages, lessons, and pricing.",
-  icon: "courses",
-};
-
-const VEHICLES: NavItem = {
-  label: "Cars",
-  href: "/vehicles",
-  description: "View fleet status, registration, and odometer.",
-  icon: "vehicles",
-};
-
-const INSTRUCTORS: NavItem = {
-  label: "Instructors",
-  href: "/instructors",
-  description: "View instructor shifts and vehicle capabilities.",
-  icon: "instructors",
-};
-
-const MAINTENANCE: NavItem = {
-  label: "Maintenance",
-  href: "/maintenance",
-  description: "Vehicle service timers and countdowns.",
-  icon: "maintenance",
-};
-
-const RECOVERY: NavItem = {
-  label: "Breakdowns",
-  href: "/recovery",
-  description: "Draft and approved rescheduling plans.",
-  icon: "recovery",
-};
-
-const GUARDIANS: NavItem = {
-  label: "Guardians",
-  href: "/guardians",
-  description: "Parent/guardian view permissions and email updates.",
-  icon: "guardians",
-};
-
-const TEAM: NavItem = {
-  label: "Team",
-  href: "/team",
-  description: "Create and manage staff and instructor login IDs.",
-  icon: "team",
-};
-
-export interface NavGroup {
-  title: string | null;
-  items: readonly NavItem[];
-}
-
-/** Owner and staff have many screens, so the menu is split into short labelled groups. */
-const NAV_GROUPS_BY_ROLE: Partial<Record<Role, readonly NavGroup[]>> = {
-  OWNER: [
-    { title: "Every day", items: [DASHBOARD, INBOX, SCHEDULE, LEARNERS, BILLING] },
-    { title: "Cars", items: [VEHICLES, MAINTENANCE, RECOVERY, TRACKING] },
-    {
-      title: "Setup",
-      items: [TEAM, COURSES, INSTRUCTORS, TRIAL_WINDOWS, LICENCES, DOCUMENTS, AUDIT],
-    },
-  ],
-  STAFF: [
-    { title: "Every day", items: [DASHBOARD, INBOX, SCHEDULE, LEARNERS, BILLING] },
-    { title: "Cars", items: [VEHICLES, MAINTENANCE, RECOVERY, TRACKING] },
-    { title: "Setup", items: [COURSES, INSTRUCTORS, LICENCES, DOCUMENTS] },
+  icon: "licence",
+  tabs: [
+    { label: "Steps", href: "/licences" },
+    { label: "Documents", href: "/documents" },
   ],
 };
 
-export const NAV_BY_ROLE: Record<Role, readonly NavItem[]> = {
-  OWNER: NAV_GROUPS_BY_ROLE.OWNER!.flatMap((g) => g.items),
-  STAFF: NAV_GROUPS_BY_ROLE.STAFF!.flatMap((g) => g.items),
-  INSTRUCTOR: [DASHBOARD, TODAY, MY_TRIALS, TRACKING, VEHICLES],
-  // Mechanics are external contacts managed by staff and called by instructors (no app login).
+/** The office menu. The owner and staff share it; tabs only the owner may open carry a role. */
+const OFFICE: readonly NavItem[] = [
+  HOME,
+  { label: "Enquiries", href: "/crm", icon: "enquiries" },
+  { label: "Schedule", href: "/schedule", icon: "schedule" },
+  {
+    label: "Learners",
+    href: "/learners",
+    icon: "learners",
+    tabs: [
+      { label: "Learners", href: "/learners" },
+      { label: "Licences", href: "/licences" },
+      { label: "Documents", href: "/documents" },
+    ],
+  },
+  FEES,
+  {
+    label: "Cars",
+    href: "/vehicles",
+    icon: "cars",
+    tabs: [
+      { label: "Cars", href: "/vehicles" },
+      { label: "Service", href: "/maintenance" },
+      { label: "Lessons to move", href: "/recovery" },
+      { label: "Live map", href: "/tracking" },
+    ],
+  },
+  {
+    label: "Team",
+    href: "/instructors",
+    icon: "people",
+    tabs: [
+      { label: "Instructors", href: "/instructors" },
+      { label: "Time off", href: "/time-off" },
+      { label: "Logins", href: "/team", roles: ["OWNER"] },
+    ],
+  },
+  {
+    label: "Courses",
+    href: "/courses",
+    icon: "courses",
+    tabs: [
+      { label: "Courses", href: "/courses" },
+      { label: "Trial times", href: "/crm/trial-windows", roles: ["OWNER"] },
+    ],
+  },
+];
+
+const REPORTS: NavItem = {
+  label: "Reports",
+  href: "/reports",
+  icon: "reports",
+  tabs: [
+    { label: "Money", href: "/reports" },
+    { label: "Enquiries", href: "/crm/report" },
+    { label: "Activity log", href: "/audit" },
+  ],
+};
+
+const NAV_BY_ROLE: Record<Role, readonly NavItem[]> = {
+  OWNER: [...OFFICE, REPORTS],
+  STAFF: OFFICE,
+  INSTRUCTOR: [
+    HOME,
+    LESSONS,
+    { label: "Free trials", href: "/crm/my-trials", icon: "trials" },
+    MAP,
+    { label: "Cars", href: "/vehicles", icon: "cars" },
+    { label: "Time off", href: "/time-off", icon: "timeOff" },
+    { label: "My pay", href: "/my-pay", icon: "pay" },
+  ],
+  // Mechanics are contacts the office calls. They have no login.
   MECHANIC: [],
-  LEARNER: [DASHBOARD, SCHEDULE, PRACTICE, TRACKING, BILLING, LICENCES, DOCUMENTS, GUARDIANS],
-  PARENT: [DASHBOARD, SCHEDULE, PRACTICE, TRACKING, BILLING, LICENCES, DOCUMENTS],
+  LEARNER: [
+    HOME,
+    LESSONS,
+    FEES,
+    LICENCE,
+    { label: "Practice", href: "/practice", icon: "practice" },
+    MAP,
+    { label: "Parents", href: "/guardians", icon: "parents" },
+  ],
+  PARENT: [HOME, LESSONS, FEES, LICENCE, MAP],
 };
+
+export function tabsFor(item: NavItem, role: Role): readonly NavTab[] {
+  return (item.tabs ?? []).filter((tab) => !tab.roles || tab.roles.includes(role));
+}
 
 export function getNavForRole(role: Role): readonly NavItem[] {
   return NAV_BY_ROLE[role];
 }
 
-export function getNavGroupsForRole(role: Role): readonly NavGroup[] {
-  return NAV_GROUPS_BY_ROLE[role] ?? [{ title: null, items: NAV_BY_ROLE[role] }];
+const owns = (href: string, path: string) => path === href || path.startsWith(`${href}/`);
+
+/** The section and tab a page belongs to. The longest address wins, so /crm/report isn't /crm. */
+export function locate(role: Role, path: string): { item?: NavItem; tab?: NavTab } {
+  let best: { item?: NavItem; tab?: NavTab; length: number } = { length: 0 };
+  for (const item of getNavForRole(role)) {
+    if (owns(item.href, path) && item.href.length > best.length) best = { item, length: item.href.length };
+    for (const tab of tabsFor(item, role)) {
+      if (owns(tab.href, path) && tab.href.length >= best.length) best = { item, tab, length: tab.href.length };
+    }
+  }
+  return best;
 }

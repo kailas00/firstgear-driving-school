@@ -1,4 +1,4 @@
-"""Smart rescheduling after a breakdown: the system moves lessons itself.
+"""Smart rescheduling after a breakdown or an instructor's time off: the system moves lessons itself.
 
 1. The lesson running on the broken car right now is stopped and its hours are given back.
 2. Each later lesson on that car first tries the same time with another free car
@@ -53,6 +53,8 @@ def auto_apply(plan: RecoveryPlan | None, actor) -> dict:
     if plan is None:
         return {"moved": moved, "needs_new_time": needs_time}
     lock_timetable()
+    car_problem = plan.trigger.vehicle_id is not None
+    why = "The car for your lesson broke down" if car_problem else "Your instructor is away that day"
     for lesson in affected_lessons(plan.trigger):
         options = [
             o
@@ -66,7 +68,7 @@ def auto_apply(plan: RecoveryPlan | None, actor) -> dict:
             when = timezone.localtime(lesson.start).strftime("%d %b, %I:%M %p")
             _tell(
                 lesson,
-                f"FirstGear: Same time ({when}), new car {opt.new_vehicle.name} "
+                f"FirstGear: {why}, so we changed it. Same time ({when}), now in {opt.new_vehicle.name} "
                 f"with {opt.new_instructor.get_full_name() or opt.new_instructor.username}. Nothing to do.",
             )
             log_audit(actor, "AUTO_MOVE", "Lesson", str(lesson.id), metadata={"plan": str(plan.id)})
@@ -74,7 +76,7 @@ def auto_apply(plan: RecoveryPlan | None, actor) -> dict:
             done = True
             break
         if not done:
-            _tell(lesson, "FirstGear: The car for your lesson broke down and no other car is free then. Please pick a new time in the app.")
+            _tell(lesson, f"FirstGear: {why} and nobody else is free then. Please pick a new time in the app.")
             log_audit(actor, "NEEDS_NEW_TIME", "Lesson", str(lesson.id), metadata={"plan": str(plan.id)})
             needs_time.append(lesson)
     if not needs_time:

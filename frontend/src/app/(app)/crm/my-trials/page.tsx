@@ -81,9 +81,9 @@ function MyTrialsContent() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-semibold tracking-tight">My trials</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">Free trials</h1>
         <p className="text-sm text-muted-foreground">
-          Learner phone numbers appear only on the day of the trial lesson.
+          Trial lessons you are teaching. You see the phone number on the day.
         </p>
       </div>
 

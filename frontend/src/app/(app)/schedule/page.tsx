@@ -167,7 +167,7 @@ function ScheduleContent() {
     ApiError
   >({
     queryKey: ["fleet-vehicles"],
-    queryFn: () => apiFetch("/api/fleet/vehicles"),
+    queryFn: async () => (await apiFetch<{ results: never[] }>("/api/vehicles")).results,
     enabled: isStaff,
   });
   const [instructorFilter, setInstructorFilter] = useState("ALL");
@@ -248,7 +248,6 @@ function ScheduleContent() {
   const bookedHours = forLearnerScheduled
     .filter((l) => l.kind !== "EXTRA")
     .reduce((s, l) => s + hoursOf(l), 0);
-  const [justPaid, setJustPaid] = useState(false);
   const noCourse = isLearner && progressQuery.data?.has_course === false;
   const total = progressQuery.data?.lessons_total ?? 0;
   const done = progressQuery.data?.lessons_used ?? 0;
@@ -537,11 +536,8 @@ function ScheduleContent() {
 
             <div className="space-y-2">
               <Label>Available times</Label>
-              {isLearner && progressQuery.data && (progressQuery.data.has_course === false || justPaid) ? (
-                <ChooseCourseCard
-                  requested={progressQuery.data?.course_requested ?? ""}
-                  onPaid={() => setJustPaid(true)}
-                />
+              {isLearner && progressQuery.data && progressQuery.data.has_course === false ? (
+                <ChooseCourseCard requested={progressQuery.data?.course_requested ?? ""} />
               ) : isPastDate ? (
                 <p className="text-sm text-muted-foreground">
                   Past date selected — viewing history in the day plan below. Pick today or a future date to book.
@@ -557,10 +553,10 @@ function ScheduleContent() {
                   No free slots on this date for {hours}h ({vehicleType.toLowerCase()}). Try another date or shorter duration.
                 </p>
               ) : null}
-              {!slotsQuery.isLoading && slots.length === 0 && isLearner && !isPastDate && !justPaid && progressQuery.data?.has_course !== false && (
+              {!slotsQuery.isLoading && slots.length === 0 && isLearner && !isPastDate && progressQuery.data?.has_course !== false && (
                 <WaitlistButton date={selectedDate} hours={hours} />
               )}
-              {isPastDate || !learnerReady || slotsQuery.isLoading || slots.length === 0 || (isLearner && (progressQuery.data?.has_course === false || justPaid)) ? null : (
+              {isPastDate || !learnerReady || slotsQuery.isLoading || slots.length === 0 || (isLearner && progressQuery.data?.has_course === false) ? null : (
                 <div className="grid gap-2 sm:grid-cols-2">
                   {slots.map((s) => (
                     <button

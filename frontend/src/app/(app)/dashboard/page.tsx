@@ -1,15 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight } from "lucide-react";
-import { getNavForRole } from "@/config/nav";
 import { ApiError, apiFetch } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import { formatPaise } from "@/lib/money";
 import { useT } from "@/lib/i18n";
 import { LearnerHome } from "@/components/learner-home";
-import { FuelCostCard } from "@/components/fleet/fuel-estimate";
+import { OfficeHome } from "@/components/office-home";
 import { InstructorHome } from "@/components/instructor-home";
 import { sourceLabel } from "@/lib/labels";
 import { Badge } from "@/components/ui/badge";
@@ -50,9 +47,6 @@ export default function DashboardPage() {
   const isInstructor = me?.role === "INSTRUCTOR";
   const isLearnerSide = me?.role === "LEARNER" || me?.role === "PARENT";
   const displayName = me ? me.first_name.trim() || me.username : "";
-  const links = me
-    ? getNavForRole(me.role).filter((item) => item.href !== "/dashboard")
-    : [];
 
   const insightsQuery = useQuery<InsightsSummary, ApiError>({
     queryKey: ["insights-summary"],
@@ -78,6 +72,8 @@ export default function DashboardPage() {
           )}
         </div>
       </div>
+
+      {(isOwner || isStaff) && <OfficeHome />}
 
       {isOwner && data && (
         <div className="space-y-6">
@@ -183,58 +179,8 @@ export default function DashboardPage() {
             </Card>
           </div>
 
-          {data.car_costs.length > 0 && (
-            <Card className="rounded-3xl">
-              <CardHeader>
-                <CardTitle className="text-base">Cost per car (30d)</CardTitle>
-                <CardDescription>
-                  {data.car_costs_records
-                    ? "From fuel fills and service you recorded"
-                    : "No fuel fills or service recorded yet. Add them on the Vehicles and Maintenance pages."}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {data.car_costs.slice(0, 6).map((v) => (
-                  <div key={v.vehicle_id} className="flex justify-between rounded-2xl border bg-background p-3 text-sm">
-                    <span className="font-medium">{v.vehicle_name}</span>
-                    <span className="tabular-nums text-muted-foreground">
-                      {v.value > 0 ? formatPaise(v.value) : "Nothing recorded"}
-                    </span>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          )}
-
-          {data.utilisation.length > 0 && (
-            <Card className="rounded-3xl">
-              <CardHeader>
-                <CardTitle className="text-base">Vehicle utilisation</CardTitle>
-              </CardHeader>
-              <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {data.utilisation.slice(0, 6).map((v) => (
-                  <div key={v.vehicle_id} className="space-y-1 rounded-2xl border bg-background p-3">
-                    <div className="flex justify-between text-sm">
-                      <span className="font-medium">{v.vehicle_name}</span>
-                      <span className="tabular-nums text-xs text-muted-foreground">
-                        {v.value}%
-                      </span>
-                    </div>
-                    <div className="h-2 rounded-full bg-muted">
-                      <div
-                        className="h-full rounded-full bg-brand-olive"
-                        style={{ width: `${Math.min(100, v.value)}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          )}
         </div>
       )}
-
-      {(isOwner || isStaff) && <FuelCostCard enabled />}
 
       {isInstructor && <InstructorHome mode="dashboard" />}
 
@@ -251,23 +197,6 @@ export default function DashboardPage() {
         me && isLearnerSide && <LearnerHome role={me.role as "LEARNER" | "PARENT"} />
       )}
 
-      {!isOwner && !isInstructor && !isLearnerSide && links.length > 0 && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {links.map((item) => (
-            <Link key={item.href} href={item.href} className="group block">
-              <Card className="h-full rounded-3xl transition-colors group-hover:border-foreground/30">
-                <CardHeader>
-                  <CardTitle className="flex items-center justify-between text-base">
-                    <span>{item.label}</span>
-                    <ArrowRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
-                  </CardTitle>
-                  <CardDescription>{item.description}</CardDescription>
-                </CardHeader>
-              </Card>
-            </Link>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

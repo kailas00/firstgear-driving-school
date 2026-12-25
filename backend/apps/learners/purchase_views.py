@@ -1,3 +1,4 @@
+from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -7,11 +8,11 @@ from apps.core.permissions import HasRole
 from apps.courses.models import Course
 
 from . import purchase
-from .models import Enrollment
+from .models import Enrollment, Learner
 
 
 def _me(request):
-    return request.user.learner_profile
+    return get_object_or_404(Learner, user=request.user)
 
 
 class MyPurchaseView(APIView):

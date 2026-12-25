@@ -88,9 +88,9 @@ export default function GuardiansPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-semibold tracking-tight">Parent / guardian access</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">Parents</h1>
         <p className="text-sm text-muted-foreground">
-          Guardians are always view-only. You can change permissions or revoke access at any time (max 4 active).
+          Let a parent follow your lessons and fees. They can look, not change anything, and you can stop it any time.
         </p>
       </div>
 

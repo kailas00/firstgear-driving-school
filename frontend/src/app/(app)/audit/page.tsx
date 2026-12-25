@@ -49,10 +49,9 @@ function AuditContent() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-semibold tracking-tight">Audit log</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">Activity log</h1>
         <p className="text-sm text-muted-foreground">
-          Append-only record of sensitive actions. Passwords, OTPs, secrets, and
-          full Aadhaar numbers are never stored.
+          Who did what, and when. Nobody can edit this list.
         </p>
       </div>
 

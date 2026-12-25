@@ -5,6 +5,7 @@ import uuid
 
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.http import HttpResponse
 from django.test import RequestFactory
 from django.shortcuts import get_object_or_404
@@ -124,21 +125,23 @@ class InvoiceViewSet(GenericViewSet):
         serializer = RecordPaymentSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         gw_id = serializer.validated_data.get("gateway_payment_id") or None
-        owed = balance_paise(invoice)
-        if invoice.status == Invoice.Status.VOID or serializer.validated_data["amount_paise"] > owed:
-            return Response(
-                {"detail": f"This bill only needs {owed / 100:.2f} rupees. Check the amount."},
-                status=status.HTTP_400_BAD_REQUEST,
+        with transaction.atomic():
+            invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)
+            owed = balance_paise(invoice)
+            if invoice.status == Invoice.Status.VOID or serializer.validated_data["amount_paise"] > owed:
+                return Response(
+                    {"detail": f"This bill only needs {owed / 100:.2f} rupees. Check the amount."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            payment = record_payment(
+                invoice,
+                serializer.validated_data["amount_paise"],
+                serializer.validated_data["method"],
+                actor=request.user,
+                reference=serializer.validated_data["reference"],
+                gateway_payment_id=gw_id,
+                ip_address=client_ip(request) or None,
             )
-        payment = record_payment(
-            invoice,
-            serializer.validated_data["amount_paise"],
-            serializer.validated_data["method"],
-            actor=request.user,
-            reference=serializer.validated_data["reference"],
-            gateway_payment_id=gw_id,
-            ip_address=client_ip(request) or None,
-        )
         return Response(PaymentSerializer(payment).data, status=status.HTTP_201_CREATED)
 
     def _payable(self, request, pk):

@@ -88,13 +88,15 @@ def capture(invoice: Invoice, payment_id: str, amount_paise: int, *, ip_address=
     try:
         with transaction.atomic():
             locked = Invoice.objects.select_for_update().get(pk=invoice.pk)
-            if locked.status == Invoice.Status.VOID or balance_paise(locked) <= 0:
-                # Real money for a bill that needs none: never drop it silently.
+            owed = 0 if locked.status == Invoice.Status.VOID else balance_paise(locked)
+            if amount_paise > owed:
+                # Real money the bill doesn't need (two tabs open, or a cancelled bill): never drop it silently.
                 log_audit(
                     None, "PAYMENT_NEEDS_REFUND", "Invoice", str(locked.id),
-                    metadata={"gateway_payment_id": payment_id, "amount_paise": amount_paise},
+                    metadata={"gateway_payment_id": payment_id, "refund_paise": amount_paise - owed},
                 )
-                return "needs_refund"
+                if owed <= 0:
+                    return "needs_refund"
             record_payment(
                 locked, amount_paise, Payment.Method.RAZORPAY,
                 reference=f"Razorpay {payment_id}", gateway_payment_id=payment_id, ip_address=ip_address,

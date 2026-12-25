@@ -159,6 +159,14 @@ class OnlinePaymentTests(TestCase):
         self.assertTrue(AuditLog.objects.filter(action="PAYMENT_NEEDS_REFUND").exists())
 
     @override_settings(**KEYS)
+    def test_paying_the_same_bill_in_two_tabs_flags_the_extra(self):
+        full = balance_paise(self.invoice)
+        record_payment(self.invoice, full - 1000, Payment.Method.CASH)
+        res = self._webhook({"id": "pay_y", "amount": 5000, "notes": {"invoice_id": str(self.invoice.id)}})
+        self.assertEqual(res.json(), {"detail": "recorded"})
+        self.assertEqual(AuditLog.objects.get(action="PAYMENT_NEEDS_REFUND").metadata["refund_paise"], 4000)
+
+    @override_settings(**KEYS)
     def test_other_payments_on_the_account_are_ignored_politely(self):
         for notes in ([], {}, {"invoice_id": "not-a-bill"}):
             self.assertEqual(self._webhook({"id": "pay_z", "amount": 500, "notes": notes}).status_code, 200)

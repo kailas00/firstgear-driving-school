@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileText, Link2, QrCode, RotateCcw } from "lucide-react";
+import { FileText, QrCode, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, apiFetch } from "@/lib/api";
 import { RequireRole, useMe } from "@/lib/auth";
@@ -29,7 +30,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { DemoCheckout } from "@/components/billing/demo-checkout";
 
 interface InvoiceRow {
   id: string;
@@ -42,7 +42,6 @@ interface InvoiceRow {
   total_paise: number;
   paid_paise: number;
   balance_paise: number;
-  razorpay_link_url: string;
   created_at: string;
 }
 
@@ -83,16 +82,8 @@ function BillingContent() {
   const [payMethod, setPayMethod] = useState<"CASH" | "UPI" | "CARD">("CASH");
   const [payRef, setPayRef] = useState("");
   const [upiUri, setUpiUri] = useState<string | null>(null);
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [feeFilter, setFeeFilter] = useState<FeeFilter>("due");
   const [search, setSearch] = useState("");
-  const demoStatus = useQuery<{ enabled: boolean }>({
-    queryKey: ["demo-enabled"],
-    queryFn: () => apiFetch<{ enabled: boolean }>("/api/auth/demo"),
-    staleTime: 60_000,
-  });
-  const demoEnabled = demoStatus.data?.enabled === true;
-
   const invoicesQuery = useQuery<InvoiceRow[], ApiError>({
     queryKey: ["billing-invoices"],
     queryFn: () => apiFetch<InvoiceRow[]>("/api/billing/invoices"),
@@ -144,21 +135,6 @@ function BillingContent() {
       toast.success("Payment undone. The bill is open again.");
     },
     onError: (err: ApiError) => toast.error(err.message),
-  });
-
-  const payLink = useMutation<{ razorpay_link_url: string }, ApiError, string>({
-    mutationFn: (invoiceId) =>
-      apiFetch(`/api/billing/invoices/${invoiceId}/pay-link`, {
-        method: "POST",
-      }),
-    onSuccess: (data) => {
-      qc.invalidateQueries({ queryKey: ["billing-invoice", selectedId] });
-      toast.success("Payment link ready");
-      if (data.razorpay_link_url) {
-        window.open(data.razorpay_link_url, "_blank", "noopener,noreferrer");
-      }
-    },
-    onError: (err) => toast.error(err.message),
   });
 
   async function loadUpi(invoiceId: string) {
@@ -400,13 +376,15 @@ function BillingContent() {
                           {t("Still to pay")}
                         </p>
                       </div>
-                      <Button
-                        size="sm"
-                        className="rounded-full"
-                        onClick={() => openBill(inv)}
-                      >
-                        {isStaff ? t("Take payment") : t("Pay")}
-                      </Button>
+                      {isStaff ? (
+                        <Button size="sm" className="rounded-full" onClick={() => openBill(inv)}>
+                          {t("Take payment")}
+                        </Button>
+                      ) : (
+                        <Button nativeButton={false} size="sm" className="rounded-full" render={<Link href={`/pay/${inv.id}`} />}>
+                          {t("Pay")}
+                        </Button>
+                      )}
                     </>
                   ) : (
                     <Button
@@ -487,27 +465,15 @@ function BillingContent() {
               {detail.balance_paise > 0 && !isStaff && (
                 <div className="space-y-3 rounded-2xl bg-accent/40 p-4">
                   <Button
+                    nativeButton={false}
                     className="w-full rounded-full"
                     data-tour="pay-now"
-                    disabled={payLink.isPending}
-                    onClick={() =>
-                      demoEnabled
-                        ? setCheckoutOpen(true)
-                        : payLink.mutate(detail.id)
-                    }
+                    render={<Link href={`/pay/${detail.id}`} />}
                   >
-                    <Link2 className="size-4" />
-                    <span>
-                      {t("Pay online (UPI, card)")} · {formatPaise(detail.balance_paise)}
-                    </span>
+                    {t("Pay online (UPI, card)")}
                   </Button>
                   <p className="text-xs text-muted-foreground">
                     {t("Or pay cash/UPI at the school desk. Staff will record it.")}
-                  </p>
-                  <p className="text-xs font-medium">
-                    {demoEnabled
-                      ? t("Test mode, no real money moves.")
-                      : t("Your receipt is ready as soon as you pay.")}
                   </p>
                 </div>
               )}
@@ -529,47 +495,6 @@ function BillingContent() {
                   <QrCode className="size-3.5" />
                   <span>{t("Pay by UPI QR")}</span>
                 </Button>
-                {detail.balance_paise > 0 && (
-                  <>
-                    {isStaff && (
-                    <Button
-                      size="sm"
-                      className="rounded-full"
-                      data-tour="pay-now"
-                      disabled={payLink.isPending}
-                      onClick={() =>
-                        demoEnabled
-                          ? setCheckoutOpen(true)
-                          : payLink.mutate(detail.id)
-                      }
-                    >
-                      <Link2 className="size-3.5" />
-                      <span>
-                        {isStaff && !demoEnabled
-                          ? t("Send pay link")
-                          : t("Pay now")}
-                      </span>
-                    </Button>
-                    )}
-                    {demoEnabled && (
-                      <DemoCheckout
-                        open={checkoutOpen}
-                        onOpenChange={setCheckoutOpen}
-                        invoiceId={detail.id}
-                        invoiceNumber={detail.number || "Draft"}
-                        amountPaise={detail.balance_paise}
-                        onPaid={() => {
-                          qc.invalidateQueries({
-                            queryKey: ["billing-invoices"],
-                          });
-                          qc.invalidateQueries({
-                            queryKey: ["billing-invoice", selectedId],
-                          });
-                        }}
-                      />
-                    )}
-                  </>
-                )}
               </div>
 
               {upiUri && (

@@ -46,6 +46,15 @@ class Unavailability(BaseModel):
         blank=True,
         related_name="created_unavailabilities",
     )
+    # An instructor's leave request is inactive and undecided until the office answers.
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
 
     class Meta:
         ordering = ["-start"]

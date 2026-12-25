@@ -194,13 +194,13 @@ function VehiclesContent() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-semibold tracking-tight">Vehicles</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">Cars</h1>
         <AddFuelDialog />
       </div>
 
       <Tabs defaultValue="fleet">
         <TabsList className="max-w-md">
-          <TabsTrigger value="fleet">Fleet &amp; alerts</TabsTrigger>
+          <TabsTrigger value="fleet">All cars</TabsTrigger>
           <TabsTrigger value="breakdowns">Breakdowns</TabsTrigger>
           {canSeeAlerts && <TabsTrigger value="fines">Fines</TabsTrigger>}
         </TabsList>

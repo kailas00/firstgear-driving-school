@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ApiError, apiFetch } from "@/lib/api";
 import { RequireRole } from "@/lib/auth";
+import { codeLabel } from "@/lib/labels";
 import type { Instructor, PaginatedResponse, Vehicle } from "@/lib/types";
 import { ActiveBadge } from "@/components/status-badge";
 import {
@@ -21,6 +22,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
+const SHIFT: Record<string, string> = { MORNING: "Morning", EVENING: "Evening", BOTH: "All day" };
+
 function InstructorsContent() {
   const qc = useQueryClient();
   const query = useQuery<PaginatedResponse<Instructor>, ApiError>({
@@ -29,7 +32,7 @@ function InstructorsContent() {
   });
   const vehiclesQuery = useQuery<Vehicle[], ApiError>({
     queryKey: ["fleet-vehicles"],
-    queryFn: () => apiFetch<Vehicle[]>("/api/fleet/vehicles"),
+    queryFn: async () => (await apiFetch<PaginatedResponse<Vehicle>>("/api/vehicles")).results,
   });
 
   const assignVehicle = useMutation({
@@ -39,7 +42,7 @@ function InstructorsContent() {
         body: JSON.stringify({ assigned_vehicle: vehicleId }),
       }),
     onSuccess: () => {
-      toast.success("Assigned vehicle updated");
+      toast.success("Usual car saved");
       qc.invalidateQueries({ queryKey: ["instructors"] });
       qc.invalidateQueries({ queryKey: ["instructor-overview"] });
     },
@@ -55,7 +58,7 @@ function InstructorsContent() {
       <div>
         <h1 className="text-3xl font-semibold tracking-tight">Instructors</h1>
         <p className="text-sm text-muted-foreground">
-          Instructor roster, shifts, and vehicle capabilities.
+          Shifts, what each person teaches, and their usual car.
         </p>
       </div>
 
@@ -68,7 +71,7 @@ function InstructorsContent() {
               <TableHead>Phone</TableHead>
               <TableHead>Shift</TableHead>
               <TableHead>Teaches</TableHead>
-              <TableHead>Assigned vehicle</TableHead>
+              <TableHead>Usual car</TableHead>
               <TableHead>Status</TableHead>
             </TableRow>
           </TableHeader>
@@ -90,10 +93,10 @@ function InstructorsContent() {
                   <TableCell className="font-medium">
                     {instructor.full_name}
                   </TableCell>
-                  <TableCell>{instructor.gender}</TableCell>
+                  <TableCell>{codeLabel(instructor.gender)}</TableCell>
                   <TableCell>{instructor.phone}</TableCell>
                   <TableCell>
-                    <Badge variant="outline">{instructor.shift}</Badge>
+                    {SHIFT[instructor.shift] ?? instructor.shift}
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-1">
@@ -122,10 +125,10 @@ function InstructorsContent() {
                       }
                       className="h-9 rounded-xl border border-input bg-background px-2.5 text-xs"
                     >
-                      <option value="">Auto (any available)</option>
+                      <option value="">Any free car</option>
                       {vehicles.map((v) => (
                         <option key={v.id} value={v.id}>
-                          {v.name} — {v.make_model} ({v.registration_number} · {v.fuel_type ?? "PETROL"} · ~₹{Math.round((v.fuel_cost_per_hour_paise ?? 0) / 100)}/hr)
+                          {v.name}, {v.make_model}
                         </option>
                       ))}
                     </select>

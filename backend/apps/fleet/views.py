@@ -38,8 +38,6 @@ class VehicleViewSet(viewsets.ModelViewSet):
                 User.Role.OWNER,
                 User.Role.MECHANIC,
                 User.Role.INSTRUCTOR,
-                User.Role.LEARNER,
-                User.Role.PARENT,
             ],
             write_roles=[User.Role.STAFF, User.Role.OWNER],
         )

@@ -193,9 +193,10 @@ def bill_extra_hours(lesson, *, actor=None) -> Invoice:
         return recompute_invoice_totals(inv)
 
 
+@transaction.atomic
 def void_extra_hours_bill(lesson, *, actor=None) -> None:
     """A lesson cancelled in good time costs nothing. Money already paid needs a person."""
-    for inv in Invoice.objects.filter(lesson=lesson).exclude(status=Invoice.Status.VOID):
+    for inv in Invoice.objects.select_for_update().filter(lesson=lesson).exclude(status=Invoice.Status.VOID):
         if invoice_paid_paise(inv) > 0:
             log_audit(
                 actor, "PAYMENT_NEEDS_REFUND", "Invoice", str(inv.id), metadata={"lesson_id": str(lesson.id)}

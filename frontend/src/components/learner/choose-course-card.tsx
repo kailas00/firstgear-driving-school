@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Check, Minus, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, apiFetch } from "@/lib/api";
@@ -10,7 +10,6 @@ import { useMe } from "@/lib/auth";
 import { useT } from "@/lib/i18n";
 import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { DemoCheckout } from "@/components/billing/demo-checkout";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   PURCHASE_KEY,
@@ -27,42 +26,6 @@ function totalFor(o: PurchaseOption, hours: number): number | null {
     return Math.round((hours * o.per_hour_paise * (10000 + o.gst_rate_bp)) / 10000);
   }
   return o.total_with_gst_paise;
-}
-
-function usePayment(onPaid: () => void) {
-  const t = useT();
-  const demo = useQuery<{ enabled: boolean }>({
-    queryKey: ["demo-enabled"],
-    queryFn: () => apiFetch<{ enabled: boolean }>("/api/auth/demo"),
-    staleTime: 60_000,
-  });
-  const [paying, setPaying] = useState<PendingPurchase | null>(null);
-  const link = useMutation<{ razorpay_link_url: string }, ApiError, string>({
-    mutationFn: (id) => apiFetch(`/api/billing/invoices/${id}/pay-link`, { method: "POST" }),
-    onSuccess: (d) => {
-      if (d.razorpay_link_url) window.location.href = d.razorpay_link_url;
-    },
-    onError: (err) => toast.error(err.message),
-  });
-  function open(p: PendingPurchase) {
-    if (demo.data?.enabled === true) setPaying(p);
-    else link.mutate(p.invoice_id);
-  }
-  const dialog = paying ? (
-    <DemoCheckout
-      open
-      onOpenChange={(o) => !o && setPaying(null)}
-      invoiceId={paying.invoice_id}
-      invoiceNumber={paying.invoice_number}
-      amountPaise={paying.due_now_paise}
-      onPaid={() => {
-        setPaying(null);
-        toast.success(t("Payment received. Your course is active."));
-        onPaid();
-      }}
-    />
-  ) : null;
-  return { open, dialog, busy: link.isPending };
 }
 
 function PayButton({ amount, onClick, disabled }: { amount: number; onClick: () => void; disabled?: boolean }) {
@@ -83,21 +46,14 @@ function PayButton({ amount, onClick, disabled }: { amount: number; onClick: () 
  * The learner picks a course, picks how to pay, and pays: all by themselves.
  * Also shows "Finish your payment" when a bill was made but not paid yet.
  */
-export function ChooseCourseCard({
-  requested = "",
-  onPaid,
-}: {
-  requested?: string;
-  /** Tells the page a payment went through, so it keeps this card on screen for the success state. */
-  onPaid?: () => void;
-}) {
+export function ChooseCourseCard({ requested = "" }: { requested?: string }) {
+  const router = useRouter();
   const t = useT();
   const qc = useQueryClient();
   const { data: me } = useMe();
   const [courseId, setCourseId] = useState("");
   const [hours, setHours] = useState(10);
   const [plan, setPlan] = useState<Plan>("FULL");
-  const [done, setDone] = useState(false);
   const [sentFor, setSentFor] = useState<string | null>(requested || null);
 
   const state = useQuery<PurchaseState, ApiError>({
@@ -111,11 +67,9 @@ export function ChooseCourseCard({
     }
     qc.invalidateQueries({ queryKey: ["billing"] });
   }
-  const payment = usePayment(() => {
-    setDone(true);
-    onPaid?.();
-    refresh();
-  });
+  function openPayment(p: PendingPurchase) {
+    router.push(`/pay/${p.invoice_id}?from=home`);
+  }
 
   const options = [...(state.data?.options ?? [])].sort(
     (a, b) =>
@@ -139,7 +93,7 @@ export function ChooseCourseCard({
       }),
     onSuccess: (d) => {
       qc.invalidateQueries({ queryKey: PURCHASE_KEY });
-      payment.open(d.pending);
+      openPayment(d.pending);
     },
     onError: (err) => toast.error(err.message),
   });
@@ -170,23 +124,6 @@ export function ChooseCourseCard({
     onSuccess: (_d, o) => setSentFor(o.name),
     onError: (err: ApiError) => toast.error(err.message),
   });
-
-  if (done) {
-    return (
-      <div className="space-y-3 rounded-3xl bg-accent/40 p-5 text-sm">
-        <p className="flex items-center gap-2 text-base font-semibold">
-          <Check className="size-5" /> {t("Payment received. Your course is active.")}
-        </p>
-        <Link
-          href="/schedule"
-          className="inline-flex h-11 items-center rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
-        >
-          {t("Book your first lesson")}
-        </Link>
-        {payment.dialog}
-      </div>
-    );
-  }
 
   if (state.isLoading) return <Skeleton className="h-40 w-full rounded-3xl" />;
   if (state.isError) {
@@ -234,8 +171,7 @@ export function ChooseCourseCard({
         <div className="flex flex-wrap items-center gap-3">
           <PayButton
             amount={pending.due_now_paise}
-            disabled={payment.busy}
-            onClick={() => payment.open(pending)}
+            onClick={() => openPayment(pending)}
           />
           <button
             type="button"
@@ -248,7 +184,6 @@ export function ChooseCourseCard({
             {t("Change my choice")}
           </button>
         </div>
-        {payment.dialog}
       </div>
     );
   }
@@ -408,7 +343,6 @@ export function ChooseCourseCard({
           </button>
         </div>
       </section>
-      {payment.dialog}
     </div>
   );
 }

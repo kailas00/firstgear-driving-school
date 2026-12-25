@@ -113,6 +113,10 @@ const DICT: Record<string, { hi: string; ml: string }> = {
 
   // App menu (learner and parent first)
   Dashboard: { hi: "होम", ml: "ഹോം" },
+  Home: { hi: "होम", ml: "ഹോം" },
+  Licence: { hi: "लाइसेंस", ml: "ലൈസൻസ്" },
+  Parents: { hi: "माता-पिता", ml: "രക്ഷിതാക്കൾ" },
+  Steps: { hi: "चरण", ml: "ഘട്ടങ്ങൾ" },
   Schedule: { hi: "मेरी क्लास", ml: "എന്റെ ക്ലാസുകൾ" },
   Practice: { hi: "टेस्ट अभ्यास", ml: "ടെസ്റ്റ് പരിശീലനം" },
   Tracking: { hi: "कार कहाँ है", ml: "കാർ എവിടെ" },

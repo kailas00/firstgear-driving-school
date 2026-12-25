@@ -1,7 +1,7 @@
 from django.urls import path
 
+from .time_off import TimeOffDecideView, TimeOffDetailView, TimeOffView
 from .views import (
-    InstructorUnavailabilityView,
     MaintenanceAppointmentCreateView,
     MaintenanceCompleteView,
     MaintenanceListView,
@@ -23,11 +23,9 @@ urlpatterns = [
         MaintenanceAppointmentCreateView.as_view(),
         name="recovery-maintenance-appointments",
     ),
-    path(
-        "recovery/instructor-unavailability",
-        InstructorUnavailabilityView.as_view(),
-        name="recovery-instructor-unavailability",
-    ),
+    path("recovery/time-off", TimeOffView.as_view(), name="time-off"),
+    path("recovery/time-off/<uuid:pk>", TimeOffDetailView.as_view(), name="time-off-detail"),
+    path("recovery/time-off/<uuid:pk>/decide", TimeOffDecideView.as_view(), name="time-off-decide"),
     path("recovery/plans", RecoveryPlanListView.as_view(), name="recovery-plans-list"),
     path("recovery/plans/<uuid:plan_id>", RecoveryPlanDetailView.as_view(), name="recovery-plan-detail"),
     path(

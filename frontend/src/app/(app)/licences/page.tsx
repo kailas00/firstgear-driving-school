@@ -109,11 +109,10 @@ function LicencesContent() {
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-semibold tracking-tight">
-          Licence deadlines
+          Licences
         </h1>
         <p className="text-sm text-muted-foreground">
-          Driving tests open 30 days after Learner&apos;s Licence issue and
-          expire at 6 months.
+          A learner can take the driving test from 30 days after their Learner&apos;s Licence, and before it runs out at 6 months.
         </p>
       </div>
 

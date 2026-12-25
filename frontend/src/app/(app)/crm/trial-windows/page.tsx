@@ -112,8 +112,7 @@ function TrialWindowsContent() {
         <div>
           <h1 className="text-3xl font-semibold tracking-tight">Trial times</h1>
           <p className="text-sm text-muted-foreground">
-            Control which trial windows appear on the public booking page for
-            the next 7 days.
+            Times people can pick for a free trial on your website, for the next 7 days.
           </p>
         </div>
 

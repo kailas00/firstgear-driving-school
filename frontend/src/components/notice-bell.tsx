@@ -45,12 +45,12 @@ export function NoticeBell() {
   }
 
   return (
-    <div className="fixed right-4 top-2.5 z-40 md:top-4">
+    <div className="relative z-40">
       <button
         type="button"
         onClick={toggle}
         aria-label={unread ? `${unread} ${t("new messages")}` : t("Messages")}
-        className="relative grid size-10 place-items-center rounded-full border bg-card shadow-sm hover:bg-muted"
+        className="relative grid size-9 place-items-center rounded-full border bg-card hover:bg-muted"
       >
         <Bell className="size-4" />
         {unread > 0 && (
@@ -62,7 +62,7 @@ export function NoticeBell() {
       {open && (
         <>
           <div className="fixed inset-0 -z-10" onClick={toggle} aria-hidden />
-          <div className="absolute right-0 mt-2 w-80 overflow-hidden rounded-3xl border bg-card shadow-lg">
+          <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-3xl border bg-card shadow-lg">
             <p className="border-b px-4 py-3 text-sm font-semibold">{t("Messages")}</p>
             {items.length === 0 ? (
               <p className="px-4 py-6 text-center text-sm text-muted-foreground">

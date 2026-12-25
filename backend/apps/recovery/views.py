@@ -6,7 +6,7 @@ from django.conf import settings
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework import serializers, status
+from rest_framework import status
 from rest_framework.parsers import JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -15,7 +15,7 @@ from apps.accounts.models import User
 from apps.core.permissions import HasRole, IsStaffOrOwner
 from apps.fleet.models import ServiceRecord, Vehicle
 
-from .engine import approve_plan, create_unavailability
+from .engine import affected_lessons, approve_plan, create_unavailability
 from .maintenance import RECEIPT_MAX_BYTES, compute_countdown, detect_receipt_type
 from .models import (
     MaintenanceAppointment,
@@ -31,14 +31,26 @@ def _serialize_plan(plan: RecoveryPlan, *, with_options: bool = False) -> dict:
         "id": str(plan.id),
         "trigger_id": str(plan.trigger_id),
         "reason": plan.trigger.reason,
+        "about": (
+            plan.trigger.vehicle.name
+            if plan.trigger.vehicle
+            else plan.trigger.instructor.get_full_name() or plan.trigger.instructor.username
+        ),
         "status": plan.status,
         "approved_at": plan.approved_at.isoformat() if plan.approved_at else None,
         "created_at": plan.created_at.isoformat(),
     }
     if with_options:
         grouped: dict[str, list[dict]] = {}
+        # Lessons with no option at all still need a decision, so start from the lessons themselves.
+        lessons = {str(x.id): x for x in affected_lessons(plan.trigger)} if plan.status == "DRAFT" else {}
+        for lid in lessons:
+            grouped[lid] = []
         for opt in plan.options.select_related("lesson__learner__user", "new_vehicle", "new_instructor"):
             lid = str(opt.lesson_id)
+            if plan.status == "DRAFT" and lid not in lessons:
+                continue  # already moved
+            lessons.setdefault(lid, opt.lesson)
             grouped.setdefault(lid, []).append(
                 {
                     "id": str(opt.id),
@@ -54,7 +66,14 @@ def _serialize_plan(plan: RecoveryPlan, *, with_options: bool = False) -> dict:
                 }
             )
         data["lessons"] = [
-            {"lesson_id": lid, "options": opts} for lid, opts in grouped.items()
+            {
+                "lesson_id": lid,
+                "learner_name": x.learner.user.get_full_name() or x.learner.user.username if x.learner else "Free trial",
+                "start": x.start.isoformat(),
+                "options": opts,
+            }
+            for lid, opts in grouped.items()
+            for x in (lessons[lid],)
         ]
     return data
 
@@ -87,6 +106,29 @@ class MaintenanceListView(APIView):
                 }
             )
         return Response(rows)
+
+    def post(self, request):
+        """A reminder that comes round again, by days, by distance, or whichever is first."""
+        vehicle = get_object_or_404(Vehicle, pk=request.data.get("vehicle_id"))
+        name = str(request.data.get("name") or "").strip()[:120]
+        try:
+            days = int(request.data.get("interval_days") or 0)
+            km = int(request.data.get("interval_km") or 0)
+        except (TypeError, ValueError):
+            days = km = -1
+        if not name or days < 0 or km < 0 or not (days or km) or days > 3650 or km > 200_000:
+            return Response(
+                {"detail": "Say what the service is, and how often: days, km or both."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        today = timezone.localdate()
+        task = MaintenanceTask.objects.create(
+            vehicle=vehicle, name=name, interval_days=days or None, interval_km=km or None,
+            last_done_on=today, last_done_km=vehicle.odometer_km,
+            next_due_date=today + timedelta(days=days) if days else None,
+            next_due_km=vehicle.odometer_km + km if km else None,
+        )
+        return Response({"id": str(task.id)}, status=status.HTTP_201_CREATED)
 
 
 class MaintenanceCompleteView(APIView):
@@ -185,48 +227,11 @@ class MaintenanceAppointmentCreateView(APIView):
         )
 
 
-class InstructorUnavailabilitySerializer(serializers.Serializer):
-    start = serializers.DateTimeField()
-    end = serializers.DateTimeField()
-    reason = serializers.ChoiceField(
-        choices=[Unavailability.Reason.SICK, Unavailability.Reason.LEAVE]
-    )
-
-
-class InstructorUnavailabilityView(APIView):
-    permission_classes = [HasRole(User.Role.INSTRUCTOR)]
-
-    def post(self, request):
-        serializer = InstructorUnavailabilitySerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        d = serializer.validated_data
-        if d["end"] <= d["start"]:
-            return Response({"detail": "end must be after start."}, status=status.HTTP_400_BAD_REQUEST)
-        immediate = d["reason"] == Unavailability.Reason.SICK
-        unavail, plan = create_unavailability(
-            resource_type=Unavailability.ResourceType.INSTRUCTOR,
-            instructor=request.user,
-            start=d["start"],
-            end=d["end"],
-            reason=d["reason"],
-            active=immediate,
-            created_by=request.user,
-        )
-        return Response(
-            {
-                "id": str(unavail.id),
-                "active": unavail.active,
-                "plan_id": str(plan.id) if plan else None,
-            },
-            status=status.HTTP_201_CREATED,
-        )
-
-
 class RecoveryPlanListView(APIView):
     permission_classes = [HasRole(User.Role.STAFF, User.Role.OWNER)]
 
     def get(self, request):
-        plans = RecoveryPlan.objects.select_related("trigger").all()
+        plans = RecoveryPlan.objects.select_related("trigger__vehicle", "trigger__instructor").all()
         return Response([_serialize_plan(p) for p in plans])
 
 
@@ -234,7 +239,7 @@ class RecoveryPlanDetailView(APIView):
     permission_classes = [HasRole(User.Role.STAFF, User.Role.OWNER)]
 
     def get(self, request, plan_id):
-        plan = get_object_or_404(RecoveryPlan.objects.select_related("trigger"), pk=plan_id)
+        plan = get_object_or_404(RecoveryPlan.objects.select_related("trigger__vehicle", "trigger__instructor"), pk=plan_id)
         return Response(_serialize_plan(plan, with_options=True))
 
 
@@ -242,7 +247,7 @@ class RecoveryPlanApproveView(APIView):
     permission_classes = [IsStaffOrOwner]
 
     def post(self, request, plan_id):
-        plan = get_object_or_404(RecoveryPlan.objects.select_related("trigger"), pk=plan_id)
+        plan = get_object_or_404(RecoveryPlan.objects.select_related("trigger__vehicle", "trigger__instructor"), pk=plan_id)
         choices = request.data.get("choices")
         if not isinstance(choices, dict):
             return Response({"detail": "choices dict is required."}, status=status.HTTP_400_BAD_REQUEST)
@@ -262,7 +267,7 @@ class RecoveryPlanReportView(APIView):
     permission_classes = [HasRole(User.Role.STAFF, User.Role.OWNER)]
 
     def get(self, request, plan_id):
-        plan = get_object_or_404(RecoveryPlan.objects.select_related("trigger"), pk=plan_id)
+        plan = get_object_or_404(RecoveryPlan.objects.select_related("trigger__vehicle", "trigger__instructor"), pk=plan_id)
         choices = plan.choices_json or {}
         affected = len(choices) if choices else plan.options.values("lesson_id").distinct().count()
         cancelled = sum(1 for v in choices.values() if v == "cancel")

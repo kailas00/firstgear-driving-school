@@ -12,9 +12,9 @@ const securityHeaders = [
     key: "Content-Security-Policy",
     value: [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://accounts.google.com",
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://accounts.google.com https://checkout.razorpay.com",
       "style-src 'self' 'unsafe-inline' https://accounts.google.com",
-      "frame-src https://accounts.google.com",
+      "frame-src https://accounts.google.com https://api.razorpay.com https://checkout.razorpay.com",
       "img-src 'self' data: blob: https:",
       "font-src 'self' data:",
       "connect-src 'self' blob: https:",

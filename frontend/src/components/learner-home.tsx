@@ -2,11 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, CalendarDays, CheckCircle2, Receipt, Wallet } from "lucide-react";
 import { ApiError, apiFetch } from "@/lib/api";
-import { DemoCheckout } from "@/components/billing/demo-checkout";
 import { AttendancePin } from "@/components/credits/attendance-pin";
 import { formatPaise } from "@/lib/money";
 import { useT } from "@/lib/i18n";
@@ -33,9 +31,10 @@ interface InvoiceRow {
 }
 
 const TASKS: { href: string; text: string; roles: ("LEARNER" | "PARENT")[] }[] = [
-  { href: "/schedule", text: "Book or cancel a lesson", roles: ["LEARNER", "PARENT"] },
+  { href: "/schedule", text: "Book or cancel a lesson", roles: ["LEARNER"] },
+  { href: "/schedule", text: "See the lessons", roles: ["PARENT"] },
   { href: "/tracking/pickup", text: "Set where the car picks you up", roles: ["LEARNER"] },
-  { href: "/practice", text: "Practise for the licence test", roles: ["LEARNER", "PARENT"] },
+  { href: "/practice", text: "Practise for the licence test", roles: ["LEARNER"] },
   { href: "/tracking", text: "See where the pickup car is", roles: ["LEARNER", "PARENT"] },
   { href: "/licences", text: "Your licence steps and test dates", roles: ["LEARNER", "PARENT"] },
   { href: "/documents", text: "Upload your ID and photos", roles: ["LEARNER", "PARENT"] },
@@ -59,7 +58,6 @@ export function LearnerHome({ role }: { role: "LEARNER" | "PARENT" }) {
     enabled: role === "LEARNER",
   });
   const noCourse = role === "LEARNER" && progress.data?.has_course === false;
-  const [justPaid, setJustPaid] = useState(false);
   const purchase = useQuery<PurchaseState>({
     queryKey: PURCHASE_KEY,
     queryFn: () => apiFetch<PurchaseState>("/api/learners/me/purchase"),
@@ -76,7 +74,6 @@ export function LearnerHome({ role }: { role: "LEARNER" | "PARENT" }) {
     data: invoicesAll.data?.filter((i) => i.id !== pendingInvoiceId),
   };
 
-  const qc = useQueryClient();
   const nextScheduled = (lessons.data ?? []).find((l) => l.status === "SCHEDULED");
   const nextPinQuery = useQuery<{ pin: string }, ApiError>({
     queryKey: ["lesson-pin", nextScheduled?.id],
@@ -84,23 +81,6 @@ export function LearnerHome({ role }: { role: "LEARNER" | "PARENT" }) {
     enabled: role === "LEARNER" && Boolean(nextScheduled?.id),
     retry: false,
   });
-  const demo = useQuery<{ enabled: boolean }>({
-    queryKey: ["demo-status"],
-    queryFn: () => apiFetch<{ enabled: boolean }>("/api/auth/demo"),
-  });
-  const [paying, setPaying] = useState<InvoiceRow | null>(null);
-  const payLink = useMutation<{ razorpay_link_url: string }, ApiError, string>({
-    mutationFn: (id) => apiFetch(`/api/billing/invoices/${id}/pay-link`, { method: "POST" }),
-    onSuccess: (data) => {
-      if (data.razorpay_link_url) window.open(data.razorpay_link_url, "_blank", "noopener,noreferrer");
-      toast.success(t("Payment page opened in a new tab."));
-    },
-    onError: (err) => toast.error(err.message),
-  });
-  function pay(inv: InvoiceRow) {
-    if (demo.data?.enabled) setPaying(inv);
-    else payLink.mutate(inv.id);
-  }
   const unpaid = (invoices.data ?? []).filter((i) => i.balance_paise > 0);
   const paidCount = (invoices.data ?? []).filter((i) => i.balance_paise <= 0 && i.total_paise > 0).length;
 
@@ -122,17 +102,12 @@ export function LearnerHome({ role }: { role: "LEARNER" | "PARENT" }) {
 
   return (
     <div className="space-y-6">
-      {(noCourse || justPaid) && (
+      {noCourse && (
         <section className="space-y-3">
-          {!justPaid && (
-            <h2 className="text-xl font-semibold tracking-tight">
-              {purchase.data?.pending ? t("Finish your payment") : t("Start your course")}
-            </h2>
-          )}
-          <ChooseCourseCard
-            requested={progress.data?.course_requested ?? ""}
-            onPaid={() => setJustPaid(true)}
-          />
+          <h2 className="text-xl font-semibold tracking-tight">
+            {purchase.data?.pending ? t("Finish your payment") : t("Start your course")}
+          </h2>
+          <ChooseCourseCard requested={progress.data?.course_requested ?? ""} />
         </section>
       )}
       <div className="grid gap-4 sm:grid-cols-2">
@@ -236,34 +211,19 @@ export function LearnerHome({ role }: { role: "LEARNER" | "PARENT" }) {
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="font-semibold tabular-nums">{formatPaise(inv.balance_paise)}</span>
-                  <button
-                    type="button"
-                    onClick={() => pay(inv)}
-                    disabled={payLink.isPending}
-                    className="inline-flex items-center gap-2 rounded-full bg-primary py-1.5 pl-4 pr-1.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-60"
+                  <Link
+                    href={`/pay/${inv.id}?from=home`}
+                    className="inline-flex items-center gap-2 rounded-full bg-primary py-1.5 pl-4 pr-1.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
                   >
                     <span>{t("Pay now")}</span>
                     <span className="inline-flex size-6 items-center justify-center rounded-full bg-accent text-accent-foreground">
                       <ArrowRight className="size-3.5" />
                     </span>
-                  </button>
+                  </Link>
                 </div>
               </li>
             ))}
           </ul>
-        )}
-        {paying && (
-          <DemoCheckout
-            open={Boolean(paying)}
-            onOpenChange={(open) => !open && setPaying(null)}
-            invoiceId={paying.id}
-            invoiceNumber={paying.number || "Bill"}
-            amountPaise={paying.balance_paise}
-            onPaid={() => {
-              qc.invalidateQueries({ queryKey: ["invoices-home"] });
-              qc.invalidateQueries({ queryKey: ["billing-invoices"] });
-            }}
-          />
         )}
       </section>}
 

@@ -35,7 +35,7 @@ function CoursesContent() {
       <div>
         <h1 className="text-3xl font-semibold tracking-tight">Courses</h1>
         <p className="text-sm text-muted-foreground">
-          Driving packages, lesson counts, and pricing.
+          What the school sells, with hours and prices.
         </p>
       </div>
 
