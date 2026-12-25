@@ -17,7 +17,7 @@ from django.db import IntegrityError, transaction
 
 from apps.core.audit import log_audit
 
-from .models import GatewayOrder, Invoice, Payment
+from .models import GatewayOrder, GatewayPayment, Invoice, Payment
 from .services import balance_paise, record_payment
 
 RAZORPAY, DEMO, DESK = "razorpay", "demo", "desk"
@@ -56,11 +56,12 @@ def create_order(invoice: Invoice, amount_paise: int) -> GatewayOrder:
     return GatewayOrder.objects.create(invoice=invoice, order_id=order["id"], amount_paise=amount_paise)
 
 
-def verify_checkout(invoice: Invoice, order_id: str, payment_id: str, signature: str) -> bool:
-    """Called when the browser returns from Razorpay. True once the money is recorded.
+def verify_checkout(invoice: Invoice, order_id: str, payment_id: str, signature: str) -> str:
+    """Called when the browser returns from Razorpay. Says what
+    happened to the money: recorded, needs_refund or waiting.
 
     The order must be one we made for this very bill, so a signature from a cheaper
-    bill can't be reused. False means Razorpay hasn't captured the money yet; the
+    bill can't be reused. Waiting means Razorpay hasn't captured the money yet; the
     webhook will finish the job.
     """
     order = GatewayOrder.objects.filter(invoice=invoice, order_id=order_id).first()
@@ -74,34 +75,41 @@ def verify_checkout(invoice: Invoice, order_id: str, payment_id: str, signature:
     try:
         details = client().payment.fetch(payment_id)
     except Exception:
-        return False
+        return "waiting"
     if details.get("status") != "captured":
-        return False
-    capture(order.invoice, payment_id, int(details["amount"]))
-    return True
+        return "waiting"
+    result = capture(order.invoice, payment_id, int(details["amount"]))
+    if result == "duplicate":
+        seen = GatewayPayment.objects.filter(payment_id=payment_id).first()
+        return seen.outcome if seen else "recorded"
+    return result
 
 
 def capture(invoice: Invoice, payment_id: str, amount_paise: int, *, ip_address=None) -> str:
-    """Record a captured payment exactly once. Returns what happened."""
+    """Handle a captured payment exactly once. Returns what happened."""
     if Payment.objects.filter(gateway_payment_id=payment_id).exists():
         return "duplicate"
     try:
         with transaction.atomic():
             locked = Invoice.objects.select_for_update().get(pk=invoice.pk)
             owed = 0 if locked.status == Invoice.Status.VOID else balance_paise(locked)
+            outcome = GatewayPayment.Outcome.RECORDED if owed > 0 else GatewayPayment.Outcome.NEEDS_REFUND
+            # The unique id stops here if this payment was dealt with before, refund cases included.
+            GatewayPayment.objects.create(
+                invoice=locked, payment_id=payment_id, amount_paise=amount_paise, outcome=outcome
+            )
             if amount_paise > owed:
                 # Real money the bill doesn't need (two tabs open, or a cancelled bill): never drop it silently.
                 log_audit(
                     None, "PAYMENT_NEEDS_REFUND", "Invoice", str(locked.id),
                     metadata={"gateway_payment_id": payment_id, "refund_paise": amount_paise - owed},
                 )
-                if owed <= 0:
-                    return "needs_refund"
-            record_payment(
-                locked, amount_paise, Payment.Method.RAZORPAY,
-                reference=f"Razorpay {payment_id}", gateway_payment_id=payment_id, ip_address=ip_address,
-            )
+            if owed > 0:
+                record_payment(
+                    locked, amount_paise, Payment.Method.RAZORPAY,
+                    reference=f"Razorpay {payment_id}", gateway_payment_id=payment_id, ip_address=ip_address,
+                )
     except IntegrityError:
-        # The webhook and the browser arrived together; the other one won.
+        # Seen before, or the webhook and the browser arrived together and the other one won.
         return "duplicate"
-    return "recorded"
+    return str(outcome.value)

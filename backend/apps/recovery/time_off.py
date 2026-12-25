@@ -1,9 +1,12 @@
 """Instructor time off.
 
-* Sick today: takes effect at once, lessons move by themselves.
+* Sick today or tomorrow, for a few days: takes effect at once, lessons move by themselves.
+* Sick for later or longer: waits for the office, like leave.
 * Leave: the instructor asks, the office says yes or no. Lessons move only on yes.
 * The office can also enter either one for an instructor who phoned in.
 """
+
+from datetime import timedelta
 
 from django.db import transaction
 from django.shortcuts import get_object_or_404
@@ -23,6 +26,21 @@ from .models import Unavailability
 from .smart import auto_apply
 
 INSTRUCTOR = Unavailability.ResourceType.INSTRUCTOR
+
+
+SICK_NOTICE_DAYS = 1  # from today or tomorrow
+SICK_LAST_DAY = 3  # and over within three days from now
+
+
+def _is_sudden(data) -> bool:
+    """Short sickness that starts now. Anything else could be a way around asking for leave."""
+    today = timezone.localdate()
+    first, last = timezone.localtime(data["start"]).date(), timezone.localtime(data["end"]).date()
+    return (
+        data["reason"] == Unavailability.Reason.SICK
+        and today <= first <= today + timedelta(days=SICK_NOTICE_DAYS)
+        and last <= today + timedelta(days=SICK_LAST_DAY)
+    )
 
 
 def _state(u: Unavailability) -> str:
@@ -105,7 +123,7 @@ class TimeOffView(APIView):
             reason=data["reason"], active=False, created_by=request.user,
         )
         outcome = {}
-        if by_office or data["reason"] == Unavailability.Reason.SICK:
+        if by_office or _is_sudden(data):
             outcome = _take_effect(u, request.user)
         return Response({**_row(u), **outcome}, status=status.HTTP_201_CREATED)
 

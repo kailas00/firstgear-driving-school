@@ -199,7 +199,7 @@ class InvoiceViewSet(GenericViewSet):
     def checkout_verify(self, request, pk=None):
         invoice = self._payable(request, pk)
         try:
-            recorded = gateway.verify_checkout(
+            result = gateway.verify_checkout(
                 invoice,
                 str(request.data.get("razorpay_order_id") or ""),
                 str(request.data.get("razorpay_payment_id") or ""),
@@ -207,7 +207,7 @@ class InvoiceViewSet(GenericViewSet):
             )
         except gateway.GatewayError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response({"recorded": recorded})
+        return Response({"recorded": result == "recorded", "needs_refund": result == "needs_refund"})
 
     @action(detail=True, methods=["post"], url_path="demo-pay")
     def demo_pay(self, request, pk=None):

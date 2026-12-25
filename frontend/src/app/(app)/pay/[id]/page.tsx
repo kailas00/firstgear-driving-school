@@ -33,7 +33,7 @@ interface Checkout {
   };
 }
 
-type Outcome = { kind: "paid" | "waiting"; amount: number; reference: string };
+type Outcome = { kind: "paid" | "refund" | "waiting"; amount: number; reference: string };
 
 const METHODS = [
   { id: "upi", label: "UPI", Icon: Smartphone, fields: [["UPI ID", "success@razorpay"]] },
@@ -88,11 +88,11 @@ function PayContent() {
       }
       const order = await apiFetch<RazorpayOrder>(`${url}/checkout`, { method: "POST", body });
       const reply = await openRazorpay(order, data?.invoice.number ?? "");
-      const res = await apiFetch<{ recorded: boolean }>(`${url}/checkout/verify`, {
+      const res = await apiFetch<{ recorded: boolean; needs_refund: boolean }>(`${url}/checkout/verify`, {
         method: "POST",
         body: JSON.stringify(reply),
       });
-      return { kind: res.recorded ? "paid" : "waiting", amount, reference: reply.razorpay_payment_id };
+      return { kind: res.recorded ? "paid" : res.needs_refund ? "refund" : "waiting", amount, reference: reply.razorpay_payment_id };
     },
     onMutate: () => setDeclined(false),
     onSuccess: (result) => {
@@ -122,12 +122,14 @@ function PayContent() {
         </span>
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">
-            {outcome.kind === "paid" ? t("Payment received") : t("Your bank is confirming the payment")}
+            {outcome.kind === "paid" ? t("Payment received") : outcome.kind === "refund" ? t("This bill was already paid") : t("Your bank is confirming the payment")}
           </h1>
           <p className="text-3xl font-semibold tabular-nums">{formatPaise(outcome.amount)}</p>
           <p className="text-sm text-muted-foreground">
             {outcome.kind === "paid"
               ? t("Your receipt is ready.")
+              : outcome.kind === "refund"
+              ? t("You paid twice. The school has been told to refund this payment.")
               : t("This can take a few minutes. Your bill updates by itself; don't pay again.")}
           </p>
         </div>

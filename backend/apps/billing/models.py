@@ -154,6 +154,25 @@ class InstalmentDue(BaseModel):
         return f"{self.label} ({state})"
 
 
+class GatewayPayment(BaseModel):
+    """Every payment id we have dealt with, also those that need a refund, so none is ever handled twice."""
+
+    class Outcome(models.TextChoices):
+        RECORDED = "recorded", "Recorded"
+        NEEDS_REFUND = "needs_refund", "Needs refund"
+
+    invoice = models.ForeignKey(Invoice, on_delete=models.PROTECT, related_name="gateway_payments")
+    payment_id = models.CharField(max_length=100, unique=True)
+    amount_paise = models.PositiveIntegerField()
+    outcome = models.CharField(max_length=16, choices=Outcome.choices)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.payment_id}: {self.outcome}"
+
+
 class GatewayOrder(BaseModel):
     """An order made at Razorpay, tied to the bill it pays for."""
 

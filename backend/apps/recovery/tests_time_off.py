@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.accounts.models import User
@@ -15,6 +16,7 @@ URL = "/api/recovery/time-off"
 class TimeOffTests(TestCase):
     def setUp(self):
         self.s = School()
+        self.s.day = timezone.localdate() + timedelta(days=1)
         self.inst = self.s.instructor()
         self.s.vehicle(), self.s.vehicle()
         self.staff = User.objects.create_user(username="desk", password="x", role=User.Role.STAFF, phone="+917000000301")
@@ -49,6 +51,20 @@ class TimeOffTests(TestCase):
         self.assertEqual((res["state"], res["moved"], res["needs_new_time"]), ("APPROVED", 0, 1))
         rows = self._as(self.lesson.learner.user).get("/api/lessons/needs-new-time").json()
         self.assertEqual([r["id"] for r in rows], [str(self.lesson.id)])
+
+    def test_sick_for_later_or_for_long_waits_for_the_office(self):
+        for first, last in ((2, 2), (1, 4), (-1, 1)):
+            day = timezone.localdate()
+            body = {
+                "start": self.s.at(6, day + timedelta(days=first)).isoformat(),
+                "end": self.s.at(20, day + timedelta(days=last)).isoformat(),
+                "reason": "SICK",
+            }
+            res = self._as(self.inst).post(URL, body, format="json").json()
+            self.assertEqual(res["state"], "WAITING", (first, last))
+            self._as(self.inst).delete(f"{URL}/{res['id']}")
+        self.lesson.refresh_from_db()
+        self.assertEqual(self.lesson.instructor_id, self.inst.id)
 
     def test_decline_changes_nothing(self):
         pk = self._ask().json()["id"]

@@ -112,7 +112,7 @@ class OnlinePaymentTests(TestCase):
             order = self.api.post(self.url, {}, format="json").json()
             self.assertEqual(order["amount_paise"], self.first)
             self.assertNotIn("key-secret", json.dumps(order))
-            self.assertEqual(self._verify(order["order_id"]).json(), {"recorded": True})
+            self.assertEqual(self._verify(order["order_id"]).json(), {"recorded": True, "needs_refund": False})
         # Razorpay's webhook arrives afterwards with no notes: same payment, still one row.
         self.assertEqual(
             self._webhook({"id": "pay_1", "order_id": order["order_id"], "amount": self.first, "notes": []}).json(),
@@ -148,7 +148,7 @@ class OnlinePaymentTests(TestCase):
     def test_uncaptured_payment_waits_for_the_webhook(self):
         with self._razorpay(status="authorized"):
             order = self.api.post(self.url, {}, format="json").json()
-            self.assertEqual(self._verify(order["order_id"]).json(), {"recorded": False})
+            self.assertEqual(self._verify(order["order_id"]).json(), {"recorded": False, "needs_refund": False})
         self.assertEqual(Payment.objects.count(), 0)
 
     @override_settings(**KEYS)
@@ -157,6 +157,20 @@ class OnlinePaymentTests(TestCase):
         res = self._webhook({"id": "pay_x", "amount": 500, "notes": {"invoice_id": str(self.invoice.id)}})
         self.assertEqual(res.json(), {"detail": "needs_refund"})
         self.assertTrue(AuditLog.objects.filter(action="PAYMENT_NEEDS_REFUND").exists())
+
+    @override_settings(**KEYS)
+    def test_refund_case_is_remembered_when_the_bill_opens_again(self):
+        with self._razorpay():
+            order = self.api.post(self.url, {}, format="json").json()
+            cash = record_payment(self.invoice, balance_paise(self.invoice), Payment.Method.CASH)
+            self.assertEqual(self._verify(order["order_id"]).json(), {"recorded": False, "needs_refund": True})
+            reverse_payment(cash, actor=None, reason="typo")
+            # Razorpay sends the same payment again, by both roads: it must not pay the bill now.
+            again = self._webhook({"id": "pay_1", "order_id": order["order_id"], "amount": self.first, "notes": []})
+            self.assertEqual(again.json(), {"detail": "duplicate"})
+            self.assertEqual(self._verify(order["order_id"]).json(), {"recorded": False, "needs_refund": True})
+        self.assertFalse(Payment.objects.filter(gateway_payment_id="pay_1").exists())
+        self.assertEqual(AuditLog.objects.filter(action="PAYMENT_NEEDS_REFUND").count(), 1)
 
     @override_settings(**KEYS)
     def test_paying_the_same_bill_in_two_tabs_flags_the_extra(self):
@@ -205,6 +219,29 @@ class ExtraHourBillTests(TestCase):
         self.assertEqual((bill.subtotal_paise, bill.status), (90000, "ISSUED"))
         self.assertGreater(bill.gst_paise, 0)
         self.assertFalse(fees_cleared(self.learner))
+
+    def test_learner_cannot_use_extra_hours_to_skip_paying(self):
+        api = APIClient()
+
+        def ask(learner, hour):
+            api.force_authenticate(learner.user)
+            return api.post(
+                "/api/lessons",
+                {"start": self.s.at(hour).isoformat(), "vehicle_type": CAR, "kind": "EXTRA", "hours": 1},
+                format="json",
+            )
+
+        new = self.s.learner()
+        new.enrollments.update(status="PENDING")
+        self.assertIn("course first", ask(new, 13).json()["detail"])
+        mine = self.s.learner(hours=1)
+        self.assertIn("Use those first", ask(mine, 13).json()["detail"])
+        book_lesson(mine, self.s.at(12), CAR)
+        self.assertEqual(ask(mine, 13).status_code, 201)
+        self.assertIn("Pay the bill", ask(mine, 14).json()["detail"])
+        bill = Invoice.objects.get(learner=mine, lesson__isnull=False)
+        record_payment(bill, balance_paise(bill), Payment.Method.CASH)
+        self.assertEqual(ask(mine, 14).status_code, 201)
 
     def test_cancelling_in_time_drops_the_bill(self):
         cancel_lesson(self._extra())

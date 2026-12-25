@@ -82,6 +82,22 @@ def _resolve_enrollment(
     return enrollment, 0
 
 
+def _check_learner_may_buy_extra(learner, enrollment: Enrollment | None) -> None:
+    """Extra hours are billed after booking, so a learner may owe for one at a time. Staff can book more."""
+    from apps.billing.models import Invoice
+
+    if enrollment is None:
+        raise BookingError("Choose and pay for a course first. Extra hours come after it.")
+    left = enrollment.lessons_total - hours_used(enrollment, COUNTED_STATUSES + (Lesson.Status.SCHEDULED,))
+    if left > 0:
+        raise BookingError(f"You still have {left} course hour{'s' if left != 1 else ''}. Use those first.")
+    owed = Invoice.objects.filter(learner=learner, lesson__isnull=False).exclude(
+        status__in=[Invoice.Status.PAID, Invoice.Status.VOID]
+    )
+    if owed.exists():
+        raise BookingError("Pay the bill for your last extra hours first. You'll find it under Fees.")
+
+
 def book_lesson(
     learner,
     start,
@@ -113,6 +129,8 @@ def book_lesson(
         # tabs can't spend the same course hour twice.
         lock_timetable()
         resolved_enrollment, extra_fee = _resolve_enrollment(learner, kind, vehicle_type, enrollment, hours)
+        if kind == Lesson.Kind.EXTRA and actor is not None and actor.role == User.Role.LEARNER:
+            _check_learner_may_buy_extra(learner, resolved_enrollment)
         table = Timetable(start, end)
         if not table.learner_free(learner, start, end):
             raise SlotTaken("This learner already has a lesson at that time.")

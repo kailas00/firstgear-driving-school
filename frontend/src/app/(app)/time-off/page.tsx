@@ -82,7 +82,7 @@ function TimeOff() {
         <p className="text-sm text-muted-foreground">
           {office
             ? "Say yes to leave and the lessons move to another instructor by themselves."
-            : "Ask for leave, or tell the school you are sick. Your lessons are moved for you."}
+            : "Sick today or tomorrow, for up to 3 days, counts straight away and your lessons are moved. Anything else needs a yes from the office."}
         </p>
       </div>
       <form
